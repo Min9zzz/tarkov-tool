@@ -2765,6 +2765,17 @@
     }
     return ui.mapView;
   }
+  function resetMapViewForLiveLocation(mapId, floorKey) {
+    // A new screenshot re-locates the player, but it must not wipe the user's
+    // category filters while staying on the same map. Only the viewport and
+    // selected floor/player position are refreshed here.
+    const previous = ui.mapView;
+    const keepCategories = previous && previous.mapId === mapId && Array.isArray(previous.categories)
+      ? previous.categories.slice()
+      : null;
+    ui.mapView = { mapId: mapId, floorKey: floorKey || '', query: '', selectedId: null, scale: 1, panX: 0, panY: 0, autoFit: true, fitScale: 1 };
+    if (keepCategories) ui.mapView.categories = keepCategories;
+  }
   function loadMapLabelSelections() {
     const out = {};
     try {
@@ -3398,7 +3409,7 @@
     state.tab = 'maps'; saveState();
     const keepFloor = !!(ui.mapView && ui.mapView.mapId === map.id && map.floors.some(f => f.key === ui.mapView.floorKey));
     const floorKey = keepFloor ? ui.mapView.floorKey : ((map.floors.find(f => f.key === '1') || map.floors[0] || {}).key || '');
-    ui.mapView = { mapId: map.id, floorKey: floorKey, query: '', selectedId: null, scale: 1, panX: 0, panY: 0, autoFit: true, fitScale: 1 };
+    resetMapViewForLiveLocation(map.id, floorKey);
     ui.mapRenderedKey = '';
     renderAll();
     window.scrollTo(0, 0);
@@ -3448,7 +3459,7 @@
         recompute();
         if (ui.raidFocus) setRaidFocusForMap(errMapKey);
         state.tab = 'maps'; saveState();
-        ui.mapView = { mapId: located.map.id, floorKey: located.floorKey || '', query: '', selectedId: null, scale: 1, panX: 0, panY: 0, autoFit: true, fitScale: 1 };
+        resetMapViewForLiveLocation(located.map.id, located.floorKey || '');
         ensureMapView();
         ui.mapRenderedKey = '';
         renderAll();
@@ -3467,7 +3478,7 @@
       file: live.file || '', capturedAt: live.capturedAt || '', receivedAt: Date.now()
     };
     state.tab = 'maps'; saveState();
-    ui.mapView = { mapId: located.map.id, floorKey: located.floorKey, query: '', selectedId: null, scale: 1, panX: 0, panY: 0, autoFit: true, fitScale: 1 };
+    resetMapViewForLiveLocation(located.map.id, located.floorKey);
     ui.mapRenderedKey = '';
     renderAll();
     window.scrollTo(0, 0);
