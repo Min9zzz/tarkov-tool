@@ -24,6 +24,7 @@ namespace TarkovQuestOpsHelper
         public string id { get; set; }
         public string task { get; set; }
         public string mode { get; set; }
+        public string status { get; set; }
         public long ts { get; set; }
     }
 
@@ -900,14 +901,18 @@ namespace TarkovQuestOpsHelper
                     string templateId = m.Groups[3].Value.Trim();
                     Match tm = tplRe.Match(templateId);
                     if (!tm.Success) continue;
-                    string kind = tm.Groups[2].Value;
-                    if (kind.IndexOf("successMessageText", StringComparison.Ordinal) < 0) continue;
+                    string kind = tm.Groups[2].Value.Trim();
+                    string status = "";
+                    if (kind.IndexOf("successMessageText", StringComparison.Ordinal) >= 0) status = "done";
+                    else if (kind.Equals("description", StringComparison.Ordinal)) status = "tracked";
+                    else if (kind.IndexOf("failMessageText", StringComparison.Ordinal) >= 0) status = "failed";
+                    else continue;
                     Match dm = dtRe.Match(middle);
                     if (!dm.Success) continue;
                     long ts = long.Parse(dm.Groups[1].Value, CultureInfo.InvariantCulture);
                     string mode = timeline.ModeAt(EpochToLocal(ts));
                     if (mode != "pvp" && mode != "pve") continue;
-                    result.Add(new LogEvent { id = msgId, task = tm.Groups[1].Value, mode = mode, ts = ts });
+                    result.Add(new LogEvent { id = msgId, task = tm.Groups[1].Value, mode = mode, status = status, ts = ts });
                 }
                 catch { }
             }

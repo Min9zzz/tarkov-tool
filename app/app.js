@@ -39,32 +39,32 @@
     {
       id: 'overview', nav: '快速上手', icon: 'target',
       title: '第一次用，先记住这四个入口',
-      intro: '这个工具围绕一趟行动展开：先选对模式和档案，再挑地图、看任务、进战局。',
+      intro: '这个工具围绕一趟行动展开：先选对模式和地图，任务状态由本地日志自动同步。',
       image: 'overview',
       imageAlt: '塔科夫工具首页的任务清单、地图栏和顶部模式与档案入口',
-      caption: '① 模式　② 档案设置　③ 地图与任务　④ 截图 / 日志辅助',
+      caption: '① 模式　② 地图与任务　③ 日志同步 / 悬浮窗',
       steps: [
         { title: '选择模式', text: '右上角“PVP / PVE”切换模式。两边的任务进度与档案分开保存，先确认没有选错。' },
-        { title: '完善档案', text: '点齿轮“档案”，填写角色等级、阵营、Fence 声望和各商人 LL。可接取判断会按这些值重新计算。' },
+        { title: '开启日志自动同步', text: '页面底部“日志同步：开”会自动读取游戏日志，把已完成、已接取 / 进行中和已失败任务写入当前 PVP / PVE 档案。不再需要点开始截图或停止截图。' },
         { title: '挑地图、看任务', text: '在上方地图栏选这趟要下的地图，或在“全地图”里比较。任务卡可以标记完成、接取追踪，也可以打开详情看目标和物品。' },
-        { title: '善用截图与日志', text: '在游戏内用系统截图按键保存带坐标的截图；页面底部“开始截图 / 停止截图”识别任务状态与战局位置，“日志同步”会自动标记已完成任务。' }
+        { title: '需要时用游戏截图定位', text: '在游戏内用系统截图按键保存带坐标的截图，页面会自动识别地图并显示人物位置与朝向。截图只用于定位，不再用于识别任务。' }
       ],
-      tip: '所有进度只保存在本机浏览器里。换电脑前，在档案页底部导出进度备份。'
+      tip: '所有进度只保存在本机浏览器里。换电脑前，在“档案与设置”底部导出进度备份。'
     },
     {
       id: 'tasks', nav: '任务清单', icon: 'list',
       title: '任务清单：先筛选，再打开详情',
-      intro: '任务会按当前模式和档案判断可接取状态。点任务看详情，再按实际进度做标记。',
+      intro: '任务按当前 PVP / PVE 模式分开保存。日志自动同步已完成、已接取和已失败，点任务可查看详情，也可以手动纠正状态。',
       image: 'tasks',
       imageAlt: '任务清单中的任务详情抽屉、任务目标和进度标记按钮',
       caption: '① 筛选任务　② 任务详情　③ 接取 / 完成 / 失败标记',
       steps: [
         { title: '筛选想要的活', text: '用关键词、状态、商人、地图范围筛任务；“只看当前地图”等开关可把列表缩小到本趟相关的任务。' },
-        { title: '打开详情核对', text: '点任务卡打开右侧档案，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。' },
-        { title: '标记真实进度', text: '“接取并追踪”会把任务加入下图准备；“标记完成”会重新计算后续任务；“标记失败”用于记录失败，也可以再点一次撤销。' },
+        { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。' },
+        { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；“接取并追踪 / 加入本趟”等手动按钮用于补充或纠正同步结果。' },
         { title: '需要更多攻略', text: '详情底部可以打开完整 Wiki 攻略。游戏内任务日志和实际进度始终优先，任务数据会随版本更新而变化。' }
       ],
-      tip: '接取条件是基于你填写的档案做的本地判断，不是登录游戏账号后的服务器同步。'
+      tip: '“前置已满足 / 前置未齐”只根据前置任务与 Fence 声望判断；角色等级、阵营、商人等级请在游戏内确认。'
     },
     {
       id: 'prep', nav: '下图准备', icon: 'backpack',
@@ -75,11 +75,11 @@
       caption: '① 地图　② 携行清单　③ 本趟重点　④ 复制清单',
       steps: [
         { title: '选择这趟的地图', text: '上方地图栏选择具体地图；如果选“全地图”，会看到所有地图的可推进任务总览。' },
-        { title: '分重点看任务', text: '“本趟重点”汇总已接取和手动追踪的任务；“可接取并推进”列出当前档案已经满足门槛的任务。' },
+        { title: '分重点看任务', text: '“本趟重点”汇总已接取和手动追踪的任务；“前置已满足”列出前置任务与 Fence 声望已满足、等待接取的任务。' },
         { title: '核对携行清单', text: '携行清单会去重汇总这个地图的钥匙、需要带入的物品和待带出物品。点物品可以展开它对应的任务，勾选已经准备好的项目。' },
         { title: '复制清单', text: '点复制按钮，把任务与携行清单发到聊天或便签。切换地图或模式后，清单会按新的上下文重新计算。' }
       ],
-      tip: '携行清单依据当前档案与任务数据计算，进图前请再结合游戏内仓库和实际任务要求核对。'
+      tip: '携行清单只依据已接取任务与任务数据计算，进图前请再结合游戏内仓库和实际任务要求核对。'
     },
     {
       id: 'maps', nav: '全地图与定位', icon: 'map',
@@ -87,67 +87,51 @@
       intro: '用交互地图查点位、任务标注和撤离点；进战局后，用游戏截图识别当前位置与朝向。',
       image: 'maps',
       imageAlt: '全地图页面的地图与楼层选择、标注筛选和任务筛选',
-      caption: '① 地图与楼层　② 搜索与标注筛选　③ 开始截图定位',
+      caption: '① 地图与楼层　② 搜索与标注筛选　③ 进入战局后使用游戏内截图按键',
       steps: [
         { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮缩放、点标注查看详情。' },
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。当前任务筛选只过滤任务类标注。' },
-        { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图。进入战局后，点页面底部“开始截图”，再在游戏内截图。' },
-        { title: '继续跟随位置', text: '页面会从文件名坐标识别地图，并显示人物位置和朝向；它也会保留当前的类别筛选。定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。需要新的位置时，再截一张图并停止截图即可。' }
+        { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
+        { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' }
       ],
       tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度。'
     },
     {
-      id: 'screenshots', nav: '截图识别档案', icon: 'camera',
-      title: '截图识别任务与档案',
-      intro: '把游戏里截的图变成可确认的档案数据。截图识别不会静默覆盖，结果需要你确认后才会保存。',
-      image: 'screenshots',
-      imageAlt: '页面底部的开始截图、停止截图、重新识别与重读批次按钮',
-      caption: '① 右上角档案确认目录　② 开始截图　③ 停止并识别　⑤ 重新识别 / 重读批次',
-      steps: [
-        { title: '确认截图目录', text: '先在右上角“档案”里确认“游戏截图目录”正确；如果移动过文件夹，点“更改目录”重新选择。' },
-        { title: '开始监听', text: '点页面底部“开始截图”，然后在游戏里用你设置的截图按键截图。这里始终指游戏内截图，工具不会替游戏按任何键。' },
-        { title: '停止并识别', text: '截完后点“停止截图”，工具会读取这期间新增的图片，识别角色等级、阵营、商人 LL 和任务列表状态。' },
-        { title: '确认并保存', text: '在“行动档案与数据”窗口核对识别结果，只勾选你想应用的任务变化，再点“保存档案”。Fence 声望仍需手动确认。' },
-        { title: '重读或换批次', text: '需要时可以点“重新识别”读取最近 20 张游戏截图，或点“重读批次”选择最近保留的一批重新识别。' }
-      ],
-      tip: '截图 OCR 会受分辨率、语言和界面布局影响。保存前请核对等级、商人 LL 与任务状态；识别失败时可对照原图和日志手动补充。'
-    },
-    {
-      id: 'helper', nav: '同步与悬浮窗', icon: 'refresh',
-      title: '自动同步与悬浮窗控制',
-      intro: '页面底部工具栏由桌面助手提供：自动读本地日志、控制鼠标锁定、重读或清理截图。',
+      id: 'helper', nav: '日志同步与悬浮窗', icon: 'refresh',
+      title: '日志自动同步与悬浮窗控制',
+      intro: '任务进度由本地游戏日志驱动：日志写入后，页面会在几秒内自动更新当前模式的任务状态。',
       image: 'helper',
-      imageAlt: '页面底部工具栏的截图、日志同步、定时清理和锁定鼠标按钮',
-      caption: '① 日志同步　② 锁定鼠标　③ 定时清理　④ 重新识别 / 清空截图',
+      imageAlt: '页面底部工具栏的日志同步、锁定鼠标、定时清理和清空截图按钮',
+      caption: '① 日志同步　② 锁定鼠标　③ 定时清理　④ 清空截图',
       steps: [
-        { title: '日志同步', text: '“日志同步：开 / 关”控制自动读取本地游戏日志并标记已完成任务；模式也会自动识别。它不读取游戏内存，也不会修改游戏。' },
-        { title: '锁定鼠标', text: '点“锁定鼠标”后鼠标会穿透页面，不会误点；按全局快捷键解锁。默认是 Ctrl+Alt+L，可以在“档案”里的快捷键设置中修改。' },
+        { title: '日志自动同步', text: '保持“日志同步：开”。助手读取 push-notifications 日志，自动标记已完成、已接取 / 进行中和已失败，并自动识别 PVP / PVE；通常几秒内就会生效，不需要截图或手动点击同步。' },
+        { title: '锁定鼠标', text: '点“锁定鼠标”后鼠标会穿透页面，不会误点；按全局快捷键解锁。默认是 Ctrl+Alt+L，可以在“档案与设置”里的快捷键设置中修改。' },
         { title: '定时清理截图', text: '“定时清理”可以设为关闭、每 1 小时、每 6 小时、每 1 天或每 3 天。默认关闭，只清理游戏截图，不影响任务档案。' },
-        { title: '重新识别与清空', text: '“重新识别”读取最近 20 张截图；“重读批次”只重新识别保留的近期某一批；“清空截图”会永久删除截图目录里的全部截图，请谨慎使用。' }
+        { title: '清空截图', text: '“清空截图”会永久删除游戏截图目录里的全部截图，请谨慎使用。截图只用于底图定位与价格查询，不再用于识别任务。' }
       ],
-      tip: '底部工具栏只有在桌面助手已连接时显示。如果截图目录、日志路径或快捷键不正常，可到右上角“档案”里检查或更改。'
+      tip: '底部工具栏只有在桌面助手已连接时显示。如果日志路径、截图目录或快捷键不正常，可到右上角“档案与设置”里检查或更改。'
     },
     {
-      id: 'profile', nav: '档案与商人 LL', icon: 'user',
-      title: '档案与商人等级',
-      intro: '档案是你告诉工具“当前角色是什么状态”，用来判断哪些任务已经满足等级、阵营、声望和商人 LL 门槛。',
+      id: 'profile', nav: '档案与 Fence 声望', icon: 'user',
+      title: '档案里只需要 Fence 声望',
+      intro: '角色等级、阵营和商人等级已经从档案中去掉；现在只保留 Fence 声望用于判断部分任务的前置条件。',
       image: 'profile',
-      imageAlt: '行动档案与数据窗口中的角色等级、阵营、Fence 声望和各商人忠诚度设置',
-      caption: '② 基础字段　③ 商人 LL　④ 保存档案；步骤 ① 是打开这个窗口',
+      imageAlt: '档案与设置窗口中的 Fence 声望输入框、快捷键、截图目录和版本更新区域',
+      caption: '① Fence 声望　② 保存设置',
       steps: [
-        { title: '打开档案', text: '点右上角齿轮“档案”打开设置。窗口会显示当前正在编辑的模式，PVP 与 PVE 档案分开保存。' },
-        { title: '填基础字段', text: '填写角色等级、阵营 USEC / BEAR 和 Fence 声望。Fence 声望目前无法从日志或截图识别，需要手动输入。' },
-        { title: '设置商人 LL', text: '逐个设置各商人的忠诚度；也可以点“全部设为 LL1 / LL2 / LL3 / LL4”先统一，再逐个调整。' },
-        { title: '保存后重新计算', text: '点“保存档案”，可接取任务、未解锁任务和携行清单会立即按新的档案重算。' }
+        { title: '打开档案与设置', text: '点右上角显示“Fence 数值”的档案按钮打开设置。窗口会显示当前正在编辑的模式，PVP 与 PVE 的 Fence 声望分开保存。' },
+        { title: '只需填写 Fence 声望', text: '日志不会读取 Fence 声望，仍需要手动填写。角色等级、阵营和商人等级不再提供输入框，也不参与“前置已满足”的判断。' },
+        { title: '任务资料仍可参考', text: '任务详情里仍会显示原始的角色等级、阵营、商人 LL 要求，但会标明“游戏内确认”，不再显示为已满足或未满足。' },
+        { title: '保存后重新计算', text: '点“保存设置”，只按前置任务和 Fence 声望判断的“前置已满足 / 前置未齐”会立即重算。' }
       ],
-      tip: '等级、阵营、商人 LL 可以由截图识别补充，但必须先在确认窗口核对；当前模式不要填错。'
+      tip: 'Fence 声望也无法从日志或截图读取；截图识别档案的旧入口已经移除。当前模式不要填错。'
     },
     {
       id: 'settings', nav: '更新、快捷键与备份', icon: 'shield',
       title: '更新、快捷键与备份',
-      intro: '档案窗口里还放着自动更新、快捷键、截图目录和进度备份这些常用设置。',
+      intro: '“档案与设置”窗口里还放着自动更新、快捷键、截图目录和进度备份这些常用设置。',
       image: 'settings',
-      imageAlt: '行动档案与数据窗口中的版本更新、快捷键和游戏截图目录设置',
+      imageAlt: '档案与设置窗口中的版本更新、快捷键和游戏截图目录设置',
       caption: '① 版本更新　② 快捷键与截图目录',
       gallery: [
         { image: 'settings', alt: '设置窗口上半部的版本更新、快捷键和游戏截图目录', caption: '① 版本更新　② 快捷键与截图目录' },
@@ -155,8 +139,8 @@
       ],
       steps: [
         { title: '检查版本更新', text: '点“检查更新”。有新版本时会给出“GitHub 直接更新（官方线路）”和“镜像更新（无需科学上网）”两个选项，两种方式都会校验 SHA-256，可以自行选择。' },
-        { title: '改快捷键与截图目录', text: '展开“快捷键设置”可以改鼠标锁定 / 解锁的全局快捷键；“游戏截图目录”可查看或更改路径，并由定时清理自动维护。' },
-        { title: '导出进度', text: '在“进度备份与迁移”点“导出进度”生成 JSON 备份，里面包含 PVP 和 PVE 两边的档案、任务标记和携行勾选。' },
+        { title: '改快捷键与截图目录', text: '展开“快捷键设置”可以改鼠标锁定 / 解锁的全局快捷键；“游戏截图目录”用于战局截图定位、清空截图与定时清理，不再用于识别任务。' },
+        { title: '导出进度', text: '在“进度备份与迁移”点“导出进度”生成 JSON 备份，里面包含 PVP 和 PVE 两边的 Fence 声望、任务标记和携行勾选。' },
         { title: '导入或清除进度', text: '换电脑时用“导入进度”恢复，导入会覆盖当前本机进度；“清除当前模式进度”只清除任务状态和携行勾选，不会改动档案。' }
       ],
       tip: '进度保存在当前浏览器配置中。清理浏览器数据、换电脑或重置系统之前，建议先导出一份进度备份。'
@@ -246,16 +230,14 @@
     return '不限制地图';
   }
   function statusText(status) {
-    return { ready: '可接取', tracked: '已接取', locked: '未解锁', done: '已完成', failed: '已失败' }[status] || status;
+    return { ready: '前置已满足', tracked: '已接取', locked: '前置未齐', done: '已完成', failed: '已失败' }[status] || status;
   }
 
   /* ------------------------------------------------------------------------
      State & derived data
      ------------------------------------------------------------------------ */
   function defaultProfile() {
-    const ll = {};
-    DATA.traders.forEach(t => { ll[t.id] = 1; });
-    return { level: 1, faction: 'USEC', fenceRep: 0, ll, configured: false };
+    return { fenceRep: 0, configured: false };
   }
   function defaultState() {
     return {
@@ -281,14 +263,8 @@
       if (src.maps && typeof src.maps[mode] === 'string' && (src.maps[mode] === 'all' || MAP_BY_KEY[src.maps[mode]])) out.maps[mode] = src.maps[mode];
       const p = src.profiles && src.profiles[mode];
       if (p && typeof p === 'object') {
-        if (Number.isFinite(Number(p.level))) out.profiles[mode].level = clamp(Math.round(Number(p.level)), 1, 99);
-        if (p.faction === 'BEAR' || p.faction === 'USEC') out.profiles[mode].faction = p.faction;
         if (Number.isFinite(Number(p.fenceRep))) out.profiles[mode].fenceRep = Number(p.fenceRep);
         out.profiles[mode].configured = !!p.configured;
-        if (p.ll && typeof p.ll === 'object') DATA.traders.forEach(t => {
-          const v = Number(p.ll[t.id]);
-          if (Number.isFinite(v)) out.profiles[mode].ll[t.id] = clamp(Math.round(v), 1, 4);
-        });
       }
       ['done', 'tracked', 'failed'].forEach(key => {
         const srcMap = src[key] && src[key][mode];
@@ -337,6 +313,7 @@
   let hadSavedState = false;
   try { hadSavedState = !!localStorage.getItem(STORAGE_KEY); } catch (err) {}
   let state = loadState();
+  if (hadSavedState) saveState();
   let derived = null;
   const ui = {
     filters: { status: 'all', trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false },
@@ -476,14 +453,6 @@
     const reasons = [];
     const warnings = [];
     const p = ctx.profile;
-    if (p.level < t.lv) reasons.push({ k: 'lv', text: `等级需达到 ${t.lv}（当前 ${p.level}）` });
-    if (t.fac && t.fac !== p.faction) reasons.push({ k: 'fac', text: `仅限 ${t.fac} 角色（当前 ${p.faction}）` });
-    const ownLL = p.ll[t.tr] == null ? 1 : p.ll[t.tr];
-    if (ownLL < t.ll) reasons.push({ k: 'll', text: `${traderName(t.tr)} 需 LL${t.ll}（当前 LL${ownLL}）` });
-    (t.otherLL || []).forEach(x => {
-      const cur = p.ll[x.tr] == null ? 1 : p.ll[x.tr];
-      if (cur < Number(x.v)) reasons.push({ k: 'll', text: `${traderName(x.tr)} 需 LL${x.v}（当前 LL${cur}）` });
-    });
     (t.rep || []).forEach(x => {
       if (x.tr === FENCE_ID) {
         if (!compareRep(p.fenceRep, x.cmp || '>=', Number(x.v))) reasons.push({ k: 'rep', text: `Fence 声望需 ${x.cmp || '>='} ${repText(x.v)}（当前 ${repText(p.fenceRep)}）` });
@@ -678,7 +647,7 @@
     const mode = state.mode;
     $$('#mode-switch button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode)));
     const p = currentProfile();
-    $('#profile-chip-text').textContent = `Lv.${p.level} · ${p.faction}`;
+    $('#profile-chip-text').textContent = `Fence ${repText(p.fenceRep)}`;
     $$('.tab-btn').forEach(btn => {
       const on = btn.dataset.tab === state.tab;
       btn.classList.toggle('is-active', on);
@@ -687,7 +656,7 @@
     const topMapCount = activeCountForMap(currentMap());
     $('#tab-count-quests').textContent = derived.ready ? String(derived.ready) : '';
     $('#tab-count-prep').textContent = topMapCount ? String(topMapCount) : '';
-    $('#tab-quests').title = `${derived.ready} 个任务可接取`;
+    $('#tab-quests').title = `${derived.ready} 个任务前置已满足`;
     $('#tab-prep').title = `${mapName(currentMap())}：${topMapCount} 个任务可推进`;
     $('#tab-count-maps').textContent = EFT_MAPS.maps.length ? String(EFT_MAPS.maps.length) : '';
     $('#tab-maps').title = EFT_MAPS.maps.length ? `${EFT_MAPS.maps.length} 张 Wiki 互动地图` : 'Wiki 互动地图';
@@ -720,7 +689,6 @@
     const label = $('#filter-map-name'); if (label) label.textContent = mapName(map);
   }
   function renderSummary() {
-    const p = currentProfile();
     const total = derived.order.length;
     const pct = total && derived.doneCount ? Math.max(1, Math.round((derived.doneCount / total) * 100)) : 0;
     const mapCount = activeCountForMap(currentMap());
@@ -732,9 +700,9 @@
         <div class="summary-sub">已完成 ${derived.doneCount} / ${total}${derived.failedCount ? ` · 失败 ${derived.failedCount}` : ''}</div>
       </div>
       <div class="summary-card">
-        <div class="summary-label">${icon('target')} 可接取</div>
+        <div class="summary-label">${icon('target')} 前置已满足</div>
         <div class="summary-value">${derived.ready}</div>
-        <div class="summary-sub">条件已满足，等待接取</div>
+        <div class="summary-sub">前置任务已满足，待接取</div>
       </div>
       <div class="summary-card">
         <div class="summary-label">${icon('pin')} 已接取</div>
@@ -744,7 +712,7 @@
       <div class="summary-card">
         <div class="summary-label">${icon('map')} 本图可做</div>
         <div class="summary-value">${mapCount}</div>
-        <div class="summary-sub">${esc(mapName(currentMap()))}${p.configured ? '' : ' · 按默认档案'}</div>
+        <div class="summary-sub">${esc(mapName(currentMap()))}可推进</div>
       </div>`;
   }
   function renderTaskCard(t) {
@@ -989,7 +957,7 @@
       applicableObjectives(t, mapKey).forEach(o => objItems.push({ text: o.t, n: o.n, optional: !!o.optional }));
     }
     const lock = (!gate.ok && st === 'tracked') || (st === 'locked' && gate.reasons.length)
-      ? `<div class="prep-lock">${icon('lock')}<span>${st === 'locked' ? '本图有目标，但尚未满足：' : '已手动追踪，但门槛尚未满足：'}${esc(gate.reasons.map(r => r.text).join('；') || '条件待确认')}</span></div>`
+      ? `<div class="prep-lock">${icon('lock')}<span>${st === 'locked' ? '本图有目标，但前置未满足：' : '已手动追踪，但前置未满足：'}${esc(gate.reasons.map(r => r.text).join('；') || '条件待确认')}</span></div>`
       : '';
     const previewTrack = st === 'done' || st === 'failed';
     return `<article class="prep-card status-${st}">
@@ -1031,7 +999,7 @@
     const reason = gate.reasons.length ? gate.reasons[0].text : (gate.warnings[0] || '条件待确认');
     return `<div class="locked-row">
       <div class="locked-row-main">
-        <div class="locked-row-title"><strong>${esc(t.name)}</strong><span class="status-pill locked">未解锁</span>${tagsHTML(t)}</div>
+      <div class="locked-row-title"><strong>${esc(t.name)}</strong><span class="status-pill locked">${statusText('locked')}</span>${tagsHTML(t)}</div>
         <div class="locked-reason">${esc(reason)}${gate.reasons.length > 1 ? ` 等 ${gate.reasons.length} 项` : ''}</div>
       </div>
       <button type="button" class="details-btn" data-open-task="${esc(t.id)}">查看${icon('chevronRight')}</button>
@@ -1059,8 +1027,8 @@
     const offmap = active.filter(t => isNonRaidTask(t));
     const banner = !p.configured ? `<div class="profile-banner">
       <div class="profile-banner-icon">${icon('info')}</div>
-      <div class="profile-banner-copy"><strong>档案尚未设置完整，可做判断目前使用默认值</strong><span>当前按 Lv.${p.level} / ${p.faction} / 商人 LL1 计算。完善后将自动重算全地图可推进任务。</span></div>
-      <button type="button" class="primary-btn small" data-open-profile>完善档案</button>
+      <div class="profile-banner-copy"><strong>Fence 声望尚未填写</strong><span>现在只按前置任务和 Fence 声望判断；填写后会重算全地图可推进任务。等级、阵营、商人 LL 请在游戏内确认。</span></div>
+      <button type="button" class="primary-btn small" data-open-profile>填写 Fence 声望</button>
     </div>` : '';
     const cards = DATA.maps.map((m, i) => {
       const mapActive = active.filter(t => taskAppliesToMap(t, m.k));
@@ -1082,12 +1050,12 @@
           <div><p class="eyebrow">MAP ${String(i + 1).padStart(2, '0')}</p><h3>${esc(m.n)}</h3></div>
           <div class="allmap-stats"><strong>${mapActive.length}</strong><span>项可做</span></div>
         </div>
-        <div class="allmap-sub">${ready.length} 项可接取 · ${tracked.length} 项已接取${locked.length ? ` · ${locked.length} 项待解锁` : ''}</div>
+        <div class="allmap-sub">${ready.length} 项前置已满足 · ${tracked.length} 项已接取${locked.length ? ` · ${locked.length} 项前置未齐` : ''}</div>
         <div class="allmap-top">${topHTML}</div>
         <button type="button" class="allmap-go" data-map="${m.k}">${mapActive.length ? '准备此图' : '查看此图'} ${icon('chevronRight')}</button>
       </article>`;
     }).join('');
-    const empty = !active.length ? `<div class="prep-empty allmaps-empty"><div class="prep-empty-copy"><strong>当前模式还没有可推进的任务</strong><span>先到任务清单勾选进度，或在行动档案里补全等级和商人等级。</span></div></div>` : '';
+    const empty = !active.length ? `<div class="prep-empty allmaps-empty"><div class="prep-empty-copy"><strong>当前模式还没有可推进的任务</strong><span>先到任务清单标记进度，或确认日志同步已开启、Fence 声望已填写。</span></div></div>` : '';
     const offmapSection = offmap.length ? `<details class="offmap-details" open>
       <summary>${icon('box')}战局外可办（全地图） <span class="section-count">${offmap.length}</span><span class="locked-summary-sub">交付 / 改装 / 出售</span>${icon('chevron', 'chevron')}</summary>
       <div class="offmap-list">${offmap.map(offmapRowHTML).join('')}</div>
@@ -1134,8 +1102,8 @@
     const carryPending = carryRows.length - carryRows.filter(r => r.checked).length;
     const banner = !p.configured ? `<div class="profile-banner">
       <div class="profile-banner-icon">${icon('info')}</div>
-      <div class="profile-banner-copy"><strong>档案尚未设置完整，可做判断目前使用默认值</strong><span>当前按 Lv.${p.level} / ${p.faction} / 商人 LL1 计算。点右侧完善后，可接取任务与携行清单会自动重算。</span></div>
-      <button type="button" class="primary-btn small" data-open-profile>完善档案</button>
+      <div class="profile-banner-copy"><strong>Fence 声望尚未填写</strong><span>现在只按前置任务和 Fence 声望判断；填写后会重算本图可推进任务。等级、阵营、商人 LL 请在游戏内确认。</span></div>
+      <button type="button" class="primary-btn small" data-open-profile>填写 Fence 声望</button>
     </div>` : '';
     const trackedSection = trackedFocus.length ? `<section class="prep-section">
       <div class="prep-section-head"><h2>${icon('pin')}本趟重点 <span class="section-count">${trackedFocus.length}</span></h2><p>你已接取 / 手动追踪的任务</p></div>
@@ -1143,12 +1111,12 @@
     </section>` : '';
     const readySection = readyFocus.length
       ? `<section class="prep-section">
-          <div class="prep-section-head"><h2>${icon('target')}可接取并推进 <span class="section-count">${readyFocus.length}</span></h2><p>前置、等级与商人等级已满足</p></div>
+          <div class="prep-section-head"><h2>${icon('target')}前置已满足 <span class="section-count">${readyFocus.length}</span></h2><p>前置任务与 Fence 声望已满足；等级、阵营、商人 LL 请在游戏内确认</p></div>
           <div class="prep-list">${readyFocus.map(prepCardHTML).join('')}</div>
         </section>`
       : (!trackedFocus.length ? `<section class="prep-section">
-          <div class="prep-section-head"><h2>${icon('target')}可接取并推进 <span class="section-count">0</span></h2><p>前置、等级与商人等级已满足</p></div>
-          <div class="prep-empty"><div class="prep-empty-copy"><strong>${esc(mapName(mapKey))}暂时没有可推进的任务</strong><span>可以检查任务清单里的前置，或打开行动档案调整等级与商人等级。</span></div></div>
+          <div class="prep-section-head"><h2>${icon('target')}前置已满足 <span class="section-count">0</span></h2><p>前置任务与 Fence 声望已满足；等级、阵营、商人 LL 请在游戏内确认</p></div>
+          <div class="prep-empty"><div class="prep-empty-copy"><strong>${esc(mapName(mapKey))}暂时没有可推进的任务</strong><span>可以检查任务清单里的前置，或到档案里填写 Fence 声望。</span></div></div>
         </section>` : '');
     const lockedSection = lockedFocus.length ? `<details class="locked-details">
       <summary><span class="locked-summary-main">${icon('lock')}<span>前置未齐，但本图有目标 <span class="section-count">${lockedFocus.length}</span></span></span>${icon('chevron', 'chevron')}</summary>
@@ -1167,7 +1135,7 @@
           <p class="lede">先看本趟需要带进图的钥匙和物品，再看下面这趟可以做的任务。点物品或钥匙可展开对应任务，点任务可查看详情和要求。</p>
         </div>
         <div class="prep-kpis">
-          <div class="kpi-card primary"><div class="kpi-label">${icon('target')}本图可推进</div><div class="kpi-value">${focus.length}<small>项</small></div><div class="kpi-sub">${readyFocus.length} 项可接取 · ${trackedFocus.length} 项已接取</div></div>
+          <div class="kpi-card primary"><div class="kpi-label">${icon('target')}本图可推进</div><div class="kpi-value">${focus.length}<small>项</small></div><div class="kpi-sub">${readyFocus.length} 项前置已满足 · ${trackedFocus.length} 项已接取</div></div>
           <div class="kpi-card"><div class="kpi-label">${icon('pin')}已接取</div><div class="kpi-value">${trackedFocus.length}<small>项</small></div><div class="kpi-sub">会一直留在重点区</div></div>
           <div class="kpi-card"><div class="kpi-label">${icon('key')}需要钥匙</div><div class="kpi-value">${packModel.keyRows.length}<small>把</small></div><div class="kpi-sub">去重后按本图筛选</div></div>
           <div class="kpi-card"><div class="kpi-label">${icon('backpack')}待带进图</div><div class="kpi-value">${carryPending}<small>/ ${carryRows.length}</small></div><div class="kpi-sub">${carryRows.length ? '钥匙与带入物品' : '暂无额外携带'}</div></div>
@@ -1219,7 +1187,7 @@
     }
     if (!model.keyRows.length && !model.bringRows.length) lines.push('本图没有必须提前带进图的钥匙或物品。', '');
     lines.push(`本趟可做任务（${focus.length}）`);
-    focus.forEach(t => lines.push(`${isTracked(t.id) ? '● 已接取' : '○ 可接取'}  ${t.name}（${traderName(t.tr)}）`));
+    focus.forEach(t => lines.push(`${isTracked(t.id) ? '● 已接取' : '○ 前置已满足'}  ${t.name}（${traderName(t.tr)}）`));
     lines.push('');
     if (model.collectRows.length) {
       lines.push(`找到并带出 / 上交（${model.collectRows.length}）`);
@@ -1383,52 +1351,17 @@
     const locked = !!ui.helper.locked;
     const hotkeyOk = ui.helper.hotkeyOk !== false;
     wrap.classList.toggle('is-locked', locked);
-    const shotStart = $('#helper-shot-start-btn');
-    const shotActive = !!ui.helper.screenshotActive;
-    const shotBusy = !!ui.screenshotBusy;
-    const shotCount = Number(ui.helper.screenshotCount) || 0;
-    if (shotStart) {
-      shotStart.disabled = shotBusy || shotActive;
-      shotStart.setAttribute('aria-busy', String(shotBusy));
-      shotStart.innerHTML = `${icon('camera')}<span>${shotBusy ? '识别中…' : (shotActive ? '监听中' : '开始截图')}</span>`;
-      shotStart.title = shotActive ? '正在监听游戏截图目录；在游戏内用游戏设置的截图按键截图，然后点“停止截图”' : '开始监听游戏截图目录中的新截图；在游戏内用游戏设置的截图按键截图；不会向游戏发送任何按键';
-    }
-    const shotStop = $('#helper-shot-stop-btn');
-    if (shotStop) {
-      shotStop.disabled = shotBusy || !shotActive;
-      shotStop.setAttribute('aria-busy', String(shotBusy));
-      shotStop.innerHTML = `${icon('stop')}<span>${shotBusy ? '识别中…' : ('停止截图' + (shotActive && shotCount > 0 ? '（' + shotCount + '）' : ''))}</span>`;
-      shotStop.title = shotActive ? '停止监听并开始识别本次新增的游戏截图' : '请先点“开始截图”，在游戏内用游戏设置的截图按键截图后再停止';
-    }
-    const shotReread = $('#helper-shot-reread-btn');
-    if (shotReread) {
-      shotReread.disabled = shotBusy || shotActive;
-      shotReread.setAttribute('aria-busy', String(shotBusy));
-      shotReread.innerHTML = `${icon('refresh')}<span>${shotBusy ? '识别中…' : '重新识别'}</span>`;
-      shotReread.title = shotActive ? '请先点“停止截图”，再重新识别已有截图' : '重新识别截图目录里最近的 20 张游戏截图；只读取，不删除或移动文件';
-    }
-    const shotBatchesBtn = $('#helper-shot-batches-btn');
-    if (shotBatchesBtn) {
-      const shotBatches = Array.isArray(ui.helper.shotBatches) ? ui.helper.shotBatches : [];
-      shotBatchesBtn.disabled = shotBusy || shotActive || !shotBatches.length;
-      shotBatchesBtn.setAttribute('aria-busy', String(shotBusy));
-      shotBatchesBtn.innerHTML = `${icon('clock')}<span>${shotBusy ? '识别中…' : '重读批次'}</span>`;
-      shotBatchesBtn.title = shotActive
-        ? '请先点“停止截图”，再重读截图批次'
-        : (shotBatches.length ? `选择最近保留的 ${shotBatches.length} 批截图中的一批重新识别；只读取，不删除或移动文件` : '还没有保留的截图批次。先点“开始截图/停止截图”完成一批');
-    }
     const shotClearBtn = $('#helper-shot-clear-btn');
     if (shotClearBtn) {
+      const shotBusy = !!ui.screenshotBusy;
       const shotTotal = Math.max(0, Number(ui.helper.screenshotTotal) || 0);
       const shotBytes = Math.max(0, Number(ui.helper.screenshotBytes) || 0);
-      shotClearBtn.disabled = shotBusy || shotActive || shotTotal <= 0;
+      shotClearBtn.disabled = shotBusy || shotTotal <= 0;
       shotClearBtn.setAttribute('aria-busy', String(shotBusy));
       shotClearBtn.innerHTML = `${icon('trash')}<span>${shotBusy ? '处理中…' : '清空截图'}</span>`;
-      shotClearBtn.title = shotActive
-        ? '请先点“停止截图”，再清空截图'
-        : (shotTotal > 0
-          ? `永久删除游戏截图目录里的全部 ${shotTotal} 张截图（约 ${formatByteSize(shotBytes)}），并清空重读批次记录；不会影响任务档案`
-          : '截图目录里没有可清空的截图');
+      shotClearBtn.title = shotTotal > 0
+          ? `永久删除游戏截图目录里的全部 ${shotTotal} 张截图（约 ${formatByteSize(shotBytes)}），并清空旧截图记录；不会影响任务档案`
+          : '截图目录里没有可清空的截图';
     }
     const autoCleanSel = $('#helper-auto-clean-select');
     if (autoCleanSel && document.activeElement !== autoCleanSel) {
@@ -1758,7 +1691,7 @@
     const totalBytes = Math.max(0, Number(ui.helper && ui.helper.screenshotBytes) || 0);
     if (total <= 0) { showToast('游戏截图目录里没有可清空的截图。', { duration: 5000 }); return; }
     const dir = (ui.helper && ui.helper.screenshotDir) || '';
-    const message = `将永久删除游戏截图目录里的全部 ${total} 张截图（约 ${formatByteSize(totalBytes)}）。\n\n${dir}\n\n同时会清空“重读批次”记录。\n任务行动板档案、配置和助手文件不会受影响。\n\n确定清空吗？`;
+    const message = `将永久删除游戏截图目录里的全部 ${total} 张截图（约 ${formatByteSize(totalBytes)}）。\n\n${dir}\n\n同时会清空旧截图记录。\n任务进度、Fence 声望、配置和助手文件不会受影响。\n\n确定清空吗？`;
     if (!window.confirm(message)) return;
     ui.screenshotBusy = true;
     updateHelperUI();
@@ -1813,7 +1746,7 @@
         result.textContent = data.changed ? '截图目录已更新：' + data.dir : '截图目录未更改，当前仍为：' + (data.dir || '');
       }
       if (data.changed) {
-        showToast('游戏截图目录已更新。请重新点“开始截图”。', { type: 'success', duration: 5000 });
+    showToast('游戏截图目录已更新。战局内新截图会使用新的目录定位。', { type: 'success', duration: 5000 });
         refreshHelperStatus();
       }
     } catch (err) {
@@ -1904,7 +1837,7 @@
       if (!res.ok) return;
       const data = await res.json();
       const events = Array.isArray(data && data.events) ? data.events : [];
-      let applied = 0, changed = false, modeSwitched = false;
+      let applied = 0, completed = 0, trackedAdded = 0, failedAdded = 0, changed = false, modeSwitched = false;
       if (!hadSavedState && data && (data.lastMode === 'pvp' || data.lastMode === 'pve')) {
         if (data.lastMode !== state.mode) {
           state.mode = data.lastMode;
@@ -1919,12 +1852,24 @@
         if (!mode) return;
         const tasks = DATA.tasks[mode];
         if (!tasks || !tasks[ev.task]) return;
-        if (!state.done[mode][ev.task]) {
-          state.done[mode][ev.task] = true;
-          delete state.tracked[mode][ev.task];
-          delete state.failed[mode][ev.task];
-          applied++;
+        const id = ev.task;
+        const eventStatus = ev.status === 'tracked' || ev.status === 'failed' ? ev.status : 'done';
+        const doneMap = state.done[mode], trackedMap = state.tracked[mode], failedMap = state.failed[mode];
+        let touched = false;
+        if (eventStatus === 'done') {
+          if (!doneMap[id]) { doneMap[id] = true; completed++; touched = true; }
+          if (trackedMap[id]) { delete trackedMap[id]; touched = true; }
+          if (failedMap[id]) { delete failedMap[id]; touched = true; }
+        } else if (eventStatus === 'failed') {
+          if (doneMap[id]) return;
+          if (!failedMap[id]) { failedMap[id] = true; failedAdded++; touched = true; }
+          if (trackedMap[id]) { delete trackedMap[id]; touched = true; }
+        } else {
+          if (doneMap[id]) return;
+          if (!trackedMap[id] || failedMap[id]) { trackedMap[id] = true; trackedAdded++; touched = true; }
+          if (failedMap[id]) delete failedMap[id];
         }
+        if (touched) applied++;
       });
       if (data && (data.logPath !== undefined || data.logError !== undefined)) {
         ui.helper.logPath = data.logPath || '';
@@ -1936,7 +1881,11 @@
         if (applied || modeSwitched) {
           recompute(); renderAll();
         }
-        if (applied) showToast(`已根据游戏日志自动标记 ${applied} 个任务为已完成`, { type: 'success', duration: 5200 });
+        const syncParts = [];
+        if (trackedAdded) syncParts.push(`已接取 ${trackedAdded} 个`);
+        if (completed) syncParts.push(`已完成 ${completed} 个`);
+        if (failedAdded) syncParts.push(`失败 ${failedAdded} 个`);
+        if (syncParts.length) showToast(`已根据游戏日志同步任务：${syncParts.join(' · ')}`, { type: 'success', duration: 5200 });
       }
     } catch (err) { /* helper may be restarting */ }
     finally { ui.helperLogBusy = false; }
@@ -2052,9 +2001,9 @@
     let gateTitle = '', gateDesc = '';
     if (st === 'done') { gateTitle = '已完成'; gateDesc = '这个任务已经从未完成列表移除。需要时可以在下方撤销完成标记。'; }
     else if (st === 'failed') { gateTitle = '已标记为失败'; gateDesc = '失败状态会用于判断“需要前置失败”的任务。你可以在下方撤销这个标记。'; }
-    else if (st === 'tracked') { gateTitle = gate.ok ? '已接取，进行中' : '已手动追踪，但门槛尚未满足'; gateDesc = '它已被你加入本趟准备；下面列出完整的目标、钥匙和携带物。'; }
-    else if (st === 'ready') { gateTitle = '当前可接取'; gateDesc = '等级、阵营、商人等级与前置任务条件均已满足。接取后可以在当前地图推进。'; }
-    else { gateTitle = '尚未满足接取条件'; gateDesc = '先补齐下面的门槛；如果已经接取，也可以手动追踪，让它出现在下图准备中。'; }
+    else if (st === 'tracked') { gateTitle = gate.ok ? '已接取，进行中' : '已手动追踪，但前置尚未满足'; gateDesc = gate.ok ? '它已被你加入本趟准备；下面列出完整的目标、钥匙和携带物。' : '前置任务或 Fence 声望尚未满足；仍可在此查看目标、钥匙和携带物。'; }
+    else if (st === 'ready') { gateTitle = '前置已满足'; gateDesc = '前置任务与 Fence 声望已满足。角色等级、阵营、商人 LL 仍需在游戏内确认；接取后可以在当前地图推进。'; }
+    else { gateTitle = '前置条件未满足'; gateDesc = '请先完成前置任务或满足 Fence 声望；如果已经接取，也可以手动追踪，让它出现在下图准备中。角色等级、阵营、商人等级以游戏内为准。'; }
     const mapNote = nonraid
       ? '战局外任务：交付、改装或出售在仓库 / 商人处完成，不需要进入地图。'
       : (mapKey === 'all'
@@ -2065,24 +2014,19 @@
 
     // Requirements: direct conditions
     const reqRows = [];
-    const lvOk = p.level >= t.lv;
-    reqRows.push(`<div class="req-row"><span class="req-icon ${lvOk ? 'ok' : 'no'}">${lvOk ? icon('check') : icon('x')}</span><div class="req-copy"><b>角色等级 ≥ ${t.lv}</b><small>当前 Lv.${p.level}</small></div><span class="req-state ${lvOk ? 'ok' : 'no'}">${lvOk ? '已满足' : '未满足'}</span></div>`);
+    const referenceRow = (title, note) => `<div class="req-row"><span class="req-icon info">${icon('info')}</span><div class="req-copy"><b>${title}</b><small>${note}</small></div><span class="req-state info">游戏内确认</span></div>`;
+    reqRows.push(referenceRow(`角色等级 ≥ ${t.lv}`, '任务资料 · 不再从档案读取，请在游戏内确认'));
     if (t.fac) {
-      const facOk = p.faction === t.fac;
-      reqRows.push(`<div class="req-row"><span class="req-icon ${facOk ? 'ok' : 'no'}">${facOk ? icon('check') : icon('x')}</span><div class="req-copy"><b>仅限 ${esc(t.fac)} 阵营</b><small>当前 ${esc(p.faction)}</small></div><span class="req-state ${facOk ? 'ok' : 'no'}">${facOk ? '已满足' : '不符合'}</span></div>`);
+      reqRows.push(referenceRow(`仅限 ${esc(t.fac)} 阵营`, '任务资料 · 不再从档案读取，请在游戏内确认'));
     }
-    const ownLL = p.ll[t.tr] == null ? 1 : p.ll[t.tr];
-    const llOk = ownLL >= t.ll;
-    reqRows.push(`<div class="req-row"><span class="req-icon ${llOk ? 'ok' : 'no'}">${llOk ? icon('check') : icon('x')}</span><div class="req-copy"><b>${esc(traderName(t.tr))} 忠诚度 ≥ LL${t.ll}</b><small>当前 LL${ownLL}</small></div><span class="req-state ${llOk ? 'ok' : 'no'}">${llOk ? '已满足' : '未满足'}</span></div>`);
+    reqRows.push(referenceRow(`${esc(traderName(t.tr))} 忠诚度 ≥ LL${t.ll}`, '任务资料 · 不再从档案读取，请在游戏内确认'));
     (t.otherLL || []).forEach(x => {
-      const cur = p.ll[x.tr] == null ? 1 : p.ll[x.tr];
-      const ok = cur >= Number(x.v);
-      reqRows.push(`<div class="req-row"><span class="req-icon ${ok ? 'ok' : 'no'}">${ok ? icon('check') : icon('x')}</span><div class="req-copy"><b>${esc(traderName(x.tr))} 忠诚度 ≥ LL${x.v}</b><small>当前 LL${cur}</small></div><span class="req-state ${ok ? 'ok' : 'no'}">${ok ? '已满足' : '未满足'}</span></div>`);
+      reqRows.push(referenceRow(`${esc(traderName(x.tr))} 忠诚度 ≥ LL${x.v}`, '任务资料 · 不再从档案读取，请在游戏内确认'));
     });
     (t.rep || []).forEach(x => {
       if (x.tr === FENCE_ID) {
         const ok = compareRep(p.fenceRep, x.cmp || '>=', Number(x.v));
-        reqRows.push(`<div class="req-row"><span class="req-icon ${ok ? 'ok' : 'no'}">${ok ? icon('check') : icon('x')}</span><div class="req-copy"><b>Fence 声望 ${esc(x.cmp || '>=')} ${repText(x.v)}</b><small>当前声望 ${repText(p.fenceRep)}（可在行动档案中修改）</small></div><span class="req-state ${ok ? 'ok' : 'no'}">${ok ? '已满足' : '未满足'}</span></div>`);
+        reqRows.push(`<div class="req-row"><span class="req-icon ${ok ? 'ok' : 'no'}">${ok ? icon('check') : icon('x')}</span><div class="req-copy"><b>Fence 声望 ${esc(x.cmp || '>=')} ${repText(x.v)}</b><small>当前声望 ${repText(p.fenceRep)}（可在档案与设置中修改）</small></div><span class="req-state ${ok ? 'ok' : 'no'}">${ok ? '已满足' : '未满足'}</span></div>`);
       }
     });
     let missingReqWarnings = [];
@@ -2471,17 +2415,16 @@
     const dir = helper && helper.screenshotDir ? String(helper.screenshotDir) : '';
     const connected = !!helper;
     const exists = connected && !!dir && helper.screenshotDirExists !== false;
-    const active = !!(helper && helper.screenshotActive);
-    const disabled = !connected || active;
+    const disabled = !connected;
     const stateText = !connected ? '未连接助手' : (exists ? '目录有效' : '目录不可用');
-    const buttonTitle = active ? '正在监听截图，请先点“停止截图”后再更改目录' : '打开目录选择窗口，重新设置游戏截图保存位置';
+    const buttonTitle = '打开目录选择窗口，重新设置游戏截图保存位置';
     return `<div class="screenshot-settings${connected && exists ? '' : (connected ? ' is-invalid' : '')}">
       <div class="screenshot-settings-head">
         <div><strong>游戏截图目录</strong> · <span class="screenshot-dir-state">${esc(stateText)}</span></div>
         <button type="button" class="secondary-btn" data-select-screenshot-dir ${disabled ? 'disabled' : ''} title="${esc(buttonTitle)}">更改目录</button>
       </div>
       <div class="screenshot-dir-path">${esc(dir || '尚未设置截图目录')}</div>
-      <p class="field-hint">这里读取游戏内用“截图按键”保存的图片。${connected && exists ? '如果路径不对或文件夹被移动，点“更改目录”重新选择。' : '当前目录不可用，请点“更改目录”重新选择游戏截图保存位置。'}修改后请重新点“开始截图”。</p>
+      <p class="field-hint">这里读取游戏内用截图按键保存的带坐标原图，用于战局定位；清空截图和定时清理也使用这个目录。${connected && exists ? '如果路径不对或文件夹被移动，点“更改目录”重新选择。' : '当前目录不可用，请点“更改目录”重新选择游戏截图保存位置。'}</p>
       <p class="screenshot-dir-result" data-screenshot-dir-result hidden></p>
     </div>`;
   }
@@ -2679,53 +2622,16 @@
     if (ui.modal === 'shotBatches') { renderShotBatchesModal(root); return; }
     const p = currentProfile();
     const mode = currentMode();
-    const prefill = ui.profilePrefill;
-    const shownLevel = prefill && prefill.level != null ? prefill.level : p.level;
-    const shownFaction = prefill && (prefill.faction === 'USEC' || prefill.faction === 'BEAR') ? prefill.faction : p.faction;
-    const prefillLL = prefill && prefill.ll && typeof prefill.ll === 'object' ? prefill.ll : {};
-    const profileFields = DATA.traders.map(t => {
-      const rawLL = prefillLL[t.id] != null ? Number(prefillLL[t.id]) : Number(p.ll[t.id]);
-      const curLL = clamp(Math.round(Number.isFinite(rawLL) && rawLL > 0 ? rawLL : 1), 1, 4);
-      return `<div class="ll-item">${traderAvatar(t.id, 'avatar-sm')}<span class="ll-item-name">${esc(t.n)}</span><select id="ll-${esc(t.id)}" data-ll-input aria-label="${esc(t.n)} 忠诚度"><option value="1" ${curLL === 1 ? 'selected' : ''}>LL1</option><option value="2" ${curLL === 2 ? 'selected' : ''}>LL2</option><option value="3" ${curLL === 3 ? 'selected' : ''}>LL3</option><option value="4" ${curLL === 4 ? 'selected' : ''}>LL4</option></select></div>`;
-    }).join('');
-    const taskActions = prefill && Array.isArray(prefill.taskActions) ? prefill.taskActions : [];
-    const taskActionGroups = [
-      { key: 'done', title: '截图识别为已完成', hint: '确认后标记为已完成，并清除进行中 / 失败标记。' },
-      { key: 'in_progress', title: '截图识别为进行中', hint: '确认后标记为已接取 / 进行中，并清除失败标记；不会覆盖已完成。' }
-    ].map(g => {
-      const items = taskActions.filter(t => t && t.status === g.key);
-      if (!items.length) return '';
-      return `<div class="shot-task-group">
-        <div class="shot-task-group-title">${g.title}（${items.length}）</div>
-        <p>${g.hint}</p>
-        <div class="shot-task-list">${items.map(t => `<label class="shot-task"><input type="checkbox" data-shot-task="${esc(t.id)}" data-shot-status="${esc(t.status)}" checked><span>${esc(t.name)}</span></label>`).join('')}</div>
-      </div>`;
-    }).join('');
-    const shotTasksNote = taskActions.length ? `<div class="modal-note shot-tasks-note">
-      ${icon('target')}
-      <div class="ocr-note-copy">
-        <strong>截图识别到的任务状态（只列出会改变当前档案的项目）</strong><br>
-        勾选后按截图状态更新；取消勾选则保持档案原状。日志同步仍会继续更新已完成任务。
-        ${taskActionGroups}
-      </div>
-    </div>` : '';
-    const ocrNote = prefill ? `<div class="modal-note ocr-note">
-      ${icon('camera')}
-      <div class="ocr-note-copy">
-        <strong>游戏截图识别结果（需要你确认）</strong><br>本次读取了 ${Number(prefill.shotCount) || 0} 张游戏截图：${esc(prefill.notice || '未识别到可用字段')}。只读取本地截图，不会向游戏发送按键或点击；截图识别出的任务状态和商人等级需你确认，保存后生效。日志会继续自动同步已完成任务，Fence 声望仍需手动确认。
-        ${prefill.rawText ? `<details><summary>查看本次识别原文</summary><pre>${esc(prefill.rawText)}</pre></details>` : ''}
-      </div>
-    </div>` : '';
     const hotkeySettingsHtml = renderHotkeySettingsHtml();
     const screenshotSettingsHtml = renderScreenshotSettingsHtml();
     const updateSettingsHtml = renderUpdateSettingsHtml();
     root.innerHTML = `<div class="modal-backdrop">
-      <div class="modal-card profile-modal" role="dialog" aria-modal="true" aria-label="行动档案与数据">
+      <div class="modal-card profile-modal" role="dialog" aria-modal="true" aria-label="档案与设置">
         <div class="modal-head">
           <div>
-            <p class="eyebrow">OPERATOR PROFILE</p>
-            <h2>行动档案与数据</h2>
-            <p>档案按模式分开保存。当前编辑：${MODE_LABELS[mode]} · 共 ${DATA.meta.modes[mode]} 个任务</p>
+            <p class="eyebrow">ACCOUNT &amp; SETTINGS</p>
+            <h2>档案与设置</h2>
+            <p>Fence 声望按模式分开保存。当前编辑：${MODE_LABELS[mode]} · 共 ${DATA.meta.modes[mode]} 个任务</p>
           </div>
           <button type="button" class="modal-close" data-close-modal aria-label="关闭档案窗口">${icon('x')}</button>
         </div>
@@ -2734,19 +2640,10 @@
             ${hotkeySettingsHtml}
             ${screenshotSettingsHtml}
             ${updateSettingsHtml}
-            ${ocrNote}
-            ${shotTasksNote}
-            <div class="modal-note">${icon('info')}<span>“可接取”是本地判断：等级、阵营、当前商人 LL 与已完成前置。没有联网同步游戏账号，填得越准，判断越准。</span></div>
+            <div class="modal-note">${icon('info')}<span>任务状态由本地游戏日志自动同步：已完成、已接取 / 进行中、已失败。截图不再用于识别任务。角色等级、阵营、商人等级不再从档案读取；“前置已满足”只按前置任务与 Fence 声望判断，其他门槛请在游戏内确认。</span></div>
             <div class="form-grid">
-              <div class="form-field"><label for="profile-level">角色等级</label><input id="profile-level" type="number" min="1" max="99" step="1" value="${shownLevel}" inputmode="numeric" required><p class="field-hint">影响标有“等级 N+”的任务</p></div>
-              <div class="form-field"><label for="profile-faction">阵营</label><select id="profile-faction"><option value="USEC" ${shownFaction === 'USEC' ? 'selected' : ''}>USEC</option><option value="BEAR" ${shownFaction === 'BEAR' ? 'selected' : ''}>BEAR</option></select><p class="field-hint">影响阵营专属任务</p></div>
-              <div class="form-field"><label for="profile-fence-rep">Fence 声望</label><input id="profile-fence-rep" type="number" min="-10" max="10" step="0.1" value="${p.fenceRep}" inputmode="decimal"><p class="field-hint">只用于判断 Fence 声望门槛</p></div>
+              <div class="form-field"><label for="profile-fence-rep">Fence 声望</label><input id="profile-fence-rep" type="number" min="-10" max="10" step="0.1" value="${p.fenceRep}" inputmode="decimal"><p class="field-hint">用于判断标注了 Fence 声望门槛的任务；日志不会读取这项声望</p></div>
             </div>
-            <div class="ll-head">
-              <div><h3>商人忠诚度</h3><p>影响接取任务所需的 LL 等级，也会影响部分可做判断</p></div>
-              <div class="ll-quick">全部设为<button type="button" data-ll-all="1">LL1</button><button type="button" data-ll-all="2">LL2</button><button type="button" data-ll-all="3">LL3</button><button type="button" data-ll-all="4">LL4</button></div>
-            </div>
-            <div class="ll-grid">${profileFields}</div>
             <div class="modal-divider"></div>
             <h3 class="modal-section-title">${icon('download')}进度备份与迁移</h3>
             <div class="backup-row">
@@ -2763,7 +2660,7 @@
           </div>
           <div class="modal-foot">
             <button type="button" class="ghost-btn" data-close-modal>取消</button>
-            <button type="submit" class="primary-btn" data-save-profile>${icon('check')}保存档案</button>
+            <button type="submit" class="primary-btn" data-save-profile>${icon('check')}保存设置</button>
           </div>
         </form>
       </div>
@@ -2772,34 +2669,11 @@
   }
 
   function saveProfileFromForm() {
-    const levelEl = $('#profile-level'), factionEl = $('#profile-faction'), fenceEl = $('#profile-fence-rep');
-    const level = clamp(Math.round(Number(levelEl?.value) || 1), 1, 99);
-    const faction = factionEl?.value === 'BEAR' ? 'BEAR' : 'USEC';
+    const fenceEl = $('#profile-fence-rep');
     const fenceRep = Number.isFinite(Number(fenceEl?.value)) ? Number(fenceEl.value) : 0;
-    const ll = {};
-    $$('[data-ll-input]').forEach(sel => { ll[sel.id.replace(/^ll-/, '')] = clamp(Math.round(Number(sel.value) || 1), 1, 4); });
-    state.profiles[state.mode] = { level, faction, fenceRep, ll, configured: true };
-    const selectedTaskChanges = $$('[data-shot-task]').filter(el => el.checked).map(el => ({ id: el.dataset.shotTask, status: el.dataset.shotStatus }));
-    let markedDone = 0;
-    let markedTracked = 0;
-    selectedTaskChanges.forEach(change => {
-      const id = change.id;
-      if (!currentTasks()[id]) return;
-      const done = state.done[state.mode], tracked = state.tracked[state.mode], failed = state.failed[state.mode];
-      if (change.status === 'done') {
-        if (!done[id]) markedDone++;
-        done[id] = true; delete tracked[id]; delete failed[id];
-      } else if (change.status === 'in_progress') {
-        if (done[id]) return;
-        if (!tracked[id] || failed[id]) markedTracked++;
-        tracked[id] = true; delete failed[id];
-      }
-    });
+    state.profiles[state.mode] = { fenceRep, configured: true };
     saveState(); recompute(); renderAll(); closeModal();
-    const changedParts = [];
-    if (markedDone) changedParts.push(markedDone + ' 个已完成');
-    if (markedTracked) changedParts.push(markedTracked + ' 个进行中');
-    showToast(changedParts.length ? '行动档案已更新：' + changedParts.join('、') : '行动档案已更新，可做任务已重新计算', { type: 'success' });
+    showToast('Fence 声望已更新，任务前置判断已重新计算', { type: 'success' });
   }
 
   function exportProgress() {
@@ -3956,14 +3830,8 @@
         else setTutorialIndex(ui.tutorialIndex + 1);
         return;
       }
-      if (e.target.closest('#helper-shot-start-btn')) { helperStartScreenshots(); return; }
-      if (e.target.closest('#helper-shot-stop-btn')) { helperStopScreenshots(); return; }
-      if (e.target.closest('#helper-shot-reread-btn')) { helperRereadScreenshots(); return; }
-      if (e.target.closest('#helper-shot-batches-btn')) { helperOpenShotBatches(); return; }
       if (e.target.closest('#helper-shot-clear-btn')) { helperClearScreenshots(); return; }
       if (e.target.closest('[data-select-screenshot-dir]')) { changeScreenshotDirectoryFromSettings(); return; }
-      const batchRow = e.target.closest('[data-reread-batch]');
-      if (batchRow) { helperRereadBatch(batchRow.dataset.rereadBatch); return; }
       if (e.target.closest('#helper-lock-btn')) { helperLock(); return; }
       if (e.target.closest('#helper-sync-btn')) { helperToggleSync(); return; }
       const openTaskEl = e.target.closest('[data-open-task]');
@@ -3978,8 +3846,6 @@
       if (e.target.closest('[data-drawer-done]')) { const id = ui.drawerId; if (id) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; toggleDone(id); } return; }
       if (e.target.closest('[data-drawer-fail]')) { const id = ui.drawerId; if (id) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; toggleFailed(id); } return; }
       if (e.target.closest('[data-drawer-fail]')) { return; }
-      const llBtn = e.target.closest('[data-ll-all]');
-      if (llBtn) { const v = llBtn.dataset.llAll; $$('[data-ll-input]').forEach(sel => { sel.value = v; }); return; }
       if (e.target.closest('[data-save-profile]')) { return; } // handled by form submit
       if (e.target.closest('[data-export]')) { exportProgress(); return; }
       if (e.target.closest('[data-import]')) { const f = $('#import-file'); if (f) f.click(); return; }

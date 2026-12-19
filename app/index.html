@@ -44,11 +44,11 @@
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5A2.5 2.5 0 0 1 22 22z"/></svg>
           <span>教程</span>
         </button>
-        <button class="profile-chip" id="profile-btn" type="button" title="编辑角色等级、阵营与商人等级" aria-label="打开行动档案设置">
+        <button class="profile-chip" id="profile-btn" type="button" title="打开 Fence 声望、快捷键、截图目录与备份设置" aria-label="打开设置">
           <span class="profile-indicator" aria-hidden="true"></span>
           <span class="profile-chip-copy">
             <span class="profile-eyebrow">档案</span>
-            <span id="profile-chip-text">Lv.1 · USEC</span>
+            <span id="profile-chip-text">Fence 0</span>
           </span>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
@@ -58,10 +58,6 @@
 
   <div class="helper-controls" id="helper-controls" hidden>
     <span class="helper-dot" id="helper-dot" title="已连接桌面悬浮窗助手"></span>
-    <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-start-btn" title="开始监听游戏截图目录中的新截图；在游戏内用游戏设置的截图按键截图；不会向游戏发送按键">开始截图</button>
-    <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-stop-btn" title="停止监听并开始识别本次新增的游戏截图" disabled>停止截图</button>
-    <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-reread-btn" title="重新识别截图目录里最近的 20 张游戏截图；只读取，不删除或移动文件">重新识别</button>
-    <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-batches-btn" title="选择最近保留的 3 批截图中的一批重新识别" disabled>重读批次</button>
     <button type="button" class="helper-btn helper-shot-btn helper-shot-clear-btn" id="helper-shot-clear-btn" title="永久删除游戏截图目录里的全部截图，清空批次记录；不会影响任务档案" disabled>清空截图</button>
     <label class="helper-autoclean" id="helper-autoclean" title="定时自动清理游戏截图目录（默认关闭）">
       <span>定时清理</span>
@@ -89,15 +85,15 @@
 
   <main class="page" id="main">
     <section id="view-quests" class="view" role="tabpanel" aria-labelledby="tab-quests">
-      <div class="profile-banner" id="profile-banner" hidden>
+    <div class="profile-banner" id="profile-banner" hidden>
         <div class="profile-banner-icon" aria-hidden="true">
           <svg class="ic" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
         </div>
         <div class="profile-banner-copy">
-          <strong>先把角色档案填完整，任务可做判断才会准</strong>
-          <span>当前按 Lv.1 / 全员 LL1 计算。把实际等级与商人等级填进去，前置、门槛和“可接取”会自动重算。</span>
+          <strong>Fence 声望尚未填写</strong>
+          <span>任务的前置条件会参考 Fence 声望；填写后重算“前置已满足”的任务。角色等级、阵营、商人等级请在游戏内确认。</span>
         </div>
-        <button type="button" class="primary-btn small" data-open-profile>完善档案</button>
+        <button type="button" class="primary-btn small" data-open-profile>填写 Fence 声望</button>
       </div>
 
       <div class="page-head">
@@ -131,13 +127,13 @@
             </div>
 
             <div class="field">
-              <label for="status-select">完成状态</label>
+              <label for="status-select">任务状态</label>
               <select id="status-select">
                 <option value="all">全部任务</option>
-                <option value="incomplete">未完成（含未解锁）</option>
-                <option value="ready">可接取</option>
+                <option value="incomplete">未完成（含已接取）</option>
+                <option value="ready">前置已满足</option>
                 <option value="tracked">已接取 / 追踪中</option>
-                <option value="locked">未解锁（前置未齐）</option>
+                <option value="locked">前置未齐</option>
                 <option value="done">已完成</option>
                 <option value="failed">已失败</option>
               </select>
@@ -155,7 +151,7 @@
               <select id="sort-select">
                 <option value="level-asc">等级从低到高</option>
                 <option value="level-desc">等级从高到低</option>
-                <option value="smart">推荐（进行中 / 可接取优先）</option>
+                <option value="smart">推荐（已接取 / 前置已满足优先）</option>
                 <option value="trader">按商人分类</option>
                 <option value="name">按任务名称</option>
               </select>
@@ -190,7 +186,7 @@
             </div>
 
             <button type="button" class="ghost-btn filter-clear" id="clear-filters-btn">清空全部筛选</button>
-            <p class="filter-note">“可接取”按右上角档案中的等级、阵营、商人等级与前置任务计算。</p>
+            <p class="filter-note">“前置已满足”只按前置任务与 Fence 声望判断；角色等级、阵营、商人等级请在游戏内确认。</p>
           </div>
         </aside>
 
