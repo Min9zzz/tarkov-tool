@@ -1,0 +1,78 @@
+# 塔科夫工具（Tarkov Tool）
+
+逃离塔科夫的本地任务行动板与桌面悬浮窗助手：任务清单、下图准备、全地图定位、F12 悬停价格查询，以及自动更新。
+
+> 本项目与 Battlestate Games、BattlEye、Tarkov.dev、逃离塔科夫中文 Wiki 无隶属关系。游戏名称、图标与相关素材归其权利人所有。请自行评估第三方工具的使用风险。
+
+## 下载
+
+- 最新版（单文件 exe）：[Releases](https://github.com/Min9zzz/tarkov-tool/releases/latest)
+- 使用说明：[使用说明.md](使用说明.md)
+- 当前版本：`1.1.0`
+
+程序是单个自包含 exe，页面、任务数据、图标和价格物品表都内嵌在 exe 内。运行时需要系统安装 Microsoft Edge（找不到时尝试 Chrome）以及 Windows 10/11 自带的 OCR。
+
+## 功能
+
+- **任务清单 / 下图准备**：按地图筛选和追踪任务，查看前置、材料、钥匙和奖励。
+- **全地图**：离线地图底图，支持标注类型多选、逐标签勾选、图层与标记详情。
+- **F12 截图定位**：识别带坐标的游戏截图，自动切地图、楼层并显示人物位置；进入战局自动进入定位模式。
+- **定位模式**：精简界面、任务列表自动收起、无边框小窗。窗口位置、大小和最大化状态会按模式分别记住。
+- **F12 悬停物品价格**：识别物品提示，通过 tarkov.dev JSON API 查询跳蚤市场价与最高商人收购价。
+- **透明度**：定位模式下从左下角箭头的滑条调整窗口透明度，不影响常规模式。
+- **鼠标锁定**：`Ctrl+Alt+L` 切换置顶穿透。
+- **自动更新**：启动时检查 GitHub Releases；有新版本时弹出提示，由用户选择立即更新或关闭通知。
+
+## 自动更新
+
+- 启动后会向 [最新 Release](https://github.com/Min9zzz/tarkov-tool/releases/latest) 检查版本。
+- 有新版本时，页面会显示更新说明、当前版本与最新版本。
+- **立即更新**：下载 `塔科夫工具.exe`，校验 SHA-256，校验通过后自动替换并重启。更新失败会恢复旧版本。
+- **关闭通知**：本版本不再自动提醒；可在“档案 → 版本更新 → 检查更新”里手动再次检查。
+- 发布新版本时，在 GitHub Releases 上传名为 `塔科夫工具.exe` 的资产，并附带 SHA-256。更新器只接受带校验值的 exe 资产。
+
+## 本地构建（Windows）
+
+需要：
+
+- Windows 10/11
+- .NET Framework 4.x（`csc.exe`）
+- Python 3（仅用于打包脚本）
+- Microsoft Edge 或 Chrome（运行时）
+
+构建步骤：
+
+```powershell
+python node_check_app.py
+python bundle.py
+python build_helper.py
+python package_release.py
+```
+
+- `bundle.py` 生成内嵌页面 `塔科夫任务行动板.html`。
+- `build_helper.py` 编译 `塔科夫工具.exe`（带有图标和页面资源）。
+- `package_release.py` 生成单文件交付目录 `塔科夫工具_单文件版/塔科夫工具.exe`。
+
+## 目录
+
+| 路径 | 说明 |
+| --- | --- |
+| `app/` | 页面、任务数据、地图数据、样式与交互脚本 |
+| `helper/` | C# WinForms 助手：HTTP 服务、截图/OCR、价格浮窗、窗口管理、自动更新 |
+| `assets/` | 图标与 favicon |
+| `build_helper.py` | 编译助手 exe |
+| `bundle.py` | 将页面合并为单个 HTML 资源 |
+| `package_release.py` | 生成单文件发布目录 |
+| `使用说明.md` | 面向用户的功能说明 |
+
+## 数据来源
+
+- 地图底图、地图标注、任务文本：逃离塔科夫中文 Wiki（`eftarkov.com`）
+- 任务依赖、等级 / 商人门槛：Tarkov.dev 社区数据库
+- 实时价格：Tarkov.dev JSON API（`json.tarkov.dev`）
+
+## 隐私
+
+- 所有进度、设置、地图筛选保存在本机浏览器 / 配置文件。
+- 不读取游戏内存、不注入游戏进程、不向游戏发送输入、不修改游戏文件。
+- 自动更新只请求 GitHub API、Release 资产与 tarkov.dev 价格接口。
