@@ -92,7 +92,7 @@
         { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮缩放、点标注查看详情。' },
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。当前任务筛选只过滤任务类标注。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图。进入战局后，点页面底部“开始截图”，再在游戏内截图。' },
-        { title: '继续跟随位置', text: '页面会从文件名坐标识别地图，并显示人物位置和朝向；它也会保留当前的类别筛选。需要新的位置时，再截一张图并停止截图即可。' }
+        { title: '继续跟随位置', text: '页面会从文件名坐标识别地图，并显示人物位置和朝向；它也会保留当前的类别筛选。定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。需要新的位置时，再截一张图并停止截图即可。' }
       ],
       tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。'
     },
@@ -193,7 +193,9 @@
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
     shield: '<path d="M12 3 4.5 6v6c0 4.5 3 7.5 7.5 9 4.5-1.5 7.5-4.5 7.5-9V6z"/>',
-    unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>'
+    unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
+    arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
+    arrowDown: '<path d="M12 5v14"/><path d="m6 13 6 6 6-6"/>'
   };
 
   function icon(name, cls = '') {
@@ -3373,6 +3375,9 @@
     const mv = ensureMapView();
     const map = WIKI_MAP_BY_ID[mv.mapId];
     const floor = map.floors.find(f => f.key === mv.floorKey) || map.floors[0];
+    const floorIndex = map.floors.findIndex(f => f.key === floor.key);
+    const upperFloor = floorIndex >= 0 ? map.floors[floorIndex + 1] : null;
+    const lowerFloor = floorIndex > 0 ? map.floors[floorIndex - 1] : null;
     const renderKey = map.id + '|' + floor.key;
     if (!force && ui.mapRenderedKey === renderKey && root.querySelector('#map-viewport')) {
       updateMapCategoryControls(map, mv);
@@ -3451,6 +3456,11 @@
       </div>
       <div class="map-loading" id="map-loading">地图加载中…</div>
       <div class="map-viewport-hint">拖动平移 · 滚轮缩放</div>
+      <div class="raid-floor-switch" aria-label="切换地图楼层">
+        <button type="button" class="raid-floor-btn" data-raid-floor-step="1" aria-label="${upperFloor ? '切换到上一层：' + esc(upperFloor.name) : '已经是最高层'}" title="${upperFloor ? '上一层：' + esc(upperFloor.name) : '已经是最高层'}" ${upperFloor ? '' : 'disabled'}>${icon('arrowUp')}</button>
+        <span class="raid-floor-label" data-raid-floor-label aria-live="polite">${esc(floor.name)}</span>
+        <button type="button" class="raid-floor-btn" data-raid-floor-step="-1" aria-label="${lowerFloor ? '切换到下一层：' + esc(lowerFloor.name) : '已经是最底层'}" title="${lowerFloor ? '下一层：' + esc(lowerFloor.name) : '已经是最底层'}" ${lowerFloor ? '' : 'disabled'}>${icon('arrowDown')}</button>
+      </div>
       <div class="raid-map-actions" aria-label="定位模式地图操作">
         <button type="button" data-map-zoom="in" title="放大地图" aria-label="放大地图">＋</button>
         <button type="button" data-map-zoom="out" title="缩小地图" aria-label="缩小地图">−</button>
@@ -3583,6 +3593,14 @@
     ui.mapView = { mapId: mapId, floorKey: '', query: '', selectedId: null, scale: 1, panX: 0, panY: 0, autoFit: true, fitScale: 1 };
     ensureMapView();
     renderMapView(true);
+  }
+  function switchWikiMapFloor(floorKey) {
+    const mv = ensureMapView();
+    const map = WIKI_MAP_BY_ID[mv.mapId];
+    if (!map || !map.floors.some(f => f.key === floorKey)) return false;
+    mv.floorKey = floorKey; mv.selectedId = null; mv.autoFit = true;
+    renderMapView(true);
+    return true;
   }
   function selectWikiMapMarker(id) {
     const mv = ensureMapView();
@@ -3884,9 +3902,24 @@
       }
       const mapFloorBtn = e.target.closest('[data-map-floor]');
       if (mapFloorBtn) {
+        switchWikiMapFloor(mapFloorBtn.dataset.mapFloor);
+        return;
+      }
+      const raidFloorBtn = e.target.closest('[data-raid-floor-step]');
+      if (raidFloorBtn) {
+        if (raidFloorBtn.disabled) return;
         const mv = ensureMapView();
-        mv.floorKey = mapFloorBtn.dataset.mapFloor; mv.selectedId = null; mv.autoFit = true;
-        renderMapView(true);
+        const map = WIKI_MAP_BY_ID[mv.mapId];
+        if (!map) return;
+        const step = Number(raidFloorBtn.dataset.raidFloorStep);
+        const currentIndex = map.floors.findIndex(f => f.key === mv.floorKey);
+        const nextIndex = currentIndex + step;
+        if (currentIndex < 0 || !Number.isFinite(step) || nextIndex < 0 || nextIndex >= map.floors.length) return;
+        switchWikiMapFloor(map.floors[nextIndex].key);
+        const sameDirection = document.querySelector('.raid-floor-switch [data-raid-floor-step="' + step + '"]');
+        const oppositeDirection = document.querySelector('.raid-floor-switch [data-raid-floor-step="' + (-step) + '"]');
+        const focusTarget = sameDirection && !sameDirection.disabled ? sameDirection : oppositeDirection;
+        if (focusTarget && !focusTarget.disabled) focusTarget.focus({ preventScroll: true });
         return;
       }
       const mapZoomBtn = e.target.closest('[data-map-zoom]');
