@@ -7,8 +7,8 @@
 *.zip
 *.exe
 !assets/*.ico
-# jsDelivr rejects .exe files; this .bin is the same exe bytes and is served by jsDelivr.
-!/dist/TarkovTool.bin
+# jsDelivr rejects .exe files; these .bin files are exe bytes served by jsDelivr.
+!/dist/**/*.bin
 
 # Local/runtime data
 /helper/TarkovQuestOpsData/

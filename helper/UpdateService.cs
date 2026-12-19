@@ -115,7 +115,8 @@ namespace TarkovQuestOpsHelper
             ManualResetEvent all = new ManualResetEvent(false);
             for (int i = 0; i < ApiSourceBases.Length; i++)
             {
-                string url = ApiSourceBases[i] + apiPath;
+                // Unique query avoids stale mirror caches of releases/latest after a new release.
+                string url = ApiSourceBases[i] + apiPath + "?_ts=" + DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 string name = SourceName(url);
                 Thread worker = new Thread(delegate()
                 {
@@ -345,14 +346,19 @@ namespace TarkovQuestOpsHelper
             {
                 // jsDelivr rejects files with an .exe extension. The .bin file is the same exe bytes
                 // and is validated against GitHub's SHA-256 digest after download.
-                string jsPath = "gh/" + RepositoryOwner + "/" + RepositoryName + "@" + Uri.EscapeDataString(release.Tag) + "/dist/TarkovTool.bin";
+                // Versioned directory keeps each release immutable in the CDN cache.
+                string tag = Uri.EscapeDataString(release.Tag);
+                string jsPath = "gh/" + RepositoryOwner + "/" + RepositoryName + "@" + tag + "/dist/" + tag + "/TarkovTool.bin";
                 raw.Add("https://gcore.jsdelivr.net/" + jsPath);
                 raw.Add("https://cdn.jsdelivr.net/" + jsPath);
             }
             if (allowMirror && !string.IsNullOrEmpty(release.BrowserUrl))
             {
-                foreach (string prefix in GitHubDownloadMirrors) raw.Add(prefix + release.BrowserUrl);
-                raw.Add("https://ghproxy.net/" + release.BrowserUrl);
+                // Mirror caches can survive an in-place release asset replacement; make the
+                // mirror request unique so a fresh asset is always fetched.
+                string mirrorTarget = release.BrowserUrl + (release.BrowserUrl.IndexOf('?') >= 0 ? "&" : "?") + "_ts=" + DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                foreach (string prefix in GitHubDownloadMirrors) raw.Add(prefix + mirrorTarget);
+                raw.Add("https://ghproxy.net/" + mirrorTarget);
             }
             if (allowDirect && !string.IsNullOrEmpty(release.BrowserUrl)) raw.Add(release.BrowserUrl);
             if (allowDirect && !string.IsNullOrEmpty(release.AssetUrl)) raw.Add(release.AssetUrl);
