@@ -35,6 +35,134 @@
     return choices;
   })();
 
+  const TUTORIAL_TOPICS = [
+    {
+      id: 'overview', nav: '快速上手', icon: 'target',
+      title: '第一次用，先记住这四个入口',
+      intro: '这个工具围绕一趟行动展开：先选对模式和档案，再挑地图、看任务、进战局。',
+      image: 'overview',
+      imageAlt: '塔科夫工具首页的任务清单、地图栏和顶部模式与档案入口',
+      caption: '① 模式　② 档案设置　③ 地图与任务　④ 截图 / 日志辅助',
+      steps: [
+        { title: '选择模式', text: '右上角“PVP / PVE”切换模式。两边的任务进度与档案分开保存，先确认没有选错。' },
+        { title: '完善档案', text: '点齿轮“档案”，填写角色等级、阵营、Fence 声望和各商人 LL。可接取判断会按这些值重新计算。' },
+        { title: '挑地图、看任务', text: '在上方地图栏选这趟要下的地图，或在“全地图”里比较。任务卡可以标记完成、接取追踪，也可以打开详情看目标和物品。' },
+        { title: '善用截图与日志', text: '在游戏内用系统截图按键保存带坐标的截图；页面底部“开始截图 / 停止截图”识别任务状态与战局位置，“日志同步”会自动标记已完成任务。' }
+      ],
+      tip: '所有进度只保存在本机浏览器里。换电脑前，在档案页底部导出进度备份。'
+    },
+    {
+      id: 'tasks', nav: '任务清单', icon: 'list',
+      title: '任务清单：先筛选，再打开详情',
+      intro: '任务会按当前模式和档案判断可接取状态。点任务看详情，再按实际进度做标记。',
+      image: 'tasks',
+      imageAlt: '任务清单中的任务详情抽屉、任务目标和进度标记按钮',
+      caption: '① 筛选任务　② 任务详情　③ 接取 / 完成 / 失败标记',
+      steps: [
+        { title: '筛选想要的活', text: '用关键词、状态、商人、地图范围筛任务；“只看当前地图”等开关可把列表缩小到本趟相关的任务。' },
+        { title: '打开详情核对', text: '点任务卡打开右侧档案，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。' },
+        { title: '标记真实进度', text: '“接取并追踪”会把任务加入下图准备；“标记完成”会重新计算后续任务；“标记失败”用于记录失败，也可以再点一次撤销。' },
+        { title: '需要更多攻略', text: '详情底部可以打开完整 Wiki 攻略。游戏内任务日志和实际进度始终优先，任务数据会随版本更新而变化。' }
+      ],
+      tip: '接取条件是基于你填写的档案做的本地判断，不是登录游戏账号后的服务器同步。'
+    },
+    {
+      id: 'prep', nav: '下图准备', icon: 'backpack',
+      title: '下图准备：这一趟带什么、做什么',
+      intro: '在任务清单里接取或追踪任务后，切到“下图准备”。选择地图，就能得到这趟的携行清单。',
+      image: 'prep',
+      imageAlt: '下图准备页面的本图可推进任务、携行清单和复制清单按钮',
+      caption: '① 地图　② 携行清单　③ 本趟重点　④ 复制清单',
+      steps: [
+        { title: '选择这趟的地图', text: '上方地图栏选择具体地图；如果选“全地图”，会看到所有地图的可推进任务总览。' },
+        { title: '分重点看任务', text: '“本趟重点”汇总已接取和手动追踪的任务；“可接取并推进”列出当前档案已经满足门槛的任务。' },
+        { title: '核对携行清单', text: '携行清单会去重汇总这个地图的钥匙、需要带入的物品和待带出物品。点物品可以展开它对应的任务，勾选已经准备好的项目。' },
+        { title: '复制清单', text: '点复制按钮，把任务与携行清单发到聊天或便签。切换地图或模式后，清单会按新的上下文重新计算。' }
+      ],
+      tip: '携行清单依据当前档案与任务数据计算，进图前请再结合游戏内仓库和实际任务要求核对。'
+    },
+    {
+      id: 'maps', nav: '全地图与定位', icon: 'map',
+      title: '全地图与战局定位',
+      intro: '用交互地图查点位、任务标注和撤离点；进战局后，用游戏截图识别当前位置与朝向。',
+      image: 'maps',
+      imageAlt: '全地图页面的地图与楼层选择、标注筛选和任务筛选',
+      caption: '① 地图与楼层　② 搜索与标注筛选　③ 开始截图定位',
+      steps: [
+        { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮缩放、点标注查看详情。' },
+        { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。当前任务筛选只过滤任务类标注。' },
+        { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图。进入战局后，点页面底部“开始截图”，再在游戏内截图。' },
+        { title: '继续跟随位置', text: '页面会从文件名坐标识别地图，并显示人物位置和朝向；它也会保留当前的类别筛选。需要新的位置时，再截一张图并停止截图即可。' }
+      ],
+      tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。'
+    },
+    {
+      id: 'screenshots', nav: '截图识别档案', icon: 'camera',
+      title: '截图识别任务与档案',
+      intro: '把游戏里截的图变成可确认的档案数据。截图识别不会静默覆盖，结果需要你确认后才会保存。',
+      image: 'screenshots',
+      imageAlt: '页面底部的开始截图、停止截图、重新识别与重读批次按钮',
+      caption: '① 右上角档案确认目录　② 开始截图　③ 停止并识别　⑤ 重新识别 / 重读批次',
+      steps: [
+        { title: '确认截图目录', text: '先在右上角“档案”里确认“游戏截图目录”正确；如果移动过文件夹，点“更改目录”重新选择。' },
+        { title: '开始监听', text: '点页面底部“开始截图”，然后在游戏里用你设置的截图按键截图。这里始终指游戏内截图，工具不会替游戏按任何键。' },
+        { title: '停止并识别', text: '截完后点“停止截图”，工具会读取这期间新增的图片，识别角色等级、阵营、商人 LL 和任务列表状态。' },
+        { title: '确认并保存', text: '在“行动档案与数据”窗口核对识别结果，只勾选你想应用的任务变化，再点“保存档案”。Fence 声望仍需手动确认。' },
+        { title: '重读或换批次', text: '需要时可以点“重新识别”读取最近 20 张游戏截图，或点“重读批次”选择最近保留的一批重新识别。' }
+      ],
+      tip: '截图 OCR 会受分辨率、语言和界面布局影响。保存前请核对等级、商人 LL 与任务状态；识别失败时可对照原图和日志手动补充。'
+    },
+    {
+      id: 'helper', nav: '同步与悬浮窗', icon: 'refresh',
+      title: '自动同步与悬浮窗控制',
+      intro: '页面底部工具栏由桌面助手提供：自动读本地日志、控制鼠标锁定、重读或清理截图。',
+      image: 'helper',
+      imageAlt: '页面底部工具栏的截图、日志同步、定时清理和锁定鼠标按钮',
+      caption: '① 日志同步　② 锁定鼠标　③ 定时清理　④ 重新识别 / 清空截图',
+      steps: [
+        { title: '日志同步', text: '“日志同步：开 / 关”控制自动读取本地游戏日志并标记已完成任务；模式也会自动识别。它不读取游戏内存，也不会修改游戏。' },
+        { title: '锁定鼠标', text: '点“锁定鼠标”后鼠标会穿透页面，不会误点；按全局快捷键解锁。默认是 Ctrl+Alt+L，可以在“档案”里的快捷键设置中修改。' },
+        { title: '定时清理截图', text: '“定时清理”可以设为关闭、每 1 小时、每 6 小时、每 1 天或每 3 天。默认关闭，只清理游戏截图，不影响任务档案。' },
+        { title: '重新识别与清空', text: '“重新识别”读取最近 20 张截图；“重读批次”只重新识别保留的近期某一批；“清空截图”会永久删除截图目录里的全部截图，请谨慎使用。' }
+      ],
+      tip: '底部工具栏只有在桌面助手已连接时显示。如果截图目录、日志路径或快捷键不正常，可到右上角“档案”里检查或更改。'
+    },
+    {
+      id: 'profile', nav: '档案与商人 LL', icon: 'user',
+      title: '档案与商人等级',
+      intro: '档案是你告诉工具“当前角色是什么状态”，用来判断哪些任务已经满足等级、阵营、声望和商人 LL 门槛。',
+      image: 'profile',
+      imageAlt: '行动档案与数据窗口中的角色等级、阵营、Fence 声望和各商人忠诚度设置',
+      caption: '② 基础字段　③ 商人 LL　④ 保存档案；步骤 ① 是打开这个窗口',
+      steps: [
+        { title: '打开档案', text: '点右上角齿轮“档案”打开设置。窗口会显示当前正在编辑的模式，PVP 与 PVE 档案分开保存。' },
+        { title: '填基础字段', text: '填写角色等级、阵营 USEC / BEAR 和 Fence 声望。Fence 声望目前无法从日志或截图识别，需要手动输入。' },
+        { title: '设置商人 LL', text: '逐个设置各商人的忠诚度；也可以点“全部设为 LL1 / LL2 / LL3 / LL4”先统一，再逐个调整。' },
+        { title: '保存后重新计算', text: '点“保存档案”，可接取任务、未解锁任务和携行清单会立即按新的档案重算。' }
+      ],
+      tip: '等级、阵营、商人 LL 可以由截图识别补充，但必须先在确认窗口核对；当前模式不要填错。'
+    },
+    {
+      id: 'settings', nav: '更新、快捷键与备份', icon: 'shield',
+      title: '更新、快捷键与备份',
+      intro: '档案窗口里还放着自动更新、快捷键、截图目录和进度备份这些常用设置。',
+      image: 'settings',
+      imageAlt: '行动档案与数据窗口中的版本更新、快捷键和游戏截图目录设置',
+      caption: '① 版本更新　② 快捷键与截图目录',
+      gallery: [
+        { image: 'settings', alt: '设置窗口上半部的版本更新、快捷键和游戏截图目录', caption: '① 版本更新　② 快捷键与截图目录' },
+        { image: 'backup', alt: '设置窗口底部的进度备份与迁移区域', caption: '③ 导出进度　④ 导入进度 / 清除当前模式进度' }
+      ],
+      steps: [
+        { title: '检查版本更新', text: '点“检查更新”。有新版本时会给出“GitHub 直接更新（官方线路）”和“镜像更新（无需科学上网）”两个选项，两种方式都会校验 SHA-256，可以自行选择。' },
+        { title: '改快捷键与截图目录', text: '展开“快捷键设置”可以改鼠标锁定 / 解锁的全局快捷键；“游戏截图目录”可查看或更改路径，并由定时清理自动维护。' },
+        { title: '导出进度', text: '在“进度备份与迁移”点“导出进度”生成 JSON 备份，里面包含 PVP 和 PVE 两边的档案、任务标记和携行勾选。' },
+        { title: '导入或清除进度', text: '换电脑时用“导入进度”恢复，导入会覆盖当前本机进度；“清除当前模式进度”只清除任务状态和携行勾选，不会改动档案。' }
+      ],
+      tip: '进度保存在当前浏览器配置中。清理浏览器数据、换电脑或重置系统之前，建议先导出一份进度备份。'
+    }
+  ];
+
   const ICONS = {
     check: '<path d="m5 12 4 4L19 6"/>',
     target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
@@ -215,6 +343,7 @@
     drawerStack: [],
     drawerScroll: 0,
     modal: null,
+    tutorialIndex: 0,
     lastFocus: null,
     searchCache: { pvp: {}, pve: {} },
     helper: null,
@@ -2330,7 +2459,7 @@
         <div><strong>版本更新</strong> · <span>当前版本 ${esc(version)}</span></div>
         <button type="button" class="secondary-btn" data-update-check>检查更新</button>
       </div>
-      <p class="field-hint">启动时自动检查 GitHub Releases；发现新版本会提醒你选择立即更新或关闭通知。更新包会校验 SHA-256，下载完成后自动重启。</p>
+      <p class="field-hint">启动时自动检查 GitHub Releases；发现新版本会提醒你选择“GitHub 直接更新”“镜像更新（无需科学上网）”或关闭通知。更新包会校验 SHA-256，下载完成后自动重启。</p>
       <p class="update-check-result" data-update-check-result hidden></p>
     </div>`;
   }
@@ -2455,6 +2584,87 @@
     </div>`;
     document.body.classList.add('modal-open');
   }
+
+  function tutorialImageUri(key) {
+    const images = window.__TUTORIAL_IMAGES__ || {};
+    return images && images[key] ? String(images[key]) : '';
+  }
+
+  function setTutorialIndex(index) {
+    ui.tutorialIndex = clamp(Math.round(Number(index) || 0), 0, TUTORIAL_TOPICS.length - 1);
+    renderModal();
+    const active = $('.tutorial-nav-item[aria-current="true"]');
+    if (active) active.focus({ preventScroll: true });
+  }
+
+  function openTutorialModal() {
+    ui.lastFocus = document.activeElement;
+    ui.tutorialIndex = 0;
+    ui.modal = 'tutorial';
+    renderModal();
+    const first = $('.tutorial-modal .modal-close');
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  function renderTutorialModal(root) {
+    const total = TUTORIAL_TOPICS.length;
+    const index = clamp(Math.round(Number(ui.tutorialIndex) || 0), 0, total - 1);
+    ui.tutorialIndex = index;
+    const topic = TUTORIAL_TOPICS[index];
+    const nextTopic = TUTORIAL_TOPICS[index + 1] || null;
+    const pad2 = n => String(n).padStart(2, '0');
+    const navHtml = TUTORIAL_TOPICS.map((item, i) => `<button type="button" class="tutorial-nav-item" data-tutorial-topic="${esc(item.id)}" aria-current="${i === index ? 'true' : 'false'}" title="${esc(item.nav)}">
+        <span class="tutorial-nav-num">${pad2(i + 1)}</span>
+        <span class="tutorial-nav-icon">${icon(item.icon)}</span>
+        <span class="tutorial-nav-label">${esc(item.nav)}</span>
+      </button>`).join('');
+    const stepsHtml = topic.steps.map((step, i) => `<div class="tutorial-step">
+        <span class="tutorial-step-num">${i + 1}</span>
+        <div class="tutorial-step-copy"><strong>${esc(step.title)}</strong><p>${esc(step.text)}</p></div>
+      </div>`).join('');
+    const gallery = Array.isArray(topic.gallery) && topic.gallery.length ? topic.gallery : [{ image: topic.image, alt: topic.imageAlt, caption: topic.caption }];
+    const figuresHtml = gallery.map(item => {
+      const imageUri = tutorialImageUri(item.image);
+      const imageHtml = imageUri
+        ? `<img src="${imageUri}" alt="${esc(item.alt || '')}" draggable="false">`
+        : `<div class="tutorial-figure-missing">${icon('camera')}<span>配图会在打包后的单文件版本中显示。</span></div>`;
+      return `<figure class="tutorial-figure">${imageHtml}<figcaption>${icon('camera')}<span>${esc(item.caption || '')}</span></figcaption></figure>`;
+    }).join('');
+    root.innerHTML = `<div class="modal-backdrop">
+      <div class="modal-card tutorial-modal" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+        <div class="modal-head">
+          <div>
+            <p class="eyebrow">FIELD MANUAL · TUTORIAL</p>
+            <h2 id="tutorial-title">使用教程</h2>
+            <p>按功能分页，每一步都配了真实界面截图；第一次用也能跟着走。</p>
+          </div>
+          <button type="button" class="modal-close" data-close-modal aria-label="关闭使用教程">${icon('x')}</button>
+        </div>
+        <div class="modal-body tutorial-layout">
+          <nav class="tutorial-nav" aria-label="教程目录">
+            <p class="tutorial-nav-title"><span>功能目录</span><small>${total} 节 · 随时可回看</small></p>
+            ${navHtml}
+            <p class="tutorial-nav-note">点左侧目录切换小节，右栏可上下滚动。<br>按 Esc 或右上角 × 可关闭教程。</p>
+          </nav>
+          <article class="tutorial-pane" aria-labelledby="tutorial-topic-title">
+            <p class="tutorial-kicker">${pad2(index + 1)} / ${pad2(total)} · ${esc(topic.nav)}</p>
+            <h3 id="tutorial-topic-title">${esc(topic.title)}</h3>
+            <p class="tutorial-intro">${esc(topic.intro)}</p>
+            ${figuresHtml}
+            <div class="tutorial-steps">${stepsHtml}</div>
+            <div class="tutorial-tip">${icon('info')}<span><strong>提示：</strong>${esc(topic.tip)}</span></div>
+          </article>
+        </div>
+        <div class="modal-foot tutorial-foot">
+          <span class="tutorial-progress">${pad2(index + 1)} / ${pad2(total)}</span>
+          <button type="button" class="ghost-btn" data-tutorial-prev ${index === 0 ? 'disabled' : ''}>${icon('arrowLeft')}上一节</button>
+          <button type="button" class="primary-btn" data-tutorial-next ${nextTopic ? 'title="下一节：' + esc(nextTopic.nav) + '"' : ''}>${nextTopic ? '下一节' : '完成教程'}${icon(nextTopic ? 'chevronRight' : 'check')}</button>
+        </div>
+      </div>
+    </div>`;
+    document.body.classList.add('modal-open');
+  }
+
   function renderModal() {
     const root = $('#modal-root');
     if (!root) return;
@@ -2463,6 +2673,7 @@
       if (!ui.drawerId) document.body.classList.remove('modal-open');
       return;
     }
+    if (ui.modal === 'tutorial') { renderTutorialModal(root); return; }
     if (ui.modal === 'shotBatches') { renderShotBatchesModal(root); return; }
     const p = currentProfile();
     const mode = currentMode();
@@ -3699,6 +3910,19 @@
 
       const openProfile = e.target.closest('[data-open-profile]'); if (openProfile) { openProfileModal(); return; }
       if (e.target.closest('#profile-btn')) { openProfileModal(); return; }
+      if (e.target.closest('#tutorial-btn')) { openTutorialModal(); return; }
+      const tutorialTopic = e.target.closest('[data-tutorial-topic]');
+      if (tutorialTopic) {
+        const tutorialIndex = TUTORIAL_TOPICS.findIndex(item => item.id === tutorialTopic.dataset.tutorialTopic);
+        if (tutorialIndex >= 0) setTutorialIndex(tutorialIndex);
+        return;
+      }
+      if (e.target.closest('[data-tutorial-prev]')) { setTutorialIndex(ui.tutorialIndex - 1); return; }
+      if (e.target.closest('[data-tutorial-next]')) {
+        if (ui.tutorialIndex >= TUTORIAL_TOPICS.length - 1) closeModal();
+        else setTutorialIndex(ui.tutorialIndex + 1);
+        return;
+      }
       if (e.target.closest('#helper-shot-start-btn')) { helperStartScreenshots(); return; }
       if (e.target.closest('#helper-shot-stop-btn')) { helperStopScreenshots(); return; }
       if (e.target.closest('#helper-shot-reread-btn')) { helperRereadScreenshots(); return; }
