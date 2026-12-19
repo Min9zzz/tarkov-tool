@@ -180,6 +180,15 @@ namespace TarkovQuestOpsHelper
         public bool CompactWindowMaximized;
         public int WindowOpacity = 100;
         public string ScreenshotDir = "";
+        public bool AutoCleanScreenshots = false;
+        public int AutoCleanIntervalSeconds = 3600;
+        public long AutoCleanLastRunUtc = 0;
+
+        public static int NormalizeAutoCleanInterval(int seconds)
+        {
+            if (seconds == 3600 || seconds == 21600 || seconds == 86400 || seconds == 259200) return seconds;
+            return 3600;
+        }
     }
 
     internal static class HelperLog
@@ -279,6 +288,17 @@ namespace TarkovQuestOpsHelper
                             cfg.WindowOpacity = Math.Max(20, Math.Min(100, parsedOpacity));
                     }
                     else if (key == "screenshotdir") cfg.ScreenshotDir = val;
+                    else if (key == "autocleanscreenshots") cfg.AutoCleanScreenshots = val == "1" || val.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    else if (key == "autocleanintervalseconds")
+                    {
+                        int parsedInterval;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedInterval)) cfg.AutoCleanIntervalSeconds = HelperConfig.NormalizeAutoCleanInterval(parsedInterval);
+                    }
+                    else if (key == "autocleanlastrunutc")
+                    {
+                        long parsedLastRun;
+                        if (long.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedLastRun)) cfg.AutoCleanLastRunUtc = parsedLastRun;
+                    }
                 }
                 if (!HotkeyWindow.IsValidGesture(cfg.HotkeyModifiers, cfg.HotkeyKey))
                 {
@@ -312,6 +332,9 @@ namespace TarkovQuestOpsHelper
                 sb.AppendLine("compactWindowMaximized=" + (cfg.CompactWindowMaximized ? "1" : "0"));
                 sb.AppendLine("windowOpacity=" + cfg.WindowOpacity.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("screenshotDir=" + (cfg.ScreenshotDir ?? ""));
+                sb.AppendLine("autoCleanScreenshots=" + (cfg.AutoCleanScreenshots ? "1" : "0"));
+                sb.AppendLine("autoCleanIntervalSeconds=" + HelperConfig.NormalizeAutoCleanInterval(cfg.AutoCleanIntervalSeconds).ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("autoCleanLastRunUtc=" + Math.Max(0L, cfg.AutoCleanLastRunUtc).ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("logsPath=" + (cfg.LogsPath ?? ""));
                 File.WriteAllText(FilePath, sb.ToString(), Encoding.UTF8);
             }
@@ -950,6 +973,8 @@ namespace TarkovQuestOpsHelper
         private string _shotDir;
         private bool _shotDirFromEnv;
         private bool _shotActive;
+        private bool _autoCleanRunning;
+        private string _autoCleanLastSummary = "";
         private HashSet<string> _shotBaseline = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private DateTime _shotStartedAt;
         private readonly List<ShotBatchRecord> _shotBatches = new List<ShotBatchRecord>();
@@ -994,6 +1019,21 @@ namespace TarkovQuestOpsHelper
             IntPtr unused = _ui.Handle;
         }
 
+        private string DetectScreenshotDirectoryFallback()
+        {
+            List<string> batchHints = new List<string>();
+            foreach (ShotBatchRecord batch in _shotBatches)
+            {
+                if (batch != null && batch.files != null) batchHints.AddRange(batch.files);
+            }
+            string logs = _config != null ? (_config.LogsPath ?? "") : "";
+            if (string.IsNullOrEmpty(logs) || !Directory.Exists(logs))
+            {
+                try { logs = LogWatcher.DetectLogsPath(); } catch { logs = ""; }
+            }
+            return ScreenshotDirLocator.Detect("", batchHints, logs);
+        }
+
         private bool EnsureScreenshotDirectory()
         {
             if (_shotDirFromEnv && Directory.Exists(_shotDir)) return true;
@@ -1011,17 +1051,7 @@ namespace TarkovQuestOpsHelper
                 catch { }
             }
 
-            List<string> batchHints = new List<string>();
-            foreach (ShotBatchRecord batch in _shotBatches)
-            {
-                if (batch != null && batch.files != null) batchHints.AddRange(batch.files);
-            }
-            string logs = _config != null ? (_config.LogsPath ?? "") : "";
-            if (string.IsNullOrEmpty(logs) || !Directory.Exists(logs))
-            {
-                try { logs = LogWatcher.DetectLogsPath(); } catch { logs = ""; }
-            }
-            string detected = ScreenshotDirLocator.Detect(configured, batchHints, logs);
+            string detected = DetectScreenshotDirectoryFallback();
             string initial = !string.IsNullOrEmpty(configured)
                 ? configured
                 : (!string.IsNullOrEmpty(detected) ? detected : ScreenshotDirLocator.DefaultPath());
@@ -1039,6 +1069,188 @@ namespace TarkovQuestOpsHelper
                 HelperLog.Write("Screenshot directory configured, dir=" + chosen);
             }
             return true;
+        }
+
+        private static long UnixNowSeconds()
+        {
+            return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+        }
+
+        public bool ScreenshotDirExists
+        {
+            get
+            {
+                try { string dir = _shotDir; return !string.IsNullOrEmpty(dir) && Directory.Exists(dir); }
+                catch { return false; }
+            }
+        }
+
+        public bool AutoCleanScreenshots
+        {
+            get { lock (_shotSync) { return _config != null && _config.AutoCleanScreenshots; } }
+        }
+
+        public int AutoCleanIntervalSeconds
+        {
+            get { lock (_shotSync) { return _config == null ? 3600 : HelperConfig.NormalizeAutoCleanInterval(_config.AutoCleanIntervalSeconds); } }
+        }
+
+        public long AutoCleanLastRunUtc
+        {
+            get { lock (_shotSync) { return _config == null ? 0L : Math.Max(0L, _config.AutoCleanLastRunUtc); } }
+        }
+
+        public long AutoCleanNextRunUtc
+        {
+            get
+            {
+                lock (_shotSync)
+                {
+                    if (_config == null || !_config.AutoCleanScreenshots) return 0L;
+                    long last = _config.AutoCleanLastRunUtc;
+                    if (last <= 0) return 0L;
+                    return last + HelperConfig.NormalizeAutoCleanInterval(_config.AutoCleanIntervalSeconds);
+                }
+            }
+        }
+
+        public string AutoCleanLastSummary
+        {
+            get { lock (_shotSync) { return _autoCleanLastSummary ?? ""; } }
+        }
+
+        public bool SelectScreenshotDirectoryFromSettings(out string error)
+        {
+            error = null;
+            string localError = null;
+            try
+            {
+                if (_ui == null || _ui.IsDisposed)
+                {
+                    error = "助手界面不可用，无法打开目录选择窗口。";
+                    return false;
+                }
+                _ui.Invoke((Action)delegate
+                {
+                    try
+                    {
+                        lock (_shotSync)
+                        {
+                            if (_shotActive)
+                            {
+                                localError = "正在监听截图。请先点“停止截图”，再更改截图目录。";
+                                return;
+                            }
+                        }
+                        string detected = DetectScreenshotDirectoryFallback();
+                        using (ScreenshotDirectoryDialog dialog = new ScreenshotDirectoryDialog(_shotDir, detected, false))
+                        {
+                            if (dialog.ShowDialog() != DialogResult.OK) return;
+                            string chosen = dialog.SelectedPath;
+                            if (string.IsNullOrEmpty(chosen)) { localError = "没有选择截图目录。"; return; }
+                            string full;
+                            try { full = Path.GetFullPath(chosen); }
+                            catch (Exception ex) { localError = "截图目录路径无效：" + ex.Message; return; }
+                            if (!Directory.Exists(full)) { localError = "选择的截图目录不存在：" + full; return; }
+                            lock (_shotSync)
+                            {
+                                if (_shotActive)
+                                {
+                                    localError = "正在监听截图。请先点“停止截图”，再更改截图目录。";
+                                    return;
+                                }
+                                string previous = _shotDir ?? "";
+                                _shotDir = full;
+                                _shotDirFromEnv = false;
+                                _shotBaseline = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                                _config.ScreenshotDir = full;
+                                ConfigStore.Save(_config);
+                                HelperLog.Write("Screenshot directory changed from=" + previous + " to=" + full);
+                            }
+                        }
+                    }
+                    catch (Exception ex) { localError = "更改截图目录失败：" + ex.Message; }
+                });
+                error = localError;
+            }
+            catch (Exception ex)
+            {
+                error = "无法更改截图目录：" + ex.Message;
+                return false;
+            }
+            return string.IsNullOrEmpty(error);
+        }
+
+        public bool SetAutoCleanScreenshots(bool enabled, int intervalSeconds, out string error)
+        {
+            error = null;
+            int interval = HelperConfig.NormalizeAutoCleanInterval(intervalSeconds);
+            lock (_shotSync)
+            {
+                if (_config == null) { error = "配置尚未加载。"; return false; }
+                bool wasEnabled = _config.AutoCleanScreenshots;
+                int previousInterval = HelperConfig.NormalizeAutoCleanInterval(_config.AutoCleanIntervalSeconds);
+                if (enabled)
+                {
+                    if (!wasEnabled || previousInterval != interval || _config.AutoCleanLastRunUtc <= 0)
+                    {
+                        _config.AutoCleanLastRunUtc = UnixNowSeconds();
+                        _autoCleanLastSummary = "";
+                    }
+                    _config.AutoCleanScreenshots = true;
+                    _config.AutoCleanIntervalSeconds = interval;
+                }
+                else
+                {
+                    _config.AutoCleanScreenshots = false;
+                    _config.AutoCleanIntervalSeconds = interval;
+                    _autoCleanLastSummary = "";
+                }
+                ConfigStore.Save(_config);
+                HelperLog.Write("Auto screenshot cleanup setting: enabled=" + _config.AutoCleanScreenshots + ", intervalSeconds=" + interval + ", lastRunUtc=" + _config.AutoCleanLastRunUtc);
+            }
+            return true;
+        }
+
+        private void CheckAutoCleanSchedule()
+        {
+            if (_config == null) return;
+            long now = UnixNowSeconds();
+            lock (_shotSync)
+            {
+                if (!_config.AutoCleanScreenshots) return;
+                int interval = HelperConfig.NormalizeAutoCleanInterval(_config.AutoCleanIntervalSeconds);
+                if (_config.AutoCleanLastRunUtc <= 0)
+                {
+                    _config.AutoCleanLastRunUtc = now;
+                    ConfigStore.Save(_config);
+                    return;
+                }
+                if (_config.AutoCleanLastRunUtc + interval > now) return;
+                if (_autoCleanRunning) return;
+                _autoCleanRunning = true;
+                _config.AutoCleanLastRunUtc = now;
+                ConfigStore.Save(_config);
+            }
+            ThreadPool.QueueUserWorkItem(delegate { RunAutoCleanWorker(); });
+        }
+
+        private void RunAutoCleanWorker()
+        {
+            int deleted = 0;
+            int failed = 0;
+            long bytes = 0;
+            string error = "";
+            bool ok = false;
+            try { ok = ClearScreenshotsCore(true, out deleted, out bytes, out failed, out error); }
+            catch (Exception ex) { error = ex.Message; }
+            string summary = ok ? "已清理 " + deleted + " 张截图" : "清理失败：" + (string.IsNullOrEmpty(error) ? "未知错误" : error);
+            lock (_shotSync)
+            {
+                _autoCleanRunning = false;
+                _autoCleanLastSummary = DateTime.Now.ToString("MM-dd HH:mm") + " " + summary;
+            }
+            HelperLog.Write("Auto screenshot cleanup finished, ok=" + ok + ", deleted=" + deleted + ", bytes=" + bytes + ", failed=" + failed + ", error=" + (error ?? ""));
         }
 
         public bool Start()
@@ -1122,7 +1334,7 @@ namespace TarkovQuestOpsHelper
             {
                 try
                 {
-                    _tray.ShowBalloonTip(3600, "塔科夫工具", "塔科夫工具已启动。" + HotkeyText + " 锁定/解锁鼠标；在游戏里按 F12 后，可用浮窗的“开始截图/停止截图”识别角色、商人和进行中任务。", ToolTipIcon.Info);
+                    _tray.ShowBalloonTip(3600, "塔科夫工具", "塔科夫工具已启动。" + HotkeyText + " 锁定/解锁鼠标；在游戏内用游戏设置的截图按键截图后，可用浮窗的“开始截图/停止截图”识别角色、商人和进行中任务。", ToolTipIcon.Info);
                 }
                 catch { }
             }
@@ -1314,6 +1526,7 @@ namespace TarkovQuestOpsHelper
                     ApplyWindowOpacityLocked(found);
                 }
             }
+            CheckAutoCleanSchedule();
         }
 
         private static Rectangle FitWindowRectangle(int x, int y, int width, int height)
@@ -1916,13 +2129,18 @@ namespace TarkovQuestOpsHelper
 
         public bool ClearScreenshots(out int deleted, out long freedBytes, out int failed, out string error)
         {
+            return ClearScreenshotsCore(false, out deleted, out freedBytes, out failed, out error);
+        }
+
+        private bool ClearScreenshotsCore(bool allowWhileMonitoring, out int deleted, out long freedBytes, out int failed, out string error)
+        {
             deleted = 0;
             freedBytes = 0;
             failed = 0;
             error = null;
             lock (_shotSync)
             {
-                if (_shotActive)
+                if (_shotActive && !allowWhileMonitoring)
                 {
                     error = "截图监听还在进行中。请先点“停止截图”，再清空截图。";
                     return false;
@@ -1961,6 +2179,11 @@ namespace TarkovQuestOpsHelper
                 }
                 catch (Exception ex) { HelperLog.Write("Shot batch history clear failed: " + ex.Message); }
                 _shotBaseline = new HashSet<string>(ListScreenshotPathsLocked(), StringComparer.OrdinalIgnoreCase);
+                if (failed == 0 && _config != null && _config.AutoCleanScreenshots)
+                {
+                    _config.AutoCleanLastRunUtc = UnixNowSeconds();
+                    ConfigStore.Save(_config);
+                }
                 HelperLog.Write("Screenshots cleared, dir=" + _shotDir + ", deleted=" + deleted + ", bytes=" + freedBytes + ", failed=" + failed);
                 if (failed > 0 && string.IsNullOrEmpty(error)) error = "有 " + failed + " 张截图无法删除。";
                 return failed == 0;
@@ -1984,7 +2207,7 @@ namespace TarkovQuestOpsHelper
             {
                 if (!Directory.Exists(_shotDir))
                 {
-                    error = "没有找到游戏截图目录：" + _shotDir + "。请先确认游戏截图保存位置。";
+                    error = "没有找到游戏截图目录：" + _shotDir + "。请在“档案 → 游戏截图目录”中重新选择目录。";
                     return false;
                 }
                 if (_shotActive)
@@ -3506,6 +3729,12 @@ namespace TarkovQuestOpsHelper
                         st["timerTickCount"] = _ctx.TimerTickCount;
                         st["gameFound"] = HelperContext.FindGameWindow() != IntPtr.Zero;
                         st["screenshotDir"] = _ctx.ScreenshotDir;
+                        st["screenshotDirExists"] = _ctx.ScreenshotDirExists;
+                        st["autoCleanScreenshots"] = _ctx.AutoCleanScreenshots;
+                        st["autoCleanIntervalSeconds"] = _ctx.AutoCleanIntervalSeconds;
+                        st["autoCleanNextRunUtc"] = _ctx.AutoCleanNextRunUtc;
+                        st["autoCleanLastRunUtc"] = _ctx.AutoCleanLastRunUtc;
+                        st["autoCleanLastSummary"] = _ctx.AutoCleanLastSummary;
                         st["screenshotActive"] = _ctx.ScreenshotCaptureActive;
                         st["screenshotCount"] = _ctx.ScreenshotNewCount;
                         int screenshotTotal;
@@ -3585,7 +3814,7 @@ namespace TarkovQuestOpsHelper
                         if (newFiles.Count == 0)
                         {
                             stopResp["ok"] = false;
-                            stopResp["error"] = "没有检测到新的游戏截图。请先点“开始截图”，在游戏里按 F12 截图，再点“停止截图”。";
+                        stopResp["error"] = "没有检测到新的游戏截图。请先点“开始截图”，在游戏内用游戏设置的截图按键截图，再点“停止截图”。";
                             stopResp["count"] = 0;
                             SendJson(stream, 200, stopResp);
                             return;
@@ -3683,6 +3912,48 @@ namespace TarkovQuestOpsHelper
                         clearResp["error"] = clearError ?? "";
                         HelperLog.Write("Screenshot clear requested, ok=" + clearedOk + ", deleted=" + clearedCount + ", failed=" + failedCount);
                         SendJson(stream, 200, clearResp);
+                        return;
+                    }
+                    if (path == "/api/screenshot/select-dir" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string before = _ctx.ScreenshotDir ?? "";
+                        string selectError;
+                        bool selectedOk = _ctx.SelectScreenshotDirectoryFromSettings(out selectError);
+                        string after = _ctx.ScreenshotDir ?? "";
+                        bool changed = selectedOk && !string.Equals(before.TrimEnd('\\'), after.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+                        SendJson(stream, 200, new Dictionary<string, object> {
+                            { "ok", selectedOk }, { "changed", changed }, { "dir", after },
+                            { "dirExists", _ctx.ScreenshotDirExists }, { "error", selectError ?? "" }
+                        });
+                        return;
+                    }
+                    if (path == "/api/screenshot/auto-clean" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        bool autoCleanEnabled = false;
+                        int autoCleanInterval = 3600;
+                        string autoCleanError = "";
+                        bool autoCleanOk = false;
+                        try
+                        {
+                            string bodyText = Encoding.UTF8.GetString(body ?? new byte[0]);
+                            Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
+                            if (data == null) throw new Exception("缺少设置数据");
+                            autoCleanEnabled = data.ContainsKey("enabled") && Convert.ToBoolean(data["enabled"], CultureInfo.InvariantCulture);
+                            if (data.ContainsKey("intervalSeconds")) autoCleanInterval = Convert.ToInt32(data["intervalSeconds"], CultureInfo.InvariantCulture);
+                            autoCleanOk = _ctx.SetAutoCleanScreenshots(autoCleanEnabled, autoCleanInterval, out autoCleanError);
+                        }
+                        catch (Exception ex) { autoCleanError = "无效的自动清理设置：" + ex.Message; }
+                        Dictionary<string, object> autoCleanResp = new Dictionary<string, object> {
+                            { "ok", autoCleanOk }, { "error", autoCleanError ?? "" },
+                            { "autoCleanScreenshots", _ctx.AutoCleanScreenshots },
+                            { "autoCleanIntervalSeconds", _ctx.AutoCleanIntervalSeconds },
+                            { "autoCleanNextRunUtc", _ctx.AutoCleanNextRunUtc },
+                            { "autoCleanLastRunUtc", _ctx.AutoCleanLastRunUtc },
+                            { "autoCleanLastSummary", _ctx.AutoCleanLastSummary }
+                        };
+                        SendJson(stream, autoCleanOk ? 200 : 400, autoCleanResp);
                         return;
                     }
                     if (path == "/api/lock" && method == "POST")

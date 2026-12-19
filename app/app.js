@@ -242,6 +242,7 @@
     mapResizeTimer: null,
     mapLabelSelections: loadMapLabelSelections(),
     mapLabelListOpen: false,
+    mapCurrentTasksOnly: false,
     listCollapseTimers: {},
     playerFix: null,
     liveMapSession: '',
@@ -1238,6 +1239,10 @@
       if (ui.focusOpacitySyncPending === active) ui.focusOpacitySyncPending = null;
     });
   }
+  function autoCleanIntervalLabel(seconds) {
+    const value = Number(seconds) || 3600;
+    return ({ 3600: '每 1 小时', 21600: '每 6 小时', 86400: '每 1 天', 259200: '每 3 天' })[value] || '每 1 小时';
+  }
   function updateHelperUI() {
     syncBackgroundOpacityControls();
     syncFocusWindowOpacity();
@@ -1255,14 +1260,14 @@
       shotStart.disabled = shotBusy || shotActive;
       shotStart.setAttribute('aria-busy', String(shotBusy));
       shotStart.innerHTML = `${icon('camera')}<span>${shotBusy ? '识别中…' : (shotActive ? '监听中' : '开始截图')}</span>`;
-      shotStart.title = shotActive ? '正在监听游戏截图目录；在游戏里按 F12 截图，然后点“停止截图”' : '开始监听游戏截图目录中的新 F12 截图；不会向游戏发送任何按键';
+      shotStart.title = shotActive ? '正在监听游戏截图目录；在游戏内用游戏设置的截图按键截图，然后点“停止截图”' : '开始监听游戏截图目录中的新截图；在游戏内用游戏设置的截图按键截图；不会向游戏发送任何按键';
     }
     const shotStop = $('#helper-shot-stop-btn');
     if (shotStop) {
       shotStop.disabled = shotBusy || !shotActive;
       shotStop.setAttribute('aria-busy', String(shotBusy));
       shotStop.innerHTML = `${icon('stop')}<span>${shotBusy ? '识别中…' : ('停止截图' + (shotActive && shotCount > 0 ? '（' + shotCount + '）' : ''))}</span>`;
-      shotStop.title = shotActive ? '停止监听并开始识别本次新增的游戏截图' : '请先点“开始截图”，在游戏里按 F12 截图后再停止';
+      shotStop.title = shotActive ? '停止监听并开始识别本次新增的游戏截图' : '请先点“开始截图”，在游戏内用游戏设置的截图按键截图后再停止';
     }
     const shotReread = $('#helper-shot-reread-btn');
     if (shotReread) {
@@ -1293,6 +1298,26 @@
         : (shotTotal > 0
           ? `永久删除游戏截图目录里的全部 ${shotTotal} 张截图（约 ${formatByteSize(shotBytes)}），并清空重读批次记录；不会影响任务档案`
           : '截图目录里没有可清空的截图');
+    }
+    const autoCleanSel = $('#helper-auto-clean-select');
+    if (autoCleanSel && document.activeElement !== autoCleanSel) {
+      const autoCleanOn = !!ui.helper.autoCleanScreenshots;
+      const autoCleanSeconds = Number(ui.helper.autoCleanIntervalSeconds) || 3600;
+      autoCleanSel.value = autoCleanOn ? String(autoCleanSeconds) : '0';
+    }
+    if (autoCleanSel) {
+      const autoCleanOn = !!ui.helper.autoCleanScreenshots;
+      const autoCleanSeconds = Number(ui.helper.autoCleanIntervalSeconds) || 3600;
+      const autoCleanWrap = autoCleanSel.closest('.helper-autoclean');
+      if (autoCleanWrap) autoCleanWrap.classList.toggle('is-on', autoCleanOn);
+      const nextSec = Number(ui.helper.autoCleanNextRunUtc) || 0;
+      const nextText = nextSec > 0 ? new Date(nextSec * 1000).toLocaleString('zh-CN', { hour12: false }) : '';
+      const lastText = ui.helper.autoCleanLastSummary || '';
+      const autoCleanTitle = autoCleanOn
+        ? '已开启：' + autoCleanIntervalLabel(autoCleanSeconds) + '自动清空一次截图目录' + (nextText ? '；下次计划：' + nextText : '') + (lastText ? '；上次：' + lastText : '')
+        : '定时自动清空游戏截图目录（当前关闭）。选择周期后会开启，可在同一处选择“关闭”停止。';
+      if (autoCleanWrap) autoCleanWrap.title = autoCleanTitle;
+      autoCleanSel.title = autoCleanTitle;
     }
     const lockBtn = $('#helper-lock-btn');
     if (lockBtn) {
@@ -1394,7 +1419,7 @@
         ui.helper.screenshotDir = data.dir || ui.helper.screenshotDir || '';
       }
       updateHelperUI();
-      showToast('已开始监听新截图。请在游戏内按 F12 截图，截完后点“停止截图”。', { duration: 6500 });
+      showToast('已开始监听新截图。请在游戏内用游戏设置的截图按键截图，截完后点“停止截图”。', { duration: 6500 });
     } catch (err) {
       showToast('开始截图失败：' + err.message, { type: 'danger', duration: 6500 });
     }
@@ -1632,6 +1657,80 @@
       ui.screenshotBusy = false;
       updateHelperUI();
       refreshHelperStatus();
+    }
+  }
+  async function changeScreenshotDirectoryFromSettings() {
+    if (!helperAvailable()) { showToast('桌面悬浮窗助手没有连接，无法更改截图目录。', { type: 'danger', duration: 5500 }); return; }
+    if (ui.helper && ui.helper.screenshotActive) { showToast('请先点“停止截图”，再更改截图目录。', { type: 'danger', duration: 5200 }); return; }
+    const btn = $('[data-select-screenshot-dir]');
+    const result = $('[data-screenshot-dir-result]');
+    if (btn) btn.disabled = true;
+    if (result) { result.hidden = false; result.textContent = '请在弹出的窗口中选择游戏截图目录…'; }
+    try {
+      const res = await fetch('/api/screenshot/select-dir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error((data && data.error) || '更改截图目录失败');
+      if (ui.helper) {
+        if (data.dir) ui.helper.screenshotDir = data.dir;
+        ui.helper.screenshotDirExists = data.dirExists !== false;
+      }
+      const dirEl = $('.screenshot-dir-path'); if (dirEl && data.dir) dirEl.textContent = data.dir;
+      const stateEl = $('.screenshot-dir-state'); if (stateEl) stateEl.textContent = data.dirExists === false ? '目录不可用' : '目录有效';
+      const wrap = $('.screenshot-settings'); if (wrap) wrap.classList.toggle('is-invalid', data.dirExists === false);
+      if (result) {
+        result.hidden = false;
+        result.textContent = data.changed ? '截图目录已更新：' + data.dir : '截图目录未更改，当前仍为：' + (data.dir || '');
+      }
+      if (data.changed) {
+        showToast('游戏截图目录已更新。请重新点“开始截图”。', { type: 'success', duration: 5000 });
+        refreshHelperStatus();
+      }
+    } catch (err) {
+      const msg = err && err.message ? err.message : err;
+      if (result) { result.hidden = false; result.textContent = '更改截图目录失败：' + msg; }
+      showToast('更改截图目录失败：' + msg, { type: 'danger', duration: 6500 });
+    } finally {
+      if (btn) btn.disabled = !helperAvailable() || !!(ui.helper && ui.helper.screenshotActive);
+    }
+  }
+  async function changeAutoCleanSetting(rawValue) {
+    const sel = $('#helper-auto-clean-select');
+    if (!sel) return;
+    if (!helperAvailable()) { showToast('桌面悬浮窗助手没有连接，无法设置自动清理。', { type: 'danger', duration: 5500 }); return; }
+    const seconds = Number(rawValue) || 0;
+    const enabled = seconds > 0;
+    const previous = ui.helper && ui.helper.autoCleanScreenshots ? String(Number(ui.helper.autoCleanIntervalSeconds) || 3600) : '0';
+    if (enabled) {
+      const dir = (ui.helper && ui.helper.screenshotDir) || '';
+      const message = '开启后，应用运行期间会' + autoCleanIntervalLabel(seconds) + '自动永久删除游戏截图目录里的全部图片：\n\n' + dir + '\n\n任务档案、配置和日志不会受影响。若到清理时间时应用未运行，下次启动后会执行到期的清理。\n\n确定开启“定时自动清理截图”吗？';
+      if (!window.confirm(message)) { sel.value = previous; updateHelperUI(); return; }
+    }
+    sel.disabled = true;
+    try {
+      const res = await fetch('/api/screenshot/auto-clean', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: enabled, intervalSeconds: seconds || 3600 })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || '自动清理设置失败');
+      if (ui.helper) {
+        ui.helper.autoCleanScreenshots = !!data.autoCleanScreenshots;
+        ui.helper.autoCleanIntervalSeconds = Number(data.autoCleanIntervalSeconds) || 3600;
+        ui.helper.autoCleanNextRunUtc = data.autoCleanNextRunUtc;
+        ui.helper.autoCleanLastRunUtc = data.autoCleanLastRunUtc;
+        ui.helper.autoCleanLastSummary = data.autoCleanLastSummary || '';
+      }
+      showToast(enabled ? '已开启定时清理截图：' + autoCleanIntervalLabel(ui.helper.autoCleanIntervalSeconds) : '已关闭定时清理截图', { type: enabled ? 'success' : undefined, duration: 5000 });
+      sel.blur();
+      updateHelperUI();
+      refreshHelperStatus();
+    } catch (err) {
+      sel.value = previous;
+      updateHelperUI();
+      showToast('自动清理设置失败：' + (err.message || err), { type: 'danger', duration: 6500 });
+    } finally {
+      sel.disabled = false;
     }
   }
   async function helperLock() {
@@ -2238,6 +2337,26 @@
     </div>`;
   }
 
+  function renderScreenshotSettingsHtml() {
+    const helper = ui.helper;
+    const dir = helper && helper.screenshotDir ? String(helper.screenshotDir) : '';
+    const connected = !!helper;
+    const exists = connected && !!dir && helper.screenshotDirExists !== false;
+    const active = !!(helper && helper.screenshotActive);
+    const disabled = !connected || active;
+    const stateText = !connected ? '未连接助手' : (exists ? '目录有效' : '目录不可用');
+    const buttonTitle = active ? '正在监听截图，请先点“停止截图”后再更改目录' : '打开目录选择窗口，重新设置游戏截图保存位置';
+    return `<div class="screenshot-settings${connected && exists ? '' : (connected ? ' is-invalid' : '')}">
+      <div class="screenshot-settings-head">
+        <div><strong>游戏截图目录</strong> · <span class="screenshot-dir-state">${esc(stateText)}</span></div>
+        <button type="button" class="secondary-btn" data-select-screenshot-dir ${disabled ? 'disabled' : ''} title="${esc(buttonTitle)}">更改目录</button>
+      </div>
+      <div class="screenshot-dir-path">${esc(dir || '尚未设置截图目录')}</div>
+      <p class="field-hint">这里读取游戏内用“截图按键”保存的图片。${connected && exists ? '如果路径不对或文件夹被移动，点“更改目录”重新选择。' : '当前目录不可用，请点“更改目录”重新选择游戏截图保存位置。'}修改后请重新点“开始截图”。</p>
+      <p class="screenshot-dir-result" data-screenshot-dir-result hidden></p>
+    </div>`;
+  }
+
   async function saveHotkeyFromForm(useDefault, action) {
     const bindingName = HOTKEY_BINDINGS[action] ? action : 'lock';
     const binding = HOTKEY_BINDINGS[bindingName];
@@ -2387,6 +2506,7 @@
       </div>
     </div>` : '';
     const hotkeySettingsHtml = renderHotkeySettingsHtml();
+    const screenshotSettingsHtml = renderScreenshotSettingsHtml();
     const updateSettingsHtml = renderUpdateSettingsHtml();
     root.innerHTML = `<div class="modal-backdrop">
       <div class="modal-card profile-modal" role="dialog" aria-modal="true" aria-label="行动档案与数据">
@@ -2401,6 +2521,7 @@
         <form id="profile-form" novalidate>
           <div class="modal-body">
             ${hotkeySettingsHtml}
+            ${screenshotSettingsHtml}
             ${updateSettingsHtml}
             ${ocrNote}
             ${shotTasksNote}
@@ -2678,12 +2799,22 @@
     const floorMarkers = map.markers.filter(m => m.f === floor.key);
     const q = mv.query.trim().toLowerCase();
     const selectedCategories = Array.isArray(mv.categories) ? mv.categories : [];
+    const currentTaskIds = ui.mapCurrentTasksOnly ? mapTrackedTaskIdSet(map) : null;
     const markers = floorMarkers.filter(m => {
-      if (!selectedCategories.includes(mapTopCategory(m.c))) return false;
+      const topCategory = mapTopCategory(m.c);
+      if (!selectedCategories.includes(topCategory)) return false;
+      // “当前任务筛选”只收窄“任务相关”这一类，其他标注类型仍按各自勾选显示。
+      if (currentTaskIds && topCategory === '任务相关' && (!m.tid || !currentTaskIds.has(String(m.tid)))) return false;
       if (!q) return true;
       return ((m.t || '') + ' ' + (m.d || '') + ' ' + (m.c || '')).toLowerCase().includes(q);
     });
     return { floor: floor, floorMarkers: floorMarkers, markers: markers };
+  }
+  function mapTrackedTaskIdSet(map) {
+    const ids = new Set();
+    if (!map) return ids;
+    map.markers.forEach(m => { if (m.tid && mapTopCategory(m.c) === '任务相关' && statusOf(m.tid) === 'tracked') ids.add(String(m.tid)); });
+    return ids;
   }
   function mapTopCategory(path) {
     const value = String(path || '').trim();
@@ -2703,15 +2834,28 @@
     const chosen = Array.isArray(mv.categories) ? mv.categories : [];
     const chosenCount = rows.filter(row => chosen.includes(row.name)).length;
     const all = rows.length > 0 && chosenCount === rows.length;
+    const currentFilterHtml = `<div class="map-category-subwrap">
+        <label class="map-category-item map-category-subitem" title="只显示当前任务档案中已接取任务的标注">
+          <input type="checkbox" id="map-current-tasks-filter" ${ui.mapCurrentTasksOnly ? 'checked' : ''}>
+          <span>当前任务筛选</span><span class="map-category-count" id="map-current-tasks-count">${mapTrackedTaskIdSet(map).size} 个任务</span>
+        </label>
+        <p class="map-category-subhint">只过滤“任务相关”，其他已勾选类型照常显示</p>
+      </div>`;
+    let rowsHtml = '';
+    let currentFilterPlaced = false;
+    rows.forEach(row => {
+      rowsHtml += `<label class="map-category-item">
+        <input type="checkbox" data-map-category="${esc(row.name)}" ${chosen.includes(row.name) ? 'checked' : ''}>
+        <span>${esc(row.name)}</span><span class="map-category-count">${row.count}</span>
+      </label>`;
+      if (row.name === '任务相关') { rowsHtml += currentFilterHtml; currentFilterPlaced = true; }
+    });
+    if (!currentFilterPlaced) rowsHtml += currentFilterHtml;
     return `<label class="map-category-item is-all" title="勾选 / 取消全部标注类型">
         <input type="checkbox" id="map-categories-all" ${all ? 'checked' : ''}>
         <span>全部标注</span><span class="map-category-count">${map.markers.length}</span>
       </label>
-      <div class="map-category-sep"></div>` +
-      rows.map(row => `<label class="map-category-item">
-        <input type="checkbox" data-map-category="${esc(row.name)}" ${chosen.includes(row.name) ? 'checked' : ''}>
-        <span>${esc(row.name)}</span><span class="map-category-count">${row.count}</span>
-      </label>`).join('');
+      <div class="map-category-sep"></div>` + rowsHtml;
   }
   function updateMapCategoryControls(map, mv) {
     const rows = mapCategoryRows(map);
@@ -2725,12 +2869,45 @@
       allBox.checked = rows.length > 0 && chosenCount === rows.length;
       allBox.indeterminate = chosenCount > 0 && chosenCount < rows.length;
     }
+    const currentBox = $('#map-current-tasks-filter');
+    if (currentBox) currentBox.checked = !!ui.mapCurrentTasksOnly;
+    const trackedOnMap = mapTrackedTaskIdSet(map).size;
+    const currentCount = $('#map-current-tasks-count');
+    if (currentCount) currentCount.textContent = trackedOnMap + ' 个任务';
+    const details = document.querySelector('.map-category-filter');
+    if (details) details.classList.toggle('has-current-tasks', !!ui.mapCurrentTasksOnly);
     const summary = $('#map-category-summary');
     if (summary) {
-      if (rows.length > 0 && chosenCount === rows.length) summary.textContent = `全部标注（${map.markers.length}）`;
+      if (ui.mapCurrentTasksOnly) summary.textContent = `当前任务筛选 · ${trackedOnMap} 个任务`;
+      else if (rows.length > 0 && chosenCount === rows.length) summary.textContent = `全部标注（${map.markers.length}）`;
       else if (chosenCount === 0) summary.textContent = '未选标注类型';
       else summary.textContent = `已选 ${chosenCount} / ${rows.length} 类`;
     }
+  }
+  function updateMapCurrentTaskFilterNote(map, markers) {
+    const note = $('#map-current-task-note');
+    if (!note) return;
+    const text = $('#map-current-task-note-text');
+    if (!ui.mapCurrentTasksOnly) {
+      note.hidden = true;
+      if (text) text.textContent = '';
+      return;
+    }
+    note.hidden = false;
+    const taskCount = mapTrackedTaskIdSet(map).size;
+    const taskMarkersShown = markers.filter(m => mapTopCategory(m.c) === '任务相关').length;
+    let message;
+    if (taskCount === 0) {
+      const allTracked = Number(derived.trackedCount) || 0;
+      message = allTracked > 0
+        ? `当前任务筛选：当前档案已接取 ${allTracked} 个任务，但这张地图没有对应的“任务相关”标注。其他已勾选类型照常显示。`
+        : '当前任务筛选：当前档案还没有已接取的任务。请到任务清单点“接取并追踪”。“任务相关”之外的已勾选类型照常显示。';
+    } else if (taskMarkersShown === 0) {
+      message = `当前任务筛选：已接取 ${taskCount} 个相关任务，但当前楼层、“任务相关”勾选或搜索条件下没有匹配标注。其他已勾选类型照常显示。`;
+    } else {
+      message = `当前任务筛选：当前地图已接取 ${taskCount} 个任务，当前楼层显示 ${taskMarkersShown} 个“任务相关”标注；其他已勾选类型照常显示。`;
+    }
+    if (text) text.textContent = message;
   }
   function mapLabelMarkers(map, mv) {
     // Evacuation-point names are merged into the “撤离点” category checkbox:
@@ -2977,7 +3154,11 @@
     const map = WIKI_MAP_BY_ID[mv.mapId];
     const floor = map.floors.find(f => f.key === mv.floorKey) || map.floors[0];
     const renderKey = map.id + '|' + floor.key;
-    if (!force && ui.mapRenderedKey === renderKey && root.querySelector('#map-viewport')) return;
+    if (!force && ui.mapRenderedKey === renderKey && root.querySelector('#map-viewport')) {
+      updateMapCategoryControls(map, mv);
+      if (ui.mapCurrentTasksOnly) renderMapOverlays();
+      return;
+    }
     ui.mapRenderedKey = renderKey;
 
     const mapOptions = EFT_MAPS.maps.map(m => `<option value="${esc(m.id)}"${m.id === map.id ? ' selected' : ''}>${esc(m.name)}</option>`).join('');
@@ -2997,7 +3178,7 @@
         <p class="lede">来自逃离塔科夫中文 Wiki 的底图、出生点、撤离点和任务标注。拖动平移，滚轮缩放，点击标记查看详情。</p>
       </div>
     </div>
-    <div class="map-live-hint">${icon('camera')}<span>战局内按 F12 截图后，会自动识别当前地图，并显示人物位置与朝向。需要游戏截图文件名带坐标（原图不要改名）。</span></div>
+    <div class="map-live-hint">${icon('camera')}<span>战局内用游戏设置的截图按键截图后，会自动识别当前地图，并显示人物位置与朝向。需要游戏截图文件名带坐标（原图不要改名）。</span></div>
     <div class="wiki-map-picker">
       <label for="map-view-select">选择地图</label>
       <select id="map-view-select">${mapOptions}</select>
@@ -3030,6 +3211,7 @@
         <div class="map-category-menu" id="map-category-menu" role="group" aria-label="标注类型">${mapCategoryMenuHtml(map, mv)}</div>
       </details>
     </div>
+    <div class="map-current-task-note" id="map-current-task-note" hidden><span id="map-current-task-note-text"></span><button type="button" class="map-current-task-clear" data-map-current-tasks-off>关闭筛选</button></div>
     <div class="map-label-panel" id="map-label-panel">
       <div class="map-label-panel-head">
         <button type="button" class="map-label-panel-toggle" data-map-label-list-toggle aria-expanded="${ui.mapLabelListOpen ? 'true' : 'false'}" aria-controls="map-label-list">
@@ -3104,6 +3286,7 @@
     updateMapCategoryControls(map, mv);
     if (keepLabelList) updateMapLabelPanelState(map, mv);
     else renderMapLabelList();
+    updateMapCurrentTaskFilterNote(map, markers);
   }
   function applyMapTransform() {
     const mv = ui.mapView;
@@ -3223,7 +3406,7 @@
     requestAnimationFrame(() => {
       if (state.tab === 'maps' && ui.mapView && ui.mapView.mapId === targetMapId && !ui.playerFix) fitMapToViewport();
     });
-    showToast('已进入战局 · ' + map.name + '；按 F12 截图显示人物位置', { type: 'success', icon: 'map', duration: 3800 });
+    showToast('已进入战局 · ' + map.name + '；用游戏设置的截图按键截图显示人物位置', { type: 'success', icon: 'map', duration: 3800 });
     return true;
   }
   function handleLiveMapStatus(live) {
@@ -3497,6 +3680,12 @@
       if (e.target.closest('[data-exit-raid-focus]')) { exitRaidFocus(); return; }
       const mapMarkerEl = e.target.closest('[data-map-marker]');
       if (mapMarkerEl) { if (!ui.raidFocus) selectWikiMapMarker(mapMarkerEl.dataset.mapMarker); return; }
+      if (e.target.closest('[data-map-current-tasks-off]')) {
+        ui.mapCurrentTasksOnly = false;
+        if (ui.mapView) ui.mapView.selectedId = null;
+        renderMapOverlays();
+        return;
+      }
 
       const openProfile = e.target.closest('[data-open-profile]'); if (openProfile) { openProfileModal(); return; }
       if (e.target.closest('#profile-btn')) { openProfileModal(); return; }
@@ -3505,6 +3694,7 @@
       if (e.target.closest('#helper-shot-reread-btn')) { helperRereadScreenshots(); return; }
       if (e.target.closest('#helper-shot-batches-btn')) { helperOpenShotBatches(); return; }
       if (e.target.closest('#helper-shot-clear-btn')) { helperClearScreenshots(); return; }
+      if (e.target.closest('[data-select-screenshot-dir]')) { changeScreenshotDirectoryFromSettings(); return; }
       const batchRow = e.target.closest('[data-reread-batch]');
       if (batchRow) { helperRereadBatch(batchRow.dataset.rereadBatch); return; }
       if (e.target.closest('#helper-lock-btn')) { helperLock(); return; }
@@ -3564,7 +3754,15 @@
     });
 
     document.addEventListener('change', e => {
+      if (e.target.id === 'helper-auto-clean-select') { changeAutoCleanSetting(e.target.value); return; }
       if (e.target.id === 'map-view-select') { switchWikiMap(e.target.value); return; }
+      if (e.target.id === 'map-current-tasks-filter') {
+        const mv = ensureMapView();
+        ui.mapCurrentTasksOnly = !!e.target.checked;
+        mv.selectedId = null;
+        renderMapOverlays();
+        return;
+      }
       if (e.target.id === 'map-categories-all') {
         const mv = ensureMapView();
         const map = WIKI_MAP_BY_ID[mv.mapId];

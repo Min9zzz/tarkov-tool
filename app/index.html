@@ -54,11 +54,21 @@
 
   <div class="helper-controls" id="helper-controls" hidden>
     <span class="helper-dot" id="helper-dot" title="已连接桌面悬浮窗助手"></span>
-    <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-start-btn" title="开始监听游戏截图目录中的新 F12 截图；不会向游戏发送按键">开始截图</button>
+    <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-start-btn" title="开始监听游戏截图目录中的新截图；在游戏内用游戏设置的截图按键截图；不会向游戏发送按键">开始截图</button>
     <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-stop-btn" title="停止监听并开始识别本次新增的游戏截图" disabled>停止截图</button>
     <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-reread-btn" title="重新识别截图目录里最近的 20 张游戏截图；只读取，不删除或移动文件">重新识别</button>
     <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-batches-btn" title="选择最近保留的 3 批截图中的一批重新识别" disabled>重读批次</button>
     <button type="button" class="helper-btn helper-shot-btn helper-shot-clear-btn" id="helper-shot-clear-btn" title="永久删除游戏截图目录里的全部截图，清空批次记录；不会影响任务档案" disabled>清空截图</button>
+    <label class="helper-autoclean" id="helper-autoclean" title="定时自动清理游戏截图目录（默认关闭）">
+      <span>定时清理</span>
+      <select id="helper-auto-clean-select" aria-label="定时自动清理截图周期">
+        <option value="0">关闭</option>
+        <option value="3600">每 1 小时</option>
+        <option value="21600">每 6 小时</option>
+        <option value="86400">每 1 天</option>
+        <option value="259200">每 3 天</option>
+      </select>
+    </label>
     <button type="button" class="helper-btn" id="helper-sync-btn" title="自动读取本地游戏日志并标记已完成任务">日志同步</button>
     <button type="button" class="helper-btn helper-lock-btn" id="helper-lock-btn" title="锁定后鼠标会穿透网页，按当前快捷键解锁">锁定鼠标</button>
   </div>

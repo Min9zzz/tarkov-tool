@@ -133,7 +133,7 @@ namespace TarkovQuestOpsHelper
         }
 
         // Start a background cache warmup with the current account mode so the
-        // first F12 price lookup does not have to wait for the full items JSON.
+        // first screenshot-key price lookup does not have to wait for the full items JSON.
         public static void Warmup(string logsRoot)
         {
             try

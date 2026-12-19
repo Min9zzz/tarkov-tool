@@ -119,10 +119,10 @@ namespace TarkovQuestOpsHelper
             get { return (_pathBox.Text ?? "").Trim().Trim('"'); }
         }
 
-        public ScreenshotDirectoryDialog(string initialPath, string detectedPath)
+        public ScreenshotDirectoryDialog(string initialPath, string detectedPath, bool firstRun = true)
         {
             _detectedPath = detectedPath ?? "";
-            Text = "塔科夫工具 · 首次启动";
+            Text = "塔科夫工具 · 截图目录";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(640, 304);
@@ -136,7 +136,7 @@ namespace TarkovQuestOpsHelper
 
             Label heading = new Label();
             heading.AutoSize = true;
-            heading.Text = "首次启动：选择塔科夫截图目录";
+            heading.Text = firstRun ? "首次启动：选择塔科夫截图目录" : "更改塔科夫截图目录";
             heading.Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold, GraphicsUnit.Point);
             heading.ForeColor = Color.FromArgb(243, 235, 217);
             heading.BackColor = Color.Transparent;
@@ -145,7 +145,7 @@ namespace TarkovQuestOpsHelper
 
             Label intro = new Label();
             intro.AutoSize = false;
-            intro.Text = "助手需要读取你在游戏里按 F12 保存的本地截图。\r\n可以确认自动检测到的目录，也可以直接输入，或点“浏览…”选择。";
+            intro.Text = "助手需要读取你在游戏内用游戏设置的截图按键保存的本地截图。\r\n可以确认自动检测到的目录，也可以直接输入，或点“浏览…”选择。";
             intro.ForeColor = Color.FromArgb(190, 193, 183);
             intro.BackColor = Color.Transparent;
             intro.Location = new Point(26, 58);
@@ -197,7 +197,7 @@ namespace TarkovQuestOpsHelper
             Controls.Add(_detectState);
 
             Button okButton = new Button();
-            okButton.Text = "确定并启动";
+            okButton.Text = firstRun ? "确定并启动" : "保存目录";
             okButton.Location = new Point(398, 249);
             okButton.Size = new Size(108, 34);
             okButton.FlatStyle = FlatStyle.Flat;
@@ -222,7 +222,7 @@ namespace TarkovQuestOpsHelper
 
             Label tip = new Label();
             tip.AutoSize = true;
-            tip.Text = "该目录会保存到助手配置，以后不会重复询问。";
+            tip.Text = "该目录会保存到助手配置，之后可在“档案 → 游戏截图目录”中随时更改。";
             tip.ForeColor = Color.FromArgb(141, 146, 136);
             tip.BackColor = Color.Transparent;
             tip.Location = new Point(27, 257);
