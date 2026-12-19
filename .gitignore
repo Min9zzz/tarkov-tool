@@ -7,8 +7,8 @@
 *.zip
 *.exe
 !assets/*.ico
-# CDN copy of the latest release (jsDelivr serves this path).
-!/dist/TarkovTool.exe
+# jsDelivr rejects .exe files; this .bin is the same exe bytes and is served by jsDelivr.
+!/dist/TarkovTool.bin
 
 # Local/runtime data
 /helper/TarkovQuestOpsData/

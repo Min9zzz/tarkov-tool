@@ -343,7 +343,9 @@ namespace TarkovQuestOpsHelper
             bool allowMirror = installChannel != "direct";
             if (allowMirror && !string.IsNullOrEmpty(release.Tag) && release.AssetName.Equals("TarkovTool.exe", StringComparison.OrdinalIgnoreCase))
             {
-                string jsPath = "gh/" + RepositoryOwner + "/" + RepositoryName + "@" + Uri.EscapeDataString(release.Tag) + "/dist/TarkovTool.exe";
+                // jsDelivr rejects files with an .exe extension. The .bin file is the same exe bytes
+                // and is validated against GitHub's SHA-256 digest after download.
+                string jsPath = "gh/" + RepositoryOwner + "/" + RepositoryName + "@" + Uri.EscapeDataString(release.Tag) + "/dist/TarkovTool.bin";
                 raw.Add("https://gcore.jsdelivr.net/" + jsPath);
                 raw.Add("https://cdn.jsdelivr.net/" + jsPath);
             }
