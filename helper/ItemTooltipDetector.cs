@@ -1,0 +1,455 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace TarkovQuestOpsHelper
+{
+    internal class ItemTooltipMatch
+    {
+        public string RawText = "";
+        public string RawOcrLine = "";
+        public string ItemId = "";
+        public string ItemName = "";
+        public double Score;
+        public int BoxLeft;
+        public int BoxTop;
+        public int BoxRight;
+        public int BoxBottom;
+    }
+
+    internal class ItemNameEntry
+    {
+        public string Id = "";
+        public string Name = "";
+        public string Normalized = "";
+    }
+
+    internal static class ItemTooltipDetector
+    {
+        private static readonly object CatalogSync = new object();
+        private static List<ItemNameEntry> _catalog;
+        private static readonly char[] IgnoredNameChars = " \t\r\n·•.,，、:：;；'\"“”‘’()（）[]【】<>《》-–—_/\\|!！?？".ToCharArray();
+
+        private static List<ItemNameEntry> Catalog
+        {
+            get
+            {
+                if (_catalog != null) return _catalog;
+                lock (CatalogSync)
+                {
+                    if (_catalog != null) return _catalog;
+                    List<ItemNameEntry> entries = new List<ItemNameEntry>();
+                    try
+                    {
+                        Assembly assembly = typeof(ItemTooltipDetector).Assembly;
+                        using (Stream stream = assembly.GetManifestResourceStream("TarkovQuestOpsItemNames.tsv"))
+                        {
+                            if (stream != null)
+                            {
+                                using (StreamReader reader = new StreamReader(stream, Encoding.UTF8, true))
+                                {
+                                    string line;
+                                    while ((line = reader.ReadLine()) != null)
+                                    {
+                                        int tab = line.IndexOf('\t');
+                                        if (tab <= 0 || tab >= line.Length - 1) continue;
+                                        string id = line.Substring(0, tab).Trim();
+                                        string name = line.Substring(tab + 1).Trim();
+                                        string normalized = NormalizeName(name);
+                                        if (id.Length == 0 || normalized.Length == 0) continue;
+                                        entries.Add(new ItemNameEntry { Id = id, Name = name, Normalized = normalized });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                    _catalog = entries;
+                    return _catalog;
+                }
+            }
+        }
+
+        public static string NormalizeName(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            StringBuilder sb = new StringBuilder(text.Length);
+            foreach (char c in text)
+            {
+                if (char.IsWhiteSpace(c)) continue;
+                if (Array.IndexOf(IgnoredNameChars, c) >= 0) continue;
+                sb.Append(char.ToLowerInvariant(c));
+            }
+            return sb.ToString();
+        }
+
+        private static int Levenshtein(string a, string b, int max)
+        {
+            if (a == null) a = "";
+            if (b == null) b = "";
+            int n = a.Length, m = b.Length;
+            if (Math.Abs(n - m) > max) return max + 1;
+            int[] previous = new int[m + 1];
+            int[] current = new int[m + 1];
+            for (int j = 0; j <= m; j++) previous[j] = j;
+            for (int i = 1; i <= n; i++)
+            {
+                current[0] = i;
+                int rowMin = current[0];
+                for (int j = 1; j <= m; j++)
+                {
+                    int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                    current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
+                    if (current[j] < rowMin) rowMin = current[j];
+                }
+                if (rowMin > max) return max + 1;
+                int[] tmp = previous; previous = current; current = tmp;
+            }
+            return previous[m];
+        }
+
+        private static ItemNameEntry BestNameMatch(string normalizedText, out double bestScore)
+        {
+            bestScore = 0;
+            ItemNameEntry best = null;
+            if (string.IsNullOrEmpty(normalizedText)) return null;
+            int length = normalizedText.Length;
+            foreach (ItemNameEntry entry in Catalog)
+            {
+                int otherLength = entry.Normalized.Length;
+                int longest = Math.Max(length, otherLength);
+                if (longest == 0) continue;
+                int allowed = Math.Max(2, longest * 45 / 100);
+                if (Math.Abs(length - otherLength) > allowed) continue;
+                int distance = Levenshtein(normalizedText, entry.Normalized, allowed);
+                if (distance > allowed) continue;
+                double score = 1.0 - (double)distance / longest;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = entry;
+                }
+            }
+            return best;
+        }
+
+        private static bool CouldBeName(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            int meaningful = 0, letters = 0;
+            foreach (char c in text)
+            {
+                if (char.IsLetterOrDigit(c) || c >= 0x3400) meaningful++;
+                if (char.IsLetter(c) || c >= 0x3400) letters++;
+            }
+            // Pure-number OCR fragments ("0 0") are prices/quantities, not item names.
+            return meaningful >= 2 && letters >= 1 && text.Length <= 80;
+        }
+
+        public static ItemTooltipMatch Detect(byte[] png)
+        {
+            if (png == null || png.Length == 0) return null;
+            string error;
+            List<ScreenOcrLine> lines = ScreenOcr.ReadLines(png, out error);
+            if (lines == null || lines.Count == 0) return null;
+            try
+            {
+                using (MemoryStream input = new MemoryStream(png))
+                using (Bitmap source = new Bitmap(input))
+                using (PixelGrid grid = new PixelGrid(source))
+                {
+                    foreach (ScreenOcrLine line in lines)
+                    {
+                        if (!CouldBeName(line.Text)) continue;
+                        TooltipRect box;
+                        // When full-screen OCR keeps only the Latin prefix of a
+                        // bilingual item, the border can be much wider/taller
+                        // than that short line. Use the expanded search only for
+                        // lines that really are prefixes of catalog item names;
+                        // Chinese window titles must not become giant "tooltips".
+                        bool wideSearch = IsLikelyLatinItemPrefix(line.Text);
+                        if (!FindTooltipBox(grid, line, wideSearch, out box)) continue;
+                        string rawText = line.Text;
+                        string normalized = NormalizeName(rawText);
+                        double score;
+                        ItemNameEntry entry = BestNameMatch(normalized, out score);
+                        if (wideSearch) { entry = null; score = 0; }
+                        if (wideSearch || entry == null || score < 0.56)
+                        {
+                            // The full-screen OCR sometimes drops the Chinese half of a
+                            // bilingual item name (or merges text from neighboring cells).
+                            // Re-run OCR on the tooltip itself to recover a clean name.
+                            foreach (string cropText in ReadTooltipTextLines(source, box))
+                            {
+                                if (!CouldBeName(cropText)) continue;
+                                if (wideSearch && !LooksLikePrefixOf(normalized, NormalizeName(cropText))) continue;
+                                // Wide search exists to recover the missing half of a
+                                // bilingual name. An item's short grid label ("Salewa")
+                                // sits inside a larger panel that can also look like a box;
+                                // only accept it when the tooltip OCR is longer than the label.
+                                if (wideSearch && NormalizeName(cropText).Length < normalized.Length + 2) continue;
+                                double cropScore;
+                                ItemNameEntry cropEntry = BestNameMatch(NormalizeName(cropText), out cropScore);
+                                if (cropEntry != null && cropScore >= 0.56)
+                                {
+                                    rawText = cropText;
+                                    entry = cropEntry;
+                                    score = cropScore;
+                                    break;
+                                }
+                            }
+                        }
+                        ItemTooltipMatch candidate = new ItemTooltipMatch
+                        {
+                            RawText = rawText,
+                            RawOcrLine = line.Text,
+                            Score = score,
+                            BoxLeft = box.Left, BoxTop = box.Top, BoxRight = box.Right, BoxBottom = box.Bottom
+                        };
+                        if (entry != null)
+                        {
+                            candidate.ItemId = entry.Id;
+                            candidate.ItemName = entry.Name;
+                            if (score >= 0.56) return candidate;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static List<string> ReadTooltipTextLines(Bitmap source, TooltipRect box)
+        {
+            List<string> texts = new List<string>();
+            try
+            {
+                int left = Math.Max(0, box.Left + 2);
+                int top = Math.Max(0, box.Top + 2);
+                int right = Math.Min(source.Width - 1, box.Right - 2);
+                int bottom = Math.Min(source.Height - 1, box.Bottom - 2);
+                if (right - left < 8 || bottom - top < 8) return texts;
+                using (Bitmap crop = source.Clone(new Rectangle(left, top, right - left + 1, bottom - top + 1), PixelFormat.Format24bppRgb))
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    crop.Save(ms, ImageFormat.Png);
+                    string error;
+                    List<ScreenOcrLine> cropLines = ScreenOcr.ReadLines(ms.ToArray(), out error);
+                    if (cropLines == null) return texts;
+                    foreach (ScreenOcrLine cropLine in cropLines)
+                    {
+                        if (!CouldBeName(cropLine.Text)) continue;
+                        texts.Add(cropLine.Text);
+                    }
+                }
+            }
+            catch { }
+            return texts;
+        }
+
+        private struct TooltipRect { public int Left, Top, Right, Bottom; }
+
+        private static bool IsLatinOnly(string text)
+        {
+            bool hasLetter = false;
+            foreach (char c in text)
+            {
+                if (c > 0x7F) return false;
+                if (char.IsLetterOrDigit(c)) hasLetter = true;
+            }
+            return hasLetter;
+        }
+
+        private static bool IsLikelyLatinItemPrefix(string text)
+        {
+            if (!IsLatinOnly(text)) return false;
+            string normalized = NormalizeName(text);
+            // Short labels such as "USEC" are UI text on the character screen, not
+            // the Latin prefix of a bilingual item tooltip.
+            if (normalized.Length < 5) return false;
+            foreach (ItemNameEntry entry in Catalog)
+            {
+                if (entry.Normalized.StartsWith(normalized, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static bool LooksLikePrefixOf(string observed, string full)
+        {
+            if (string.IsNullOrEmpty(observed) || string.IsNullOrEmpty(full)) return false;
+            if (observed.Length < 3 || observed.Length > full.Length) return false;
+            int compareLength = Math.Min(full.Length, observed.Length);
+            int allowed = Math.Max(1, Math.Min(3, observed.Length / 3));
+            return Levenshtein(observed, full.Substring(0, compareLength), allowed) <= allowed;
+        }
+
+        private static bool FindTooltipBox(PixelGrid grid, ScreenOcrLine line, bool wide, out TooltipRect result)
+        {
+            result = new TooltipRect();
+            int w = grid.Width, h = grid.Height;
+            if (line.Left < 0 || line.Top < 0 || line.Right > w || line.Bottom > h || line.Width < 8 || line.Height < 8) return false;
+            int textHeight = Math.Max(8, line.Height);
+            int up = wide ? Math.Max(100, textHeight * 5 / 2 + 4) : Math.Max(30, textHeight * 5 / 2 + 4);
+            int down = up;
+            // Full-screen OCR may only keep the Latin prefix of a bilingual item
+            // name, while the actual tooltip border can be far wider than that line.
+            int maxPad = wide ? Math.Max(420, textHeight * 4) : Math.Max(80, textHeight * 4);
+            int x0 = Math.Max(0, line.Left - maxPad - 12);
+            int x1 = Math.Min(w - 1, line.Right + maxPad + 12);
+            // OCR can merge a few characters from a neighboring cell into the line,
+            // making line.Top sit above the actual tooltip border. The border can
+            // therefore fall inside the OCR line's vertical range.
+            for (int top = Math.Max(0, line.Top - up); top <= Math.Min(h - 2, line.Bottom - 4); top++)
+            {
+                // Keep the real top border run separate from adjacent inventory-cell borders.
+                List<int[]> runs = BorderRuns(grid, top, x0, x1, 0, Math.Max(16, line.Width / 4));
+                foreach (int[] run in runs)
+                {
+                    int left = run[0], right = run[1];
+                    int runWidth = right - left + 1;
+                    // A genuine item-name tooltip is at most a few hundred pixels
+                    // wide. Larger dark panels (container windows, merchant columns)
+                    // can contain the same text but are not hover tooltips.
+                    if (runWidth > 520) continue;
+                    int topOverlap = Math.Min(line.Right, right) - Math.Max(line.Left, left) + 1;
+                    if (topOverlap <= 0 || topOverlap * 10 < Math.Min(line.Width, runWidth) * 6) continue;
+                    int yStart = line.Bottom + Math.Max(2, textHeight / 5);
+                    int yEnd = Math.Min(h - 1, Math.Max(top + line.Height + 8, line.Bottom + down));
+                    for (int bottom = yStart; bottom <= yEnd; bottom++)
+                    {
+                        int borderCount = 0, total = runWidth;
+                        for (int x = left; x <= right; x++) if (grid.IsBorder(x, bottom)) borderCount++;
+                        if (borderCount < total * 70 / 100) continue;
+                        double leftFraction, rightFraction;
+                        int actualLeft = FindVerticalBorder(grid, left - 8, left + 18, top, bottom, out leftFraction);
+                        int actualRight = FindVerticalBorder(grid, right - 18, right + 8, top, bottom, out rightFraction);
+                        if (actualLeft < 0 || actualRight < 0) continue;
+                        int boxWidth = actualRight - actualLeft + 1;
+                        if (boxWidth > 520) continue;
+                        int boxOverlap = Math.Min(line.Right, actualRight) - Math.Max(line.Left, actualLeft) + 1;
+                        if (boxOverlap <= 0 || boxOverlap * 10 < Math.Min(line.Width, boxWidth) * 6) continue;
+                        if ((bottom - top + 1) * 4 > boxWidth * 3) continue;
+                        if (leftFraction < 0.62 || rightFraction < 0.62) continue;
+                        int mean, darkPercent;
+                        grid.InteriorStats(actualLeft + 3, top + 2, actualRight - 2, bottom - 1, out mean, out darkPercent);
+                        if (mean > 58 || darkPercent < 48) continue;
+                        result = new TooltipRect { Left = actualLeft, Top = top, Right = actualRight, Bottom = bottom };
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static int FindVerticalBorder(PixelGrid grid, int fromX, int toX, int top, int bottom, out double bestFraction)
+        {
+            bestFraction = 0;
+            int bestX = -1;
+            fromX = Math.Max(0, fromX);
+            toX = Math.Min(grid.Width - 1, toX);
+            for (int x = fromX; x <= toX; x++)
+            {
+                double fraction = grid.VerticalBorderFraction(x, top, bottom);
+                if (fraction > bestFraction) { bestFraction = fraction; bestX = x; }
+            }
+            return bestX;
+        }
+
+        private static List<int[]> BorderRuns(PixelGrid grid, int y, int x0, int x1, int maxGap, int minLength)
+        {
+            List<int[]> result = new List<int[]>();
+            int start = -1, last = -10;
+            for (int x = x0; x <= x1; x++)
+            {
+                if (grid.IsBorder(x, y))
+                {
+                    if (start < 0) start = x;
+                    last = x;
+                }
+                else if (start >= 0 && x - last > maxGap)
+                {
+                    if (last - start + 1 >= minLength) result.Add(new int[] { start, last });
+                    start = -1;
+                }
+            }
+            if (start >= 0 && last - start + 1 >= minLength) result.Add(new int[] { start, last });
+            return result;
+        }
+
+        private sealed class PixelGrid : IDisposable
+        {
+            public readonly int Width, Height;
+            private readonly byte[] _lum;
+            private readonly byte[] _chroma;
+
+            public PixelGrid(Bitmap source)
+            {
+                Width = source.Width;
+                Height = source.Height;
+                _lum = new byte[Width * Height];
+                _chroma = new byte[Width * Height];
+                using (Bitmap copy = new Bitmap(Width, Height, PixelFormat.Format24bppRgb))
+                {
+                    using (Graphics g = Graphics.FromImage(copy)) g.DrawImageUnscaled(source, 0, 0);
+                    BitmapData data = copy.LockBits(new Rectangle(0, 0, Width, Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+                    try
+                    {
+                        byte[] row = new byte[data.Stride];
+                        for (int y = 0; y < Height; y++)
+                        {
+                            Marshal.Copy(IntPtr.Add(data.Scan0, data.Stride * y), row, 0, data.Stride);
+                            for (int x = 0; x < Width; x++)
+                            {
+                                int i = y * Width + x, j = x * 3;
+                                int b = row[j], g = row[j + 1], r = row[j + 2];
+                                _lum[i] = (byte)((r + g + b) / 3);
+                                _chroma[i] = (byte)(Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)));
+                            }
+                        }
+                    }
+                    finally { copy.UnlockBits(data); }
+                }
+            }
+
+            public bool IsBorder(int x, int y)
+            {
+                if (x < 0 || y < 0 || x >= Width || y >= Height) return false;
+                int i = y * Width + x;
+                return _lum[i] >= 52 && _lum[i] <= 158 && _chroma[i] <= 30;
+            }
+
+            public double VerticalBorderFraction(int x, int top, int bottom)
+            {
+                if (x < 0 || x >= Width) return 0;
+                int count = 0, total = 0;
+                for (int y = top + 1; y < bottom; y++) { total++; if (IsBorder(x, y)) count++; }
+                return total == 0 ? 0 : (double)count / total;
+            }
+
+            public void InteriorStats(int x0, int y0, int x1, int y1, out int mean, out int darkPercent)
+            {
+                x0 = Math.Max(0, x0); y0 = Math.Max(0, y0); x1 = Math.Min(Width - 1, x1); y1 = Math.Min(Height - 1, y1);
+                long sum = 0; int dark = 0, total = 0;
+                for (int y = y0; y <= y1; y += 2)
+                {
+                    for (int x = x0; x <= x1; x += 2)
+                    {
+                        int lum = _lum[y * Width + x];
+                        sum += lum;
+                        if (lum < 30) dark++;
+                        total++;
+                    }
+                }
+                mean = total == 0 ? 255 : (int)(sum / total);
+                darkPercent = total == 0 ? 0 : dark * 100 / total;
+            }
+
+            public void Dispose() { }
+        }
+    }
+}

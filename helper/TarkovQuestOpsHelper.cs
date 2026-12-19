@@ -1,0 +1,3972 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Win32;
+using Timer = System.Windows.Forms.Timer;
+
+namespace TarkovQuestOpsHelper
+{
+    public class LogEvent
+    {
+        public string id { get; set; }
+        public string task { get; set; }
+        public string mode { get; set; }
+        public long ts { get; set; }
+    }
+
+    public class ShotBatchInfo
+    {
+        public string id { get; set; }
+        public string at { get; set; }
+        public int count { get; set; }
+    }
+
+    public class ShotBatchRecord
+    {
+        public string id { get; set; }
+        public string startedAt { get; set; }
+        public string stoppedAt { get; set; }
+        public List<string> files { get; set; }
+    }
+
+    public class ScreenshotFileResult
+    {
+        public string name { get; set; }
+        public string kind { get; set; }
+        public int? level { get; set; }
+        public string faction { get; set; }
+        public string rawText { get; set; }
+        public string error { get; set; }
+        public List<TraderLoyaltyResult> traderLevels { get; set; }
+        public string llNote { get; set; }
+        public List<TaskListRowResult> taskRows { get; set; }
+        public string taskListNote { get; set; }
+    }
+
+    public static class Program
+    {
+        [STAThread]
+        public static void Main(string[] args)
+        {
+            if (args.Length > 0 && args[0].Equals("/apply-update", StringComparison.OrdinalIgnoreCase))
+            {
+                UpdateService.ApplyUpdate(args);
+                return;
+            }
+            bool noBrowser = args.Any(a => a.Equals("/no-browser", StringComparison.OrdinalIgnoreCase));
+            bool noTray = args.Any(a => a.Equals("/no-tray", StringComparison.OrdinalIgnoreCase));
+            bool noGameFocus = args.Any(a => a.Equals("/no-game-focus", StringComparison.OrdinalIgnoreCase));
+            bool created;
+            HelperLog.Write("Main args=[" + string.Join(" ", args) + "]");
+            using (Mutex mutex = new Mutex(true, "TarkovQuestOpsHelper_SingleInstance_v1", out created))
+            {
+                HelperLog.Write("Mutex created=" + created);
+                if (!created)
+                {
+                    string activateError;
+                    if (!ExistingInstanceHelper.TryActivate(out activateError))
+                    {
+                        HelperLog.Write("Existing instance activation failed: " + (activateError ?? ""));
+                        MessageBox.Show(activateError ?? "助手已经在运行，但无法打开任务板窗口。请查看系统托盘里的“显示 / 置顶任务板”。", "塔科夫工具", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    return;
+                }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                using (HelperContext context = new HelperContext(noBrowser, noTray, noGameFocus))
+                {
+                    if (!context.Start()) return;
+                    Application.Run(context);
+                }
+            }
+        }
+    }
+
+    // Some locked-down Windows setups deny unsigned executables write access to
+    // AppData. Keep settings and logs beside the exe in that case; the browser
+    // profile stays in AppData so existing progress/localStorage is preserved.
+    internal static class HelperPaths
+    {
+        private static readonly object Sync = new object();
+        private static string _dataDir;
+
+        public static string DataDir
+        {
+            get
+            {
+                lock (Sync)
+                {
+                    if (_dataDir == null) _dataDir = ChooseDataDir();
+                    return _dataDir;
+                }
+            }
+        }
+
+        private static string ChooseDataDir()
+        {
+            string legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TarkovQuestOps");
+            string portable = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TarkovQuestOpsData");
+            string temp = Path.Combine(Path.GetTempPath(), "TarkovQuestOps");
+            string[] candidates = new string[] { legacy, portable, temp };
+            foreach (string candidate in candidates)
+            {
+                if (!IsWritable(candidate)) continue;
+                if (!string.Equals(candidate, legacy, StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        CopyIfMissing(Path.Combine(legacy, "config.ini"), Path.Combine(candidate, "config.ini"));
+                        CopyIfMissing(Path.Combine(legacy, "shot-batches.json"), Path.Combine(candidate, "shot-batches.json"));
+                    }
+                    catch { }
+                }
+                return candidate;
+            }
+            return legacy;
+        }
+
+        private static bool IsWritable(string dir)
+        {
+            try
+            {
+                Directory.CreateDirectory(dir);
+                string probe = Path.Combine(dir, ".write-test-" + Guid.NewGuid().ToString("N"));
+                using (FileStream fs = File.Create(probe)) { }
+                File.Delete(probe);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static void CopyIfMissing(string source, string destination)
+        {
+            try
+            {
+                if (File.Exists(source) && !File.Exists(destination)) File.Copy(source, destination, false);
+            }
+            catch { }
+        }
+    }
+
+    internal class HelperConfig
+    {
+        public bool ReadLogs = true;
+        public string LogsPath = "";
+        public bool KeepTopmost = true;
+        public uint HotkeyModifiers = HotkeyWindow.DefaultModifiers;
+        public int HotkeyKey = HotkeyWindow.DefaultKey;
+        public int NormalWindowWidth = OverlayLayout.ExpandedWidth;
+        public int NormalWindowHeight = OverlayLayout.ExpandedHeight;
+        public int NormalWindowX = int.MinValue;
+        public int NormalWindowY = int.MinValue;
+        public bool NormalWindowMaximized;
+        public int CompactWindowWidth = OverlayLayout.Width;
+        public int CompactWindowHeight = OverlayLayout.Height;
+        public int CompactWindowX = int.MinValue;
+        public int CompactWindowY = int.MinValue;
+        public bool CompactWindowMaximized;
+        public int WindowOpacity = 100;
+        public string ScreenshotDir = "";
+    }
+
+    internal static class HelperLog
+    {
+        private static readonly string LogDir = HelperPaths.DataDir;
+        public static readonly string LogFile = Path.Combine(LogDir, "helper.log");
+        public static string LastError = "";
+
+        public static void Write(string message)
+        {
+            try
+            {
+                Directory.CreateDirectory(LogDir);
+                File.AppendAllText(LogFile, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + message + Environment.NewLine, Encoding.UTF8);
+                LastError = "";
+            }
+            catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; }
+        }
+    }
+
+    internal static class ConfigStore
+    {
+        private static readonly string Dir = HelperPaths.DataDir;
+        private static readonly string FilePath = Path.Combine(Dir, "config.ini");
+
+        public static HelperConfig Load()
+        {
+            HelperConfig cfg = new HelperConfig();
+            try
+            {
+                if (!File.Exists(FilePath)) return cfg;
+                foreach (string line in File.ReadAllLines(FilePath, Encoding.UTF8))
+                {
+                    int i = line.IndexOf('=');
+                    if (i <= 0) continue;
+                    string key = line.Substring(0, i).Trim().ToLowerInvariant();
+                    string val = line.Substring(i + 1).Trim();
+                    if (key == "logsPath".ToLowerInvariant()) cfg.LogsPath = val;
+                    else if (key == "readLogs".ToLowerInvariant()) cfg.ReadLogs = val == "1" || val.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    else if (key == "keepTopmost".ToLowerInvariant()) cfg.KeepTopmost = !(val == "0" || val.Equals("false", StringComparison.OrdinalIgnoreCase));
+                    else if (key == "hotkeymodifiers")
+                    {
+                        uint parsedMods;
+                        if (uint.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedMods)) cfg.HotkeyModifiers = parsedMods;
+                    }
+                    else if (key == "hotkeykey")
+                    {
+                        int parsedKey;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedKey)) cfg.HotkeyKey = parsedKey;
+                    }
+                    else if (key == "normalwindowwidth")
+                    {
+                        int parsedWidth;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedWidth)) cfg.NormalWindowWidth = parsedWidth;
+                    }
+                    else if (key == "normalwindowheight")
+                    {
+                        int parsedHeight;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedHeight)) cfg.NormalWindowHeight = parsedHeight;
+                    }
+                    else if (key == "normalwindowx")
+                    {
+                        int parsedX;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedX)) cfg.NormalWindowX = parsedX;
+                    }
+                    else if (key == "normalwindowy")
+                    {
+                        int parsedY;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedY)) cfg.NormalWindowY = parsedY;
+                    }
+                    else if (key == "normalwindowmaximized") cfg.NormalWindowMaximized = val == "1" || val.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    else if (key == "compactwindowwidth")
+                    {
+                        int parsedWidth;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedWidth)) cfg.CompactWindowWidth = parsedWidth;
+                    }
+                    else if (key == "compactwindowheight")
+                    {
+                        int parsedHeight;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedHeight)) cfg.CompactWindowHeight = parsedHeight;
+                    }
+                    else if (key == "compactwindowx")
+                    {
+                        int parsedX;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedX)) cfg.CompactWindowX = parsedX;
+                    }
+                    else if (key == "compactwindowy")
+                    {
+                        int parsedY;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedY)) cfg.CompactWindowY = parsedY;
+                    }
+                    else if (key == "compactwindowmaximized") cfg.CompactWindowMaximized = val == "1" || val.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    else if (key == "windowopacity")
+                    {
+                        int parsedOpacity;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedOpacity))
+                            cfg.WindowOpacity = Math.Max(20, Math.Min(100, parsedOpacity));
+                    }
+                    else if (key == "screenshotdir") cfg.ScreenshotDir = val;
+                }
+                if (!HotkeyWindow.IsValidGesture(cfg.HotkeyModifiers, cfg.HotkeyKey))
+                {
+                    cfg.HotkeyModifiers = HotkeyWindow.DefaultModifiers;
+                    cfg.HotkeyKey = HotkeyWindow.DefaultKey;
+                }
+            }
+            catch { }
+            return cfg;
+        }
+
+        public static void Save(HelperConfig cfg)
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("readLogs=" + (cfg.ReadLogs ? "1" : "0"));
+                sb.AppendLine("keepTopmost=" + (cfg.KeepTopmost ? "1" : "0"));
+                sb.AppendLine("hotkeyModifiers=" + cfg.HotkeyModifiers.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("hotkeyKey=" + cfg.HotkeyKey.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("normalWindowWidth=" + cfg.NormalWindowWidth.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("normalWindowHeight=" + cfg.NormalWindowHeight.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("normalWindowX=" + cfg.NormalWindowX.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("normalWindowY=" + cfg.NormalWindowY.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("normalWindowMaximized=" + (cfg.NormalWindowMaximized ? "1" : "0"));
+                sb.AppendLine("compactWindowWidth=" + cfg.CompactWindowWidth.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("compactWindowHeight=" + cfg.CompactWindowHeight.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("compactWindowX=" + cfg.CompactWindowX.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("compactWindowY=" + cfg.CompactWindowY.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("compactWindowMaximized=" + (cfg.CompactWindowMaximized ? "1" : "0"));
+                sb.AppendLine("windowOpacity=" + cfg.WindowOpacity.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("screenshotDir=" + (cfg.ScreenshotDir ?? ""));
+                sb.AppendLine("logsPath=" + (cfg.LogsPath ?? ""));
+                File.WriteAllText(FilePath, sb.ToString(), Encoding.UTF8);
+            }
+            catch { }
+        }
+    }
+
+    internal class ModeSegment
+    {
+        public DateTime Time;
+        public string Mode;
+    }
+
+    internal class ModeTimeline
+    {
+        public List<ModeSegment> Segments = new List<ModeSegment>();
+        public string FallbackMode = "";
+
+        public string ModeAt(DateTime localTime)
+        {
+            if (Segments.Count == 0) return FallbackMode;
+            string mode = Segments[0].Mode;
+            foreach (ModeSegment s in Segments)
+            {
+                if (s.Time <= localTime) mode = s.Mode; else break;
+            }
+            return mode;
+        }
+    }
+
+    internal class PushCacheEntry
+    {
+        public string Stamp;
+        public List<LogEvent> Events;
+    }
+
+    internal class ScreenshotPositionInfo
+    {
+        public string file = "";
+        public double x, y, z, qx, qy, qz, qw, heading;
+        private static readonly Regex PositionRegex = new Regex(@"(?:_|^)\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)_\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)(?:_|\s|$)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        public static ScreenshotPositionInfo TryParse(string fileName)
+        {
+            try
+            {
+                string name = Path.GetFileName(fileName ?? "");
+                Match m = PositionRegex.Match(name);
+                if (!m.Success) return null;
+                double[] values = new double[7];
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (!double.TryParse(m.Groups[i + 1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out values[i])) return null;
+                    if (double.IsNaN(values[i]) || double.IsInfinity(values[i])) return null;
+                }
+                ScreenshotPositionInfo p = new ScreenshotPositionInfo();
+                p.file = name;
+                p.x = values[0]; p.y = values[1]; p.z = values[2];
+                p.qx = values[3]; p.qy = values[4]; p.qz = values[5]; p.qw = values[6];
+                p.heading = Math.Atan2(2 * (p.qw * p.qy + p.qx * p.qz), 1 - 2 * (p.qy * p.qy + p.qz * p.qz)) * 180 / Math.PI;
+                return p;
+            }
+            catch { return null; }
+        }
+    }
+
+    internal static class RaidMapDetector
+    {
+        private const string GroundZero = "653e6760052c01c1c805532f";
+        private const string Factory = "55f2d3fd4bdc2d5f408b4567";
+        private const string Customs = "56f40101d2720b2a4d8b45d6";
+        private const string Woods = "5704e3c2d2720bac5b8b4567";
+        private const string Lighthouse = "5704e4dad2720bb55b8b4567";
+        private const string Shoreline = "5704e554d2720bac5b8b456e";
+        private const string Interchange = "5714dbc024597771384a510d";
+        private const string Reserve = "5704e5fad2720bc05b8b4567";
+        private const string Streets = "5714dc692459777137212e12";
+        private const string Laboratory = "5b0fc42d86f7744a585f9105";
+        private const string Icebreaker = "69af492a4819ea4ba10a69c5";
+        private const string Labyrinth = "6733700029c367a3d40b02af";
+        private const string Terminal = "65cc8f81a9aac3e77d0cfd3e";
+
+        private static readonly Dictionary<string, string> MapByToken = BuildTokenMap();
+        private static readonly Regex PresetRegex = new Regex(@"scene preset path:maps/([^\s""']+)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        private static readonly Regex LocationRegex = new Regex(@"(?:PVE transit hop[^\r\n]*?location:|TRACE-NetworkGameCreate profileStatus:[^\r\n]*?Location:)\s*([A-Za-z0-9_]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        private static readonly Regex RaidEndRegex = new Regex(@"(?:StartLoadHideoutBundles|SessionEndUIScene|client/match/(?:local/)?end(?:[\.\s""']|$)|maps/[^\s""']+_preset\.bundle['""]?\s+has been unloaded successfully)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        private static Dictionary<string, string> BuildTokenMap()
+        {
+            Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Action<string[], string> add = delegate(string[] tokens, string id) { foreach (string t in tokens) map[t] = id; };
+            add(new string[] { "city", "tarkovstreets", "streets", "streets_of_tarkov" }, Streets);
+            add(new string[] { "sandbox", "sandbox_high", "sandbox_start", "ground_zero", "groundzero" }, GroundZero);
+            add(new string[] { "shopping_mall", "shoppingmall", "interchange" }, Interchange);
+            add(new string[] { "factory", "factory4", "factory_day", "factory_night", "factory4_day", "factory4_night" }, Factory);
+            add(new string[] { "customs", "bigmap" }, Customs);
+            add(new string[] { "woods" }, Woods);
+            add(new string[] { "shoreline" }, Shoreline);
+            add(new string[] { "lighthouse" }, Lighthouse);
+            add(new string[] { "rezerv_base", "rezervbase", "reserve" }, Reserve);
+            add(new string[] { "laboratory", "lab", "the_lab" }, Laboratory);
+            add(new string[] { "labyrinth", "the_labyrinth" }, Labyrinth);
+            add(new string[] { "terminal" }, Terminal);
+            add(new string[] { "icebreaker", "ice_breaker", "ice_breaker_ship" }, Icebreaker);
+            return map;
+        }
+
+        private static string NormalizeToken(string token)
+        {
+            return (token ?? "").Trim().TrimEnd(';', ',', '"', '\'').ToLowerInvariant().Replace('-', '_');
+        }
+
+        public static string MapIdFromPresetToken(string rawToken)
+        {
+            string token = NormalizeToken(rawToken);
+            if (token.EndsWith(".bundle", StringComparison.OrdinalIgnoreCase)) token = token.Substring(0, token.Length - 7);
+            if (token.EndsWith("_preset", StringComparison.OrdinalIgnoreCase)) token = token.Substring(0, token.Length - 7);
+            string mapId;
+            return MapByToken.TryGetValue(token, out mapId) ? mapId : null;
+        }
+
+        public static string MapIdFromLocation(string location)
+        {
+            string mapId;
+            return MapByToken.TryGetValue(NormalizeToken(location), out mapId) ? mapId : null;
+        }
+
+        private static string ReadTextShared(string path)
+        {
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (StreamReader sr = new StreamReader(fs, Encoding.UTF8, true))
+            {
+                return sr.ReadToEnd();
+            }
+        }
+
+        public static string FindLatestOutputFile(string logsRoot)
+        {
+            if (string.IsNullOrWhiteSpace(logsRoot) || !Directory.Exists(logsRoot)) return null;
+            try
+            {
+                string newestFile = null;
+                DateTime newestTime = DateTime.MinValue;
+                List<string> dirs = new List<string>();
+                dirs.Add(logsRoot);
+                dirs.AddRange(Directory.GetDirectories(logsRoot, "log_*"));
+                foreach (string dir in dirs)
+                {
+                    foreach (string path in Directory.GetFiles(dir, "*output*.log", SearchOption.TopDirectoryOnly))
+                    {
+                        try
+                        {
+                            FileInfo fi = new FileInfo(path);
+                            if (newestFile == null || fi.LastWriteTimeUtc > newestTime)
+                            {
+                                newestTime = fi.LastWriteTimeUtc;
+                                newestFile = path;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                return newestFile;
+            }
+            catch { return null; }
+        }
+
+        public static bool ContainsRaidEndMarker(string text)
+        {
+            return !string.IsNullOrEmpty(text) && RaidEndRegex.IsMatch(text);
+        }
+
+        public static RaidLifecycleEvent FindLastLifecycleEvent(string text)
+        {
+            RaidLifecycleEvent best = new RaidLifecycleEvent();
+            if (string.IsNullOrEmpty(text)) return best;
+            foreach (Match m in PresetRegex.Matches(text))
+            {
+                string id = MapIdFromPresetToken(m.Groups[1].Value);
+                if (id != null && m.Index > best.index) { best.kind = "map"; best.mapId = id; best.index = m.Index; }
+            }
+            foreach (Match m in LocationRegex.Matches(text))
+            {
+                string id = MapIdFromLocation(m.Groups[1].Value);
+                if (id != null && m.Index > best.index) { best.kind = "map"; best.mapId = id; best.index = m.Index; }
+            }
+            foreach (Match m in RaidEndRegex.Matches(text))
+            {
+                if (m.Index > best.index) { best.kind = "end"; best.mapId = ""; best.index = m.Index; }
+            }
+            return best;
+        }
+
+        public static DateTime? LastRaidStartUtc(string logsRoot)
+        {
+            string newestFile = FindLatestOutputFile(logsRoot);
+            if (newestFile == null) return null;
+            string text;
+            try { text = ReadTextShared(newestFile); }
+            catch { return null; }
+            RaidLifecycleEvent ev = FindLastLifecycleEvent(text);
+            if (ev.kind != "map" || ev.index < 0) return null;
+            int lineStart = text.LastIndexOf('\n', Math.Max(0, ev.index - 1));
+            lineStart = lineStart < 0 ? 0 : lineStart + 1;
+            int lineEnd = text.IndexOf('\n', ev.index);
+            if (lineEnd < 0) lineEnd = text.Length;
+            if (lineEnd - lineStart < 23) return null;
+            DateTime localTime;
+            if (!DateTime.TryParseExact(text.Substring(lineStart, 23), "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out localTime)) return null;
+            return localTime.ToUniversalTime();
+        }
+
+        public static string DetectLatest(string logsRoot, out string presetToken)
+        {
+            presetToken = null;
+            string newestFile = FindLatestOutputFile(logsRoot);
+            if (newestFile == null) return null;
+            string text;
+            try { text = ReadTextShared(newestFile); }
+            catch { return null; }
+
+            string lastPreset = null;
+            string lastMap = null;
+            int latestEvent = -1;
+            foreach (Match m in PresetRegex.Matches(text))
+            {
+                if (m.Index <= latestEvent) continue;
+                latestEvent = m.Index;
+                lastPreset = m.Groups[1].Value;
+                lastMap = MapIdFromPresetToken(lastPreset);
+            }
+            foreach (Match m in LocationRegex.Matches(text))
+            {
+                if (m.Index <= latestEvent) continue;
+                string id = MapIdFromLocation(m.Groups[1].Value);
+                if (id != null) { latestEvent = m.Index; lastMap = id; }
+            }
+            foreach (Match m in RaidEndRegex.Matches(text))
+            {
+                if (m.Index <= latestEvent) continue;
+                latestEvent = m.Index;
+                lastMap = null;
+                lastPreset = null;
+            }
+            presetToken = lastPreset;
+            return lastMap;
+        }
+    }
+
+    internal class RaidLifecycleEvent
+    {
+        public string kind = "";
+        public string mapId = "";
+        public int index = -1;
+    }
+
+    internal class LiveMapSnapshot
+    {
+        public long sequence;
+        public bool hasFix;
+        public string reason = "";
+        public string file = "";
+        public string capturedAt = "";
+        public string mapId = "";
+        public double x, y, z, heading;
+        public string error = "";
+    }
+
+    internal class LogWatcher : IDisposable
+    {
+        private readonly object _lock = new object();
+        private readonly Dictionary<string, PushCacheEntry> _cache = new Dictionary<string, PushCacheEntry>(StringComparer.OrdinalIgnoreCase);
+        private Thread _thread;
+        private volatile bool _stop;
+        private volatile bool _readLogs = true;
+        private volatile string _logsPath = "";
+        private string _logError = "";
+        private List<LogEvent> _events = new List<LogEvent>();
+        private DateTime _lastDetect = DateTime.MinValue;
+
+        public bool ReadLogs
+        {
+            get { return _readLogs; }
+            set { _readLogs = value; }
+        }
+        public string LogsPath
+        {
+            get { return _logsPath; }
+        }
+        public string LogError
+        {
+            get { lock (_lock) { return _logError; } }
+        }
+
+        public void SetLogsPath(string path)
+        {
+            lock (_lock)
+            {
+                _logsPath = path ?? "";
+                _cache.Clear();
+                _events = new List<LogEvent>();
+                _logError = "";
+            }
+        }
+
+        public List<LogEvent> GetEventsSnapshot()
+        {
+            if (!_readLogs) return new List<LogEvent>();
+            lock (_lock) { return new List<LogEvent>(_events); }
+        }
+
+        public static string DetectLogsPath()
+        {
+            // 1. Running game executable -> sibling Logs directory
+            try
+            {
+                foreach (Process p in Process.GetProcessesByName("EscapeFromTarkov"))
+                {
+                    try
+                    {
+                        string exe = p.MainModule.FileName;
+                        string dir = Path.GetDirectoryName(exe);
+                        string logs = Path.Combine(dir, "Logs");
+                        if (Directory.Exists(logs)) return logs;
+                        string parentLogs = Path.Combine(Path.GetDirectoryName(dir) ?? "", "Logs");
+                        if (Directory.Exists(parentLogs)) return parentLogs;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+
+            // 2. Steam libraries
+            try
+            {
+                string steam = "";
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam"))
+                {
+                    if (k != null) steam = k.GetValue("SteamPath") as string ?? "";
+                }
+                if (!string.IsNullOrEmpty(steam))
+                {
+                    List<string> libraries = new List<string>();
+                    libraries.Add(steam);
+                    string vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
+                    if (File.Exists(vdf))
+                    {
+                        string text = File.ReadAllText(vdf, Encoding.UTF8);
+                        foreach (Match m in Regex.Matches(text, "\"path\"\\s+\"([^\"]+)\""))
+                        {
+                            string p = m.Groups[1].Value.Replace("\\\\", "\\");
+                            if (!libraries.Contains(p, StringComparer.OrdinalIgnoreCase)) libraries.Add(p);
+                        }
+                    }
+                    foreach (string lib in libraries)
+                    {
+                        foreach (string suffix in new string[] { @"steamapps\common\Escape from Tarkov\build\Logs", @"steamapps\common\Escape from Tarkov\Logs" })
+                        {
+                            string candidate = Path.Combine(lib, suffix);
+                            if (Directory.Exists(candidate)) return candidate;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            // 3. Common standalone / BSG locations and fixed drives
+            List<string> common = new List<string>();
+            common.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"AppData\LocalLow\Battlestate Games\EscapeFromTarkov\Logs"));
+            common.Add(@"C:\Battlestate Games\Escape From Tarkov\Logs");
+            common.Add(@"C:\Battlestate Games\EscapeFromTarkov\Logs");
+            foreach (string drive in Environment.GetLogicalDrives())
+            {
+                try
+                {
+                    common.Add(Path.Combine(drive, @"SteamLibrary\steamapps\common\Escape from Tarkov\build\Logs"));
+                    common.Add(Path.Combine(drive, @"SteamLibrary\steamapps\common\Escape from Tarkov\Logs"));
+                    common.Add(Path.Combine(drive, @"Steam\steamapps\common\Escape from Tarkov\build\Logs"));
+                    common.Add(Path.Combine(drive, @"Steam\steamapps\common\Escape from Tarkov\Logs"));
+                    common.Add(Path.Combine(drive, @"Battlestate Games\Escape From Tarkov\Logs"));
+                    common.Add(Path.Combine(drive, @"Games\Escape from Tarkov\build\Logs"));
+                }
+                catch { }
+            }
+            foreach (string candidate in common)
+            {
+                try { if (Directory.Exists(candidate)) return candidate; } catch { }
+            }
+            return "";
+        }
+
+        public void Start()
+        {
+            _thread = new Thread(ScanLoop);
+            _thread.IsBackground = true;
+            _thread.Start();
+        }
+
+        private void ScanLoop()
+        {
+            while (!_stop)
+            {
+                try
+                {
+                    if (_readLogs)
+                    {
+                        string path = _logsPath;
+                        if (string.IsNullOrEmpty(path) || !Directory.Exists(path))
+                        {
+                            if (DateTime.Now - _lastDetect > TimeSpan.FromSeconds(10))
+                            {
+                                _lastDetect = DateTime.Now;
+                                string detected = DetectLogsPath();
+                                if (!string.IsNullOrEmpty(detected))
+                                {
+                                    lock (_lock) { _logsPath = detected; _cache.Clear(); _logError = ""; }
+                                }
+                                else
+                                {
+                                    lock (_lock) { _logError = "未找到游戏日志目录。可先启动一次游戏，或由托盘菜单选择日志目录。"; }
+                                }
+                            }
+                        }
+                        else
+                        {
+                            Rescan();
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    lock (_lock) { _logError = "读取日志出错：" + e.Message; }
+                }
+                for (int i = 0; i < 20 && !_stop; i++) Thread.Sleep(100);
+            }
+        }
+
+        private void Rescan()
+        {
+            string root = _logsPath;
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
+            string[] files;
+            try
+            {
+                files = Directory.GetFiles(root, "*push-notifications*.log", SearchOption.AllDirectories);
+            }
+            catch (Exception e)
+            {
+                lock (_lock) { _logError = "无法枚举日志：" + e.Message; }
+                return;
+            }
+            HashSet<string> seen = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
+            bool changed = false;
+            List<string> removed = new List<string>();
+            foreach (string file in files)
+            {
+                try
+                {
+                    FileInfo fi = new FileInfo(file);
+                    string stamp = fi.LastWriteTimeUtc.Ticks.ToString() + ":" + fi.Length.ToString();
+                    PushCacheEntry existing;
+                    bool known = false;
+                    lock (_lock) { known = _cache.TryGetValue(file, out existing); }
+                    if (known && existing.Stamp == stamp) continue;
+                    List<LogEvent> parsed = ParsePushFile(file);
+                    lock (_lock) { _cache[file] = new PushCacheEntry { Stamp = stamp, Events = parsed }; }
+                    changed = true;
+                }
+                catch { }
+            }
+            lock (_lock)
+            {
+                foreach (string key in _cache.Keys)
+                {
+                    if (!seen.Contains(key)) removed.Add(key);
+                }
+                foreach (string key in removed) _cache.Remove(key);
+                if (changed || removed.Count > 0)
+                {
+                    Dictionary<string, LogEvent> unique = new Dictionary<string, LogEvent>();
+                    foreach (PushCacheEntry entry in _cache.Values)
+                    {
+                        foreach (LogEvent ev in entry.Events)
+                        {
+                            if (!unique.ContainsKey(ev.id)) unique[ev.id] = ev;
+                        }
+                    }
+                    _events = unique.Values.OrderBy(e => e.ts).ToList();
+                }
+                _logError = "";
+            }
+        }
+
+        private static DateTime EpochToLocal(long seconds)
+        {
+            return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(seconds).ToLocalTime();
+        }
+
+        private static string ReadTextShared(string path)
+        {
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (StreamReader sr = new StreamReader(fs, Encoding.UTF8, true))
+            {
+                return sr.ReadToEnd();
+            }
+        }
+
+        private static ModeTimeline ParseModeTimeline(string runDir)
+        {
+            ModeTimeline timeline = new ModeTimeline();
+            string[] backends = Directory.GetFiles(runDir, "*backend*.log");
+            if (backends.Length == 0) return timeline;
+            string text = "";
+            try { text = ReadTextShared(backends[0]); }
+            catch { return timeline; }
+            Regex startRe = new Regex(@"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\.\d+\|[^\r\n]*?URL: https://gw-(pve|pvp)\.escapefromtarkov\.com/client/game/start\.", RegexOptions.Multiline);
+            foreach (Match m in startRe.Matches(text))
+            {
+                DateTime t;
+                if (DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out t))
+                {
+                    timeline.Segments.Add(new ModeSegment { Time = t, Mode = m.Groups[2].Value });
+                }
+            }
+            timeline.Segments = timeline.Segments.OrderBy(s => s.Time).ToList();
+            if (timeline.Segments.Count == 0)
+            {
+                Dictionary<string, int> counts = new Dictionary<string, int>();
+                foreach (Match m in Regex.Matches(text, "gw-(pve|pvp)\\.escapefromtarkov\\.com"))
+                {
+                    string mode = m.Groups[1].Value;
+                    if (!counts.ContainsKey(mode)) counts[mode] = 0;
+                    counts[mode]++;
+                }
+                string best = "";
+                int bestCount = 0;
+                foreach (KeyValuePair<string, int> kv in counts)
+                {
+                    if (kv.Value > bestCount) { best = kv.Key; bestCount = kv.Value; }
+                }
+                timeline.FallbackMode = best;
+            }
+            return timeline;
+        }
+
+        private static List<LogEvent> ParsePushFile(string file)
+        {
+            List<LogEvent> result = new List<LogEvent>();
+            string text;
+            try { text = ReadTextShared(file); }
+            catch { return result; }
+            string runDir = Path.GetDirectoryName(file);
+            ModeTimeline timeline = ParseModeTimeline(runDir);
+            Regex msgRe = new Regex("\"message\"\\s*:\\s*\\{\\s*\"_id\"\\s*:\\s*\"([^\"]+)\"(.*?)\"templateId\"\\s*:\\s*\"([^\"]+)\"", RegexOptions.Singleline);
+            Regex tplRe = new Regex("^([0-9a-f]{24})\\s+(.+)$", RegexOptions.Singleline);
+            Regex dtRe = new Regex("\"dt\"\\s*:\\s*(\\d+)");
+            foreach (Match m in msgRe.Matches(text))
+            {
+                try
+                {
+                    string msgId = m.Groups[1].Value;
+                    string middle = m.Groups[2].Value;
+                    string templateId = m.Groups[3].Value.Trim();
+                    Match tm = tplRe.Match(templateId);
+                    if (!tm.Success) continue;
+                    string kind = tm.Groups[2].Value;
+                    if (kind.IndexOf("successMessageText", StringComparison.Ordinal) < 0) continue;
+                    Match dm = dtRe.Match(middle);
+                    if (!dm.Success) continue;
+                    long ts = long.Parse(dm.Groups[1].Value, CultureInfo.InvariantCulture);
+                    string mode = timeline.ModeAt(EpochToLocal(ts));
+                    if (mode != "pvp" && mode != "pve") continue;
+                    result.Add(new LogEvent { id = msgId, task = tm.Groups[1].Value, mode = mode, ts = ts });
+                }
+                catch { }
+            }
+            return result;
+        }
+
+        public void Dispose()
+        {
+            _stop = true;
+            if (_thread != null)
+            {
+                try { _thread.Join(1200); } catch { }
+            }
+        }
+    }
+
+    internal class HelperContext : ApplicationContext
+    {
+        private readonly bool _noBrowser;
+        private readonly bool _noTray;
+        private readonly bool _noGameFocus;
+        private readonly object _sync = new object();
+        private readonly string _baseDir;
+        private Control _ui;
+        private NotifyIcon _tray;
+        private ContextMenuStrip _menu;
+        private ToolStripMenuItem _miShow;
+        private ToolStripMenuItem _miLock;
+        private ToolStripMenuItem _miReadLogs;
+        private ToolStripMenuItem _miKeepTop;
+        private ToolStripMenuItem _miSelectLogs;
+        private HotkeyWindow _hotkey;
+        private Timer _timer;
+        private HttpServer _server;
+        private LogWatcher _watcher;
+        private HelperConfig _config;
+        private IntPtr _targetHwnd = IntPtr.Zero;
+        private IntPtr _lockedHwnd = IntPtr.Zero;
+        private IntPtr _originalExStyle = IntPtr.Zero;
+        private bool _locked;
+        private bool _keepTopmost = true;
+        private bool _hotkeyOk;
+        private bool _compactWindow = false;
+        private int _normalWindowWidth = OverlayLayout.ExpandedWidth;
+        private int _normalWindowHeight = OverlayLayout.ExpandedHeight;
+        private int _normalWindowX = int.MinValue;
+        private int _normalWindowY = int.MinValue;
+        private bool _normalWindowMaximized;
+        private int _compactWindowWidth = OverlayLayout.Width;
+        private int _compactWindowHeight = OverlayLayout.Height;
+        private int _compactWindowX = int.MinValue;
+        private int _compactWindowY = int.MinValue;
+        private bool _compactWindowMaximized;
+        private bool _compactGeometryInitialized;
+        private bool _geometryApplying;
+        private Timer _geometryWatchTimer;
+        private int _windowOpacity = 100;
+        private bool _focusOpacityActive;
+        private string _opacityApplyDebug = "not-called";
+        private long _timerTickCount;
+        private bool _exiting;
+        private readonly object _shotSync = new object();
+        private string _shotDir;
+        private bool _shotDirFromEnv;
+        private bool _shotActive;
+        private HashSet<string> _shotBaseline = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private DateTime _shotStartedAt;
+        private readonly List<ShotBatchRecord> _shotBatches = new List<ShotBatchRecord>();
+        private readonly JavaScriptSerializer _shotBatchJson = new JavaScriptSerializer();
+        private static readonly string ShotBatchFile = Path.Combine(HelperPaths.DataDir, "shot-batches.json");
+        private Timer _liveMapTimer;
+        private Timer _compactWatchTimer;
+        private HashSet<string> _liveMapSeen;
+        private readonly object _liveMapSync = new object();
+        private readonly string _liveMapSession = Guid.NewGuid().ToString("N");
+        private long _liveMapSeq;
+        private LiveMapSnapshot _liveMapSnapshot = new LiveMapSnapshot();
+        private string _raidEndLogFile = "";
+        private long _raidEndLogOffset;
+        private string _raidEndLogPending = "";
+        private string _liveReplayFile = "";
+        private long _priceLookupSeq;
+        private WikiPriceOverlayForm _priceOverlay;
+        private Timer _priceAutoHideTimer;
+        private LowLevelKeyboardProc _priceEscKeyboardProc;
+        private IntPtr _priceEscKeyboardHook = IntPtr.Zero;
+        private Thread _priceEscPollThread;
+        private volatile bool _priceEscPollRun;
+        private int _priceEscPollGeneration;
+        private IntPtr _priceInputDesktop = IntPtr.Zero;
+
+        public HelperContext(bool noBrowser, bool noTray, bool noGameFocus)
+        {
+            _noBrowser = noBrowser;
+            _noTray = noTray;
+            _noGameFocus = noGameFocus;
+            _baseDir = Path.GetDirectoryName(Application.ExecutablePath) ?? AppDomain.CurrentDomain.BaseDirectory;
+            _shotDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Escape from Tarkov", "Screenshots");
+            string shotOverride = Environment.GetEnvironmentVariable("TARKOV_QUEST_OPS_SCREENSHOT_DIR");
+            if (!string.IsNullOrEmpty(shotOverride) && Directory.Exists(shotOverride))
+            {
+                _shotDir = shotOverride;
+                _shotDirFromEnv = true;
+            }
+            LoadShotBatches();
+            _ui = new Control();
+            IntPtr unused = _ui.Handle;
+        }
+
+        private bool EnsureScreenshotDirectory()
+        {
+            if (_shotDirFromEnv && Directory.Exists(_shotDir)) return true;
+            string configured = (_config != null && _config.ScreenshotDir != null) ? _config.ScreenshotDir.Trim().Trim('"') : "";
+            if (!string.IsNullOrEmpty(configured))
+            {
+                try
+                {
+                    if (Directory.Exists(configured))
+                    {
+                        _shotDir = Path.GetFullPath(configured);
+                        return true;
+                    }
+                }
+                catch { }
+            }
+
+            List<string> batchHints = new List<string>();
+            foreach (ShotBatchRecord batch in _shotBatches)
+            {
+                if (batch != null && batch.files != null) batchHints.AddRange(batch.files);
+            }
+            string logs = _config != null ? (_config.LogsPath ?? "") : "";
+            if (string.IsNullOrEmpty(logs) || !Directory.Exists(logs))
+            {
+                try { logs = LogWatcher.DetectLogsPath(); } catch { logs = ""; }
+            }
+            string detected = ScreenshotDirLocator.Detect(configured, batchHints, logs);
+            string initial = !string.IsNullOrEmpty(configured)
+                ? configured
+                : (!string.IsNullOrEmpty(detected) ? detected : ScreenshotDirLocator.DefaultPath());
+            using (ScreenshotDirectoryDialog dialog = new ScreenshotDirectoryDialog(initial, detected))
+            {
+                if (dialog.ShowDialog() != DialogResult.OK)
+                {
+                    HelperLog.Write("Screenshot directory setup cancelled");
+                    return false;
+                }
+                string chosen = dialog.SelectedPath;
+                _shotDir = chosen;
+                _config.ScreenshotDir = chosen;
+                ConfigStore.Save(_config);
+                HelperLog.Write("Screenshot directory configured, dir=" + chosen);
+            }
+            return true;
+        }
+
+        public bool Start()
+        {
+            _config = ConfigStore.Load();
+            _keepTopmost = _config.KeepTopmost;
+            _windowOpacity = Math.Max(20, Math.Min(100, _config.WindowOpacity));
+            UpdateService.InstallReady -= OnUpdateInstallReady;
+            UpdateService.InstallReady += OnUpdateInstallReady;
+            if (!EnsureScreenshotDirectory()) return false;
+            try
+            {
+                Rectangle work = Screen.PrimaryScreen.WorkingArea;
+                _normalWindowWidth = _config.NormalWindowWidth >= 220 ? _config.NormalWindowWidth : OverlayLayout.ExpandedWidth;
+                _normalWindowHeight = _config.NormalWindowHeight >= 160 ? _config.NormalWindowHeight : OverlayLayout.ExpandedHeight;
+                _normalWindowX = _config.NormalWindowX == int.MinValue ? work.Left + OverlayLayout.MarginLeft : _config.NormalWindowX;
+                _normalWindowY = _config.NormalWindowY == int.MinValue ? work.Top + OverlayLayout.MarginTop : _config.NormalWindowY;
+                Rectangle normalRect = FitWindowRectangle(_normalWindowX, _normalWindowY, _normalWindowWidth, _normalWindowHeight);
+                _normalWindowX = normalRect.X;
+                _normalWindowY = normalRect.Y;
+                _normalWindowWidth = normalRect.Width;
+                _normalWindowHeight = normalRect.Height;
+                _normalWindowMaximized = _config.NormalWindowMaximized;
+
+                _compactWindowWidth = _config.CompactWindowWidth >= 220 ? _config.CompactWindowWidth : OverlayLayout.Width;
+                _compactWindowHeight = _config.CompactWindowHeight >= 160 ? _config.CompactWindowHeight : OverlayLayout.Height;
+                _compactGeometryInitialized = _config.CompactWindowX != int.MinValue && _config.CompactWindowY != int.MinValue;
+                _compactWindowX = _compactGeometryInitialized ? _config.CompactWindowX : _normalWindowX;
+                _compactWindowY = _compactGeometryInitialized ? _config.CompactWindowY : _normalWindowY;
+                Rectangle compactRect = FitWindowRectangle(_compactWindowX, _compactWindowY, _compactWindowWidth, _compactWindowHeight);
+                _compactWindowX = compactRect.X;
+                _compactWindowY = compactRect.Y;
+                _compactWindowWidth = compactRect.Width;
+                _compactWindowHeight = compactRect.Height;
+                _compactWindowMaximized = _compactGeometryInitialized && _config.CompactWindowMaximized;
+            }
+            catch { }
+            _watcher = new LogWatcher();
+            _watcher.ReadLogs = _config.ReadLogs;
+            string logs = "";
+            try { if (!string.IsNullOrEmpty(_config.LogsPath) && Directory.Exists(_config.LogsPath)) logs = _config.LogsPath; } catch { }
+            if (string.IsNullOrEmpty(logs)) logs = LogWatcher.DetectLogsPath();
+            _watcher.SetLogsPath(logs);
+            if (!string.IsNullOrEmpty(logs) && logs != _config.LogsPath)
+            {
+                _config.LogsPath = logs;
+                ConfigStore.Save(_config);
+            }
+            _watcher.Start();
+
+            _server = new HttpServer(this);
+            if (!_server.Start())
+            {
+                MessageBox.Show("无法启动本地悬浮窗服务（端口 31777-31786 都被占用）。", "塔科夫工具", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                ExitThread();
+                return false;
+            }
+
+            SetupHotkey();
+
+            if (!_noTray) SetupTray();
+
+            _timer = new Timer();
+            _timer.Interval = 1800;
+            _timer.Tick += TimerTick;
+            _timer.Start();
+            StartLiveMapWatcher();
+            StartGeometryWatch();
+            try
+            {
+                string priceLogsRoot = _watcher != null ? _watcher.LogsPath : "";
+                ThreadPool.QueueUserWorkItem(delegate { ItemPriceService.Warmup(priceLogsRoot); });
+            }
+            catch { }
+
+            HelperLog.Write("Start ready, port=" + _server.Port + ", noBrowser=" + _noBrowser + ", noTray=" + _noTray + ", dataDir=" + HelperPaths.DataDir + ", cwd=" + Environment.CurrentDirectory);
+            if (!_noBrowser) LaunchBrowser();
+            HelperLog.Write("Start LaunchBrowser returned");
+
+            if (!_noTray && _tray != null)
+            {
+                try
+                {
+                    _tray.ShowBalloonTip(3600, "塔科夫工具", "塔科夫工具已启动。" + HotkeyText + " 锁定/解锁鼠标；在游戏里按 F12 后，可用浮窗的“开始截图/停止截图”识别角色、商人和进行中任务。", ToolTipIcon.Info);
+                }
+                catch { }
+            }
+            return true;
+        }
+
+        private void SetupTray()
+        {
+            _tray = new NotifyIcon();
+            try { _tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application; }
+            catch { _tray.Icon = SystemIcons.Application; }
+            _tray.Text = "塔科夫工具";
+            _menu = new ContextMenuStrip();
+            _miShow = new ToolStripMenuItem("显示 / 置顶任务板");
+            _miShow.Click += delegate { ShowOverlay(); };
+            _miLock = new ToolStripMenuItem("锁定鼠标 (" + HotkeyText + ")");
+            _miLock.Click += delegate { ToggleLockFromUi(); };
+            _miReadLogs = new ToolStripMenuItem("读取游戏日志 - 自动同步");
+            _miReadLogs.Checked = _config.ReadLogs;
+            _miReadLogs.Click += delegate { ToggleReadLogsFromUi(); };
+            _miKeepTop = new ToolStripMenuItem("保持置顶");
+            _miKeepTop.Checked = _keepTopmost;
+            _miKeepTop.Click += delegate { ToggleKeepTopmost(); };
+            _miSelectLogs = new ToolStripMenuItem("选择游戏日志目录...");
+            _miSelectLogs.Click += delegate { SelectLogsFolderFromUi(); };
+            ToolStripMenuItem miExit = new ToolStripMenuItem("退出助手");
+            miExit.Click += delegate { ExitApplication(); };
+            _menu.Items.Add(_miShow);
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add(_miLock);
+            _menu.Items.Add(_miReadLogs);
+            _menu.Items.Add(_miKeepTop);
+            _menu.Items.Add(_miSelectLogs);
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add(miExit);
+            _tray.ContextMenuStrip = _menu;
+            _tray.DoubleClick += delegate { ShowOverlay(); };
+            _tray.Visible = true;
+        }
+
+        private void SetupHotkey()
+        {
+            try
+            {
+                _hotkey = new HotkeyWindow();
+                _hotkey.HotkeyPressed += delegate { ToggleLockFromUi(); };
+                uint modifiers = _config != null ? _config.HotkeyModifiers : HotkeyWindow.DefaultModifiers;
+                int key = _config != null ? _config.HotkeyKey : HotkeyWindow.DefaultKey;
+                if (!HotkeyWindow.IsValidGesture(modifiers, key))
+                {
+                    modifiers = HotkeyWindow.DefaultModifiers;
+                    key = HotkeyWindow.DefaultKey;
+                }
+                _hotkeyOk = _hotkey.Register(modifiers, key);
+                HelperLog.Write("Hotkey lock=" + HotkeyWindow.Format(modifiers, key) + " registered=" + _hotkeyOk);
+            }
+            catch (Exception ex)
+            {
+                _hotkeyOk = false;
+                HelperLog.Write("Hotkey setup failed: " + ex.Message);
+            }
+        }
+
+        public bool SetHotkey(uint modifiers, int key, out string error)
+        {
+            error = null;
+            HotkeyWindow target = _hotkey;
+            if (target == null) { error = "快捷键模块尚未就绪。"; return false; }
+            if (_config == null) { error = "配置尚未就绪。"; return false; }
+            if (!HotkeyWindow.IsValidGesture(modifiers, key))
+            {
+                error = "快捷键至少需要 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。";
+                return false;
+            }
+            bool registerOk = false;
+            try
+            {
+                _ui.Invoke((Action)delegate { registerOk = target.Register(modifiers, key); });
+            }
+            catch (Exception ex)
+            {
+                _hotkeyOk = target.Registered;
+                error = "设置快捷键失败：" + ex.Message;
+                return false;
+            }
+            _hotkeyOk = target.Registered;
+            if (!registerOk)
+            {
+                error = "这个快捷键无法注册，可能已被其他程序或 Windows 占用。当前仍使用：" + HotkeyText + "。";
+                if (!_hotkeyOk) error = error + " 旧快捷键恢复失败，请重新设置或使用托盘菜单手动锁定/解锁。";
+                HelperLog.Write("Hotkey change failed, requested=" + HotkeyWindow.Format(modifiers, key) + ", current=" + HotkeyText + ", registered=" + _hotkeyOk);
+                return false;
+            }
+            _config.HotkeyModifiers = modifiers;
+            _config.HotkeyKey = key;
+            ConfigStore.Save(_config);
+            UpdateTrayTextOnUi();
+            HelperLog.Write("Hotkey changed, shortcut=" + HotkeyWindow.Format(modifiers, key));
+            return true;
+        }
+
+        private void LaunchBrowser()
+        {
+            string error;
+            int launchWidth = _compactWindow ? _compactWindowWidth : _normalWindowWidth;
+            int launchHeight = _compactWindow ? _compactWindowHeight : _normalWindowHeight;
+            int launchX = _compactWindow ? _compactWindowX : _normalWindowX;
+            int launchY = _compactWindow ? _compactWindowY : _normalWindowY;
+            bool launchMaximized = _compactWindow ? _compactWindowMaximized : _normalWindowMaximized;
+            if (!BrowserLauncher.Launch(_server.Port, out error, _compactWindow, launchWidth, launchHeight, launchX, launchY, launchMaximized))
+            {
+                MessageBox.Show(error, "塔科夫工具", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        public bool TargetFound { get { lock (_sync) { return _targetHwnd != IntPtr.Zero; } } }
+        public bool Locked { get { lock (_sync) { return _locked; } } }
+        public bool KeepTopmost { get { lock (_sync) { return _keepTopmost; } } }
+        public int WindowOpacity { get { lock (_sync) { return _windowOpacity; } } }
+        public bool WindowOpacityActive { get { lock (_sync) { return _focusOpacityActive; } } }
+        public string WindowOpacityDebug { get { lock (_sync) { return _opacityApplyDebug; } } }
+        public long TimerTickCount { get { return _timerTickCount; } }
+        public bool HotkeyOk { get { return _hotkeyOk; } }
+        public uint HotkeyModifiers { get { return _config != null ? _config.HotkeyModifiers : HotkeyWindow.DefaultModifiers; } }
+        public int HotkeyKey { get { return _config != null ? _config.HotkeyKey : HotkeyWindow.DefaultKey; } }
+        public string HotkeyText
+        {
+            get
+            {
+                try
+                {
+                    uint modifiers = _config != null ? _config.HotkeyModifiers : HotkeyWindow.DefaultModifiers;
+                    int key = _config != null ? _config.HotkeyKey : HotkeyWindow.DefaultKey;
+                    return HotkeyWindow.IsValidGesture(modifiers, key) ? HotkeyWindow.Format(modifiers, key) : "Ctrl+Alt+L";
+                }
+                catch { return "Ctrl+Alt+L"; }
+            }
+        }
+        public bool CompactWindow { get { return _compactWindow; } }
+        public string ScreenshotDir { get { return _shotDir; } }
+        public bool ScreenshotCaptureActive { get { lock (_shotSync) { return _shotActive; } } }
+        public int ScreenshotNewCount
+        {
+            get
+            {
+                lock (_shotSync)
+                {
+                    if (!_shotActive) return 0;
+                    return GetNewScreenshotPathsLocked().Count;
+                }
+            }
+        }
+        public bool ReadLogs { get { return _watcher != null && _watcher.ReadLogs; } }
+        public string LogsPath { get { return _watcher != null ? _watcher.LogsPath : ""; } }
+        public string LogsError { get { return _watcher != null ? _watcher.LogError : ""; } }
+        public List<LogEvent> EventsSnapshot { get { return _watcher != null ? _watcher.GetEventsSnapshot() : new List<LogEvent>(); } }
+        public int Port { get { return _server != null ? _server.Port : 0; } }
+
+        private void TimerTick(object sender, EventArgs e)
+        {
+            _timerTickCount++;
+            IntPtr found = FindOverlayWindow();
+            lock (_sync)
+            {
+                if (found != _targetHwnd)
+                {
+                    _targetHwnd = found;
+                    if (_locked)
+                    {
+                        _locked = false;
+                        _lockedHwnd = IntPtr.Zero;
+                        _originalExStyle = IntPtr.Zero;
+                    }
+                    UpdateTrayTextOnUi();
+                }
+                else if (_locked && _lockedHwnd != found)
+                {
+                    _locked = false;
+                    _lockedHwnd = IntPtr.Zero;
+                    _originalExStyle = IntPtr.Zero;
+                    UpdateTrayTextOnUi();
+                }
+                if (found != IntPtr.Zero)
+                {
+                    if (_keepTopmost)
+                    {
+                        SetWindowPos(found, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                    }
+                    ApplyWindowOpacityLocked(found);
+                }
+            }
+        }
+
+        private static Rectangle FitWindowRectangle(int x, int y, int width, int height)
+        {
+            Rectangle virtualBounds = SystemInformation.VirtualScreen;
+            int w = Math.Min(Math.Max(220, width), Math.Max(220, virtualBounds.Width));
+            int h = Math.Min(Math.Max(160, height), Math.Max(160, virtualBounds.Height));
+            Rectangle candidate = new Rectangle(x, y, w, h);
+            Rectangle work = Screen.FromRectangle(candidate).WorkingArea;
+            if (w > work.Width) w = Math.Max(1, work.Width);
+            if (h > work.Height) h = Math.Max(1, work.Height);
+            int fitX = Math.Min(Math.Max(x, work.Left), Math.Max(work.Left, work.Right - w));
+            int fitY = Math.Min(Math.Max(y, work.Top), Math.Max(work.Top, work.Bottom - h));
+            return new Rectangle(fitX, fitY, w, h);
+        }
+
+        private void SaveGeometryConfig()
+        {
+            if (_config == null) return;
+            _config.NormalWindowX = _normalWindowX;
+            _config.NormalWindowY = _normalWindowY;
+            _config.NormalWindowWidth = _normalWindowWidth;
+            _config.NormalWindowHeight = _normalWindowHeight;
+            _config.NormalWindowMaximized = _normalWindowMaximized;
+            _config.CompactWindowX = _compactWindowX;
+            _config.CompactWindowY = _compactWindowY;
+            _config.CompactWindowWidth = _compactWindowWidth;
+            _config.CompactWindowHeight = _compactWindowHeight;
+            _config.CompactWindowMaximized = _compactWindowMaximized;
+            ConfigStore.Save(_config);
+        }
+
+        private void CaptureWindowGeometry(IntPtr hwnd)
+        {
+            if (_geometryApplying || hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return;
+            bool zoomed = IsZoomed(hwnd);
+            bool changed = false;
+            if (_compactWindow)
+            {
+                if (!_compactGeometryInitialized) { _compactGeometryInitialized = true; changed = true; }
+                if (zoomed)
+                {
+                    if (!_compactWindowMaximized) { _compactWindowMaximized = true; changed = true; }
+                }
+                else
+                {
+                    RECT r;
+                    if (!GetWindowRect(hwnd, out r)) return;
+                    int w = r.Right - r.Left;
+                    int h = r.Bottom - r.Top;
+                    if (w < 120 || h < 100) return;
+                    if (w != _compactWindowWidth || h != _compactWindowHeight || r.Left != _compactWindowX || r.Top != _compactWindowY || _compactWindowMaximized)
+                    {
+                        _compactWindowWidth = w;
+                        _compactWindowHeight = h;
+                        _compactWindowX = r.Left;
+                        _compactWindowY = r.Top;
+                        _compactWindowMaximized = false;
+                        changed = true;
+                    }
+                }
+                if (changed) SaveGeometryConfig();
+                return;
+            }
+            if (zoomed)
+            {
+                if (!_normalWindowMaximized)
+                {
+                    _normalWindowMaximized = true;
+                    SaveGeometryConfig();
+                }
+                return;
+            }
+            RECT normalRect;
+            if (!GetWindowRect(hwnd, out normalRect)) return;
+            int nw = normalRect.Right - normalRect.Left;
+            int nh = normalRect.Bottom - normalRect.Top;
+            if (nw < 120 || nh < 100) return;
+            if (nw != _normalWindowWidth || nh != _normalWindowHeight || normalRect.Left != _normalWindowX || normalRect.Top != _normalWindowY || _normalWindowMaximized)
+            {
+                _normalWindowWidth = nw;
+                _normalWindowHeight = nh;
+                _normalWindowX = normalRect.Left;
+                _normalWindowY = normalRect.Top;
+                _normalWindowMaximized = false;
+                changed = true;
+            }
+            if (changed) SaveGeometryConfig();
+        }
+
+        private void ApplyWindowGeometry(IntPtr hwnd, bool compact)
+        {
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return;
+            _geometryApplying = true;
+            try
+            {
+                int w = compact ? _compactWindowWidth : _normalWindowWidth;
+                int h = compact ? _compactWindowHeight : _normalWindowHeight;
+                int x = compact ? _compactWindowX : _normalWindowX;
+                int y = compact ? _compactWindowY : _normalWindowY;
+                Rectangle fitted = FitWindowRectangle(x, y, w, h);
+                if (compact)
+                {
+                    _compactWindowX = fitted.X; _compactWindowY = fitted.Y;
+                    _compactWindowWidth = fitted.Width; _compactWindowHeight = fitted.Height;
+                }
+                else
+                {
+                    _normalWindowX = fitted.X; _normalWindowY = fitted.Y;
+                    _normalWindowWidth = fitted.Width; _normalWindowHeight = fitted.Height;
+                }
+                if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+                SetWindowPos(hwnd, IntPtr.Zero, fitted.X, fitted.Y, fitted.Width, fitted.Height, SWP_NOZORDER | SWP_NOACTIVATE);
+                bool maximize = compact ? _compactWindowMaximized : _normalWindowMaximized;
+                if (maximize) ShowWindow(hwnd, SW_MAXIMIZE);
+            }
+            finally { _geometryApplying = false; }
+        }
+
+        private void StartGeometryWatch()
+        {
+            if (_geometryWatchTimer != null) return;
+            _geometryWatchTimer = new Timer();
+            _geometryWatchTimer.Interval = 350;
+            _geometryWatchTimer.Tick += delegate
+            {
+                if (_exiting) return;
+                try
+                {
+                    IntPtr hwnd = _targetHwnd;
+                    if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return;
+                    CaptureWindowGeometry(hwnd);
+                }
+                catch { }
+            };
+            _geometryWatchTimer.Start();
+        }
+
+        // The overlay is a small fixed panel. Remove the resizable frame and the
+        // maximize box (WS_THICKFRAME / WS_MAXIMIZEBOX), then re-apply the exact
+        // outer size if Windows/browser snaps it to something else.
+        // A user's explicit Maximize click is respected: while the window is
+        // maximized we never restore or resize it. Manual Restore resumes the
+        // normal compact-frame enforcement. Ctrl+Alt+L still toggles click-through.
+        private static void EnforceFixedOverlayFrame(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return;
+            try
+            {
+                if (IsZoomed(hwnd)) return;
+                long style = GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
+                long fixedStyle = style & ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
+                if (fixedStyle != style)
+                {
+                    SetWindowLongPtr(hwnd, GWL_STYLE, new IntPtr(fixedStyle));
+                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                }
+                RECT rect;
+                if (GetWindowRect(hwnd, out rect))
+                {
+                    int w = rect.Right - rect.Left;
+                    int h = rect.Bottom - rect.Top;
+                    if (w != OverlayLayout.Width || h != OverlayLayout.Height)
+                    {
+                        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, OverlayLayout.Width, OverlayLayout.Height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void UpdateTrayTextOnUi()
+        {
+            try
+            {
+                if (_ui == null || _ui.IsDisposed) return;
+                _ui.BeginInvoke((Action)(delegate
+                {
+                    try
+                    {
+                        if (_miLock != null) _miLock.Text = (_locked ? "解锁鼠标 (" : "锁定鼠标 (") + HotkeyText + (_hotkeyOk ? ")" : "，未注册)");
+                        if (_miReadLogs != null) _miReadLogs.Checked = _watcher.ReadLogs;
+                        if (_miKeepTop != null) _miKeepTop.Checked = _keepTopmost;
+                    }
+                    catch { }
+                }));
+            }
+            catch { }
+        }
+
+        private static byte WindowOpacityAlpha(int opacity)
+        {
+            int clamped = Math.Max(20, Math.Min(100, opacity));
+            return (byte)Math.Max(1, Math.Min(255, (int)Math.Round(clamped * 255.0 / 100.0)));
+        }
+
+        // Page “background transparency” is applied to the actual overlay window
+        // so the game remains visible behind it in both normal and positioning
+        // modes. Caller must hold _sync.
+        private void ApplyWindowOpacityLocked(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return;
+            int opacity = _focusOpacityActive ? _windowOpacity : 100;
+            long ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+            if (opacity >= 100 && (ex & WS_EX_LAYERED) == 0)
+            {
+                _opacityApplyDebug = DateTime.Now.ToString("HH:mm:ss.fff") + " early-return active=" + _focusOpacityActive + " compact=" + _compactWindow + " opacity=" + opacity + " ex=0x" + ex.ToString("X") + " hwnd=" + hwnd.ToInt64();
+                return;
+            }
+            if ((ex & WS_EX_LAYERED) == 0)
+            {
+                SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(ex | WS_EX_LAYERED));
+                SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            }
+            bool attrOk = SetLayeredWindowAttributes(hwnd, 0, WindowOpacityAlpha(opacity), 0x00000002);
+            _opacityApplyDebug = DateTime.Now.ToString("HH:mm:ss.fff") + " apply active=" + _focusOpacityActive + " compact=" + _compactWindow + " opacity=" + opacity + " ex=0x" + ex.ToString("X") + " attrOk=" + attrOk + " err=" + Marshal.GetLastWin32Error() + " hwnd=" + hwnd.ToInt64();
+        }
+
+        public bool SetWindowOpacity(int opacity, out string error)
+        {
+            int clamped = Math.Max(20, Math.Min(100, opacity));
+            lock (_sync)
+            {
+                _windowOpacity = clamped;
+                if (_config != null)
+                {
+                    _config.WindowOpacity = clamped;
+                    ConfigStore.Save(_config);
+                }
+                IntPtr hwnd = _targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd) ? _targetHwnd : FindOverlayWindow();
+                if (hwnd != IntPtr.Zero)
+                {
+                    _targetHwnd = hwnd;
+                    ApplyWindowOpacityLocked(hwnd);
+                }
+            }
+            error = null;
+            return true;
+        }
+
+        public void SetFocusOpacityActive(bool active, out string error)
+        {
+            lock (_sync)
+            {
+                _focusOpacityActive = active;
+                IntPtr hwnd = _targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd) ? _targetHwnd : FindOverlayWindow();
+                if (hwnd != IntPtr.Zero)
+                {
+                    _targetHwnd = hwnd;
+                    ApplyWindowOpacityLocked(hwnd);
+                }
+            }
+            error = null;
+        }
+
+        public bool LockOverlay(out string error)
+        {
+            IntPtr hwnd;
+            lock (_sync)
+            {
+                if (_targetHwnd == IntPtr.Zero) _targetHwnd = FindOverlayWindow();
+                hwnd = _targetHwnd;
+                if (hwnd == IntPtr.Zero) { error = "没有找到任务板窗口，请先点托盘菜单“显示 / 置顶任务板”。"; return false; }
+                if (!_locked)
+                {
+                    long ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+                    _originalExStyle = new IntPtr(ex);
+                    _lockedHwnd = hwnd;
+                    _locked = true;
+                    SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(ex | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE));
+                    SetLayeredWindowAttributes(hwnd, 0, WindowOpacityAlpha(_focusOpacityActive ? _windowOpacity : 100), 0x00000002);
+                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                }
+            }
+            if (!_noGameFocus) FocusGame();
+            UpdateTrayTextOnUi();
+            error = null;
+            return true;
+        }
+
+        public bool UnlockOverlay(out string error)
+        {
+            IntPtr hwnd = IntPtr.Zero;
+            lock (_sync)
+            {
+                if (_lockedHwnd != IntPtr.Zero)
+                {
+                    hwnd = _lockedHwnd;
+                    if (_originalExStyle != IntPtr.Zero && IsWindow(hwnd))
+                    {
+                        SetWindowLongPtr(hwnd, GWL_EXSTYLE, _originalExStyle);
+                        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                    }
+                }
+                _locked = false;
+                _lockedHwnd = IntPtr.Zero;
+                _originalExStyle = IntPtr.Zero;
+                if (hwnd != IntPtr.Zero && IsWindow(hwnd)) ApplyWindowOpacityLocked(hwnd);
+            }
+            if (hwnd != IntPtr.Zero && IsWindow(hwnd))
+            {
+                try { ShowWindow(hwnd, SW_RESTORE); } catch { }
+                try { SetForegroundWindow(hwnd); } catch { }
+            }
+            UpdateTrayTextOnUi();
+            error = null;
+            return true;
+        }
+
+        private void ToggleLockFromUi()
+        {
+            string err;
+            bool lockedNow = Locked;
+            bool ok = lockedNow ? UnlockOverlay(out err) : LockOverlay(out err);
+            if (!ok && _tray != null)
+            {
+                try { _tray.ShowBalloonTip(2600, "塔科夫工具", err, ToolTipIcon.Warning); } catch { }
+            }
+        }
+
+        private void SetCompactWindowForRaid(bool compact, string reason)
+        {
+            if (_compactWindow == compact)
+            {
+                if (compact) StartCompactWatch();
+                UpdateTrayTextOnUi();
+                return;
+            }
+            IntPtr hwnd;
+            lock (_sync)
+            {
+                if (_targetHwnd == IntPtr.Zero) _targetHwnd = FindOverlayWindow();
+                hwnd = _targetHwnd;
+            }
+            if (hwnd == IntPtr.Zero)
+            {
+                _compactWindow = compact;
+                if (!compact) lock (_sync) { _focusOpacityActive = false; }
+                if (compact) StartCompactWatch(); else StopCompactWatch();
+                UpdateTrayTextOnUi();
+                HelperLog.Write("Window mode auto, compact=" + compact + ", reason=" + reason + ", windowFound=False");
+                return;
+            }
+            if (compact)
+            {
+                CaptureWindowGeometry(hwnd);
+                if (!_compactGeometryInitialized)
+                {
+                    _compactWindowWidth = OverlayLayout.Width;
+                    _compactWindowHeight = OverlayLayout.Height;
+                    _compactWindowX = _normalWindowX;
+                    _compactWindowY = _normalWindowY;
+                    _compactWindowMaximized = false;
+                    _compactGeometryInitialized = true;
+                    SaveGeometryConfig();
+                }
+                _compactWindow = true;
+                ApplyWindowGeometry(hwnd, true);
+                StartCompactWatch();
+                lock (_sync) { ApplyWindowOpacityLocked(hwnd); }
+            }
+            else
+            {
+                CaptureWindowGeometry(hwnd);
+                _compactWindow = false;
+                lock (_sync) { _focusOpacityActive = false; }
+                StopCompactWatch();
+                ApplyWindowGeometry(hwnd, false);
+                lock (_sync) { ApplyWindowOpacityLocked(hwnd); }
+            }
+            UpdateTrayTextOnUi();
+            HelperLog.Write("Window mode auto, compact=" + compact + ", reason=" + reason + ", windowFound=True, size="
+                + (compact ? (_compactWindowWidth + "x" + _compactWindowHeight) : (_normalWindowWidth + "x" + _normalWindowHeight))
+                + ", pos=" + (compact ? (_compactWindowX + "," + _compactWindowY) : (_normalWindowX + "," + _normalWindowY)));
+        }
+
+        private void StartCompactWatch()
+        {
+            if (_compactWatchTimer == null)
+            {
+                _compactWatchTimer = new Timer();
+                _compactWatchTimer.Interval = 150;
+                _compactWatchTimer.Tick += delegate
+                {
+                    if (!_compactWindow || _exiting) return;
+                    try
+                    {
+                        IntPtr hwnd = _targetHwnd;
+                        if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd))
+                        {
+                            hwnd = FindOverlayWindow();
+                            lock (_sync) { if (hwnd != IntPtr.Zero) _targetHwnd = hwnd; }
+                        }
+                        if (hwnd != IntPtr.Zero) CaptureWindowGeometry(hwnd);
+                    }
+                    catch { }
+                };
+                _compactWatchTimer.Start();
+                HelperLog.Write("Compact watchdog started, intervalMs=150");
+            }
+            else if (!_compactWatchTimer.Enabled) _compactWatchTimer.Start();
+        }
+
+        private void StopCompactWatch()
+        {
+            try { if (_compactWatchTimer != null) _compactWatchTimer.Stop(); } catch { }
+        }
+
+        private void ExpandOverlayWindow(IntPtr hwnd)
+        {
+            try
+            {
+                long style = GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
+                long resizableStyle = style | WS_THICKFRAME | WS_MAXIMIZEBOX;
+                if (resizableStyle != style)
+                {
+                    SetWindowLongPtr(hwnd, GWL_STYLE, new IntPtr(resizableStyle));
+                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                }
+                Rectangle work = Screen.FromHandle(hwnd).WorkingArea;
+                int w = Math.Min(Math.Max(OverlayLayout.Width, _normalWindowWidth), Math.Max(OverlayLayout.Width, work.Width));
+                int h = Math.Min(Math.Max(OverlayLayout.Height, _normalWindowHeight), Math.Max(OverlayLayout.Height, work.Height));
+                RECT rect;
+                int x = work.Left, y = work.Top;
+                if (GetWindowRect(hwnd, out rect)) { x = rect.Left; y = rect.Top; }
+                x = Math.Min(Math.Max(x, work.Left), Math.Max(work.Left, work.Right - w));
+                y = Math.Min(Math.Max(y, work.Top), Math.Max(work.Top, work.Bottom - h));
+                SetWindowPos(hwnd, IntPtr.Zero, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            catch { }
+        }
+
+        private void ShowOverlay()
+        {
+            IntPtr hwnd = FindOverlayWindow();
+            if (hwnd == IntPtr.Zero)
+            {
+                LaunchBrowser();
+                return;
+            }
+            lock (_sync) { _targetHwnd = hwnd; }
+            string err;
+            if (Locked) UnlockOverlay(out err);
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+        }
+
+        private static bool IsScreenshotFile(string path)
+        {
+            string ext = Path.GetExtension(path);
+            return string.Equals(ext, ".png", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ext, ".jpg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ext, ".jpeg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ext, ".bmp", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private List<string> ListScreenshotPathsLocked()
+        {
+            try
+            {
+                if (!Directory.Exists(_shotDir)) return new List<string>();
+                DirectoryInfo dir = new DirectoryInfo(_shotDir);
+                return dir.GetFiles()
+                    .Where(delegate(FileInfo f) { return IsScreenshotFile(f.FullName); })
+                    .OrderBy(delegate(FileInfo f) { return f.LastWriteTimeUtc; })
+                    .ThenBy(delegate(FileInfo f) { return f.Name; }, StringComparer.OrdinalIgnoreCase)
+                    .Select(delegate(FileInfo f) { return f.FullName; })
+                    .ToList();
+            }
+            catch { return new List<string>(); }
+        }
+
+        private List<string> GetNewScreenshotPathsLocked()
+        {
+            List<string> all = ListScreenshotPathsLocked();
+            return all.Where(delegate(string p) { return !_shotBaseline.Contains(p); }).ToList();
+        }
+
+        private void LoadShotBatches()
+        {
+            try
+            {
+                _shotBatches.Clear();
+                if (!File.Exists(ShotBatchFile)) return;
+                List<ShotBatchRecord> loaded = _shotBatchJson.Deserialize<List<ShotBatchRecord>>(File.ReadAllText(ShotBatchFile, Encoding.UTF8));
+                if (loaded == null) return;
+                foreach (ShotBatchRecord b in loaded)
+                {
+                    if (b == null || string.IsNullOrEmpty(b.id) || b.files == null) continue;
+                    _shotBatches.Add(b);
+                }
+                _shotBatches.Sort(delegate(ShotBatchRecord a, ShotBatchRecord b) { return string.CompareOrdinal(b.stoppedAt, a.stoppedAt); });
+                if (_shotBatches.Count > 3) _shotBatches.RemoveRange(3, _shotBatches.Count - 3);
+            }
+            catch (Exception ex)
+            {
+                _shotBatches.Clear();
+                HelperLog.Write("Shot batch history load failed: " + ex.Message);
+            }
+        }
+
+        public void RememberShotBatch(List<string> files)
+        {
+            lock (_shotSync)
+            {
+                if (files == null) return;
+                List<string> cleaned = new List<string>();
+                HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string file in files)
+                {
+                    if (string.IsNullOrEmpty(file) || !seen.Add(file)) continue;
+                    cleaned.Add(file);
+                }
+                if (cleaned.Count == 0) return;
+
+                DateTime now = DateTime.Now;
+                ShotBatchRecord record = new ShotBatchRecord();
+                record.id = "b" + Guid.NewGuid().ToString("N");
+                record.startedAt = _shotStartedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                record.stoppedAt = now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                record.files = cleaned;
+                _shotBatches.Insert(0, record);
+                if (_shotBatches.Count > 3) _shotBatches.RemoveRange(3, _shotBatches.Count - 3);
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(ShotBatchFile));
+                    File.WriteAllText(ShotBatchFile, _shotBatchJson.Serialize(_shotBatches), new UTF8Encoding(false));
+                }
+                catch (Exception ex) { HelperLog.Write("Shot batch history save failed: " + ex.Message); }
+                HelperLog.Write("Screenshot batch remembered, id=" + record.id + ", count=" + cleaned.Count + ", kept=" + _shotBatches.Count + ", started=" + record.startedAt + ", stopped=" + record.stoppedAt);
+            }
+        }
+
+        public List<ShotBatchInfo> GetShotBatches()
+        {
+            lock (_shotSync)
+            {
+                List<ShotBatchInfo> list = new List<ShotBatchInfo>();
+                foreach (ShotBatchRecord b in _shotBatches)
+                {
+                    list.Add(new ShotBatchInfo { id = b.id, at = b.stoppedAt ?? "", count = b.files == null ? 0 : b.files.Count });
+                }
+                return list;
+            }
+        }
+
+        public List<string> GetShotBatchFiles(string id, out string error)
+        {
+            lock (_shotSync)
+            {
+                ShotBatchRecord record = null;
+                if (!string.IsNullOrEmpty(id))
+                {
+                    foreach (ShotBatchRecord b in _shotBatches)
+                    {
+                        if (string.Equals(b.id, id, StringComparison.OrdinalIgnoreCase)) { record = b; break; }
+                    }
+                }
+                if (record == null)
+                {
+                    error = "找不到这个截图批次（可能已被新的批次替换）。";
+                    return new List<string>();
+                }
+                List<string> existing = new List<string>();
+                int missing = 0;
+                foreach (string file in record.files)
+                {
+                    if (!string.IsNullOrEmpty(file) && File.Exists(file)) existing.Add(file);
+                    else missing++;
+                }
+                if (existing.Count == 0)
+                {
+                    error = "这一批的截图已经不在截图目录里了。";
+                    return existing;
+                }
+                error = missing > 0 ? "这一批有 " + missing + " 张截图找不到，将只重读剩余的 " + existing.Count + " 张。" : null;
+                return existing;
+            }
+        }
+
+        public void GetScreenshotSummary(out int count, out long bytes)
+        {
+            lock (_shotSync)
+            {
+                List<string> files = ListScreenshotPathsLocked();
+                count = files.Count;
+                bytes = 0;
+                foreach (string file in files)
+                {
+                    try
+                    {
+                        FileInfo info = new FileInfo(file);
+                        if (info.Exists) bytes += info.Length;
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        public bool ClearScreenshots(out int deleted, out long freedBytes, out int failed, out string error)
+        {
+            deleted = 0;
+            freedBytes = 0;
+            failed = 0;
+            error = null;
+            lock (_shotSync)
+            {
+                if (_shotActive)
+                {
+                    error = "截图监听还在进行中。请先点“停止截图”，再清空截图。";
+                    return false;
+                }
+                if (!Directory.Exists(_shotDir))
+                {
+                    error = "没有找到游戏截图目录：" + _shotDir;
+                    return false;
+                }
+                foreach (string file in ListScreenshotPathsLocked())
+                {
+                    try
+                    {
+                        long length = 0;
+                        try
+                        {
+                            FileInfo info = new FileInfo(file);
+                            if (info.Exists) length = info.Length;
+                        }
+                        catch { }
+                        File.Delete(file);
+                        deleted++;
+                        freedBytes += length;
+                    }
+                    catch (Exception ex)
+                    {
+                        failed++;
+                        if (error == null) error = "有截图无法删除（可能正被游戏占用）：" + Path.GetFileName(file) + " · " + ex.Message;
+                    }
+                }
+                _shotBatches.Clear();
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(ShotBatchFile));
+                    File.WriteAllText(ShotBatchFile, _shotBatchJson.Serialize(_shotBatches), new UTF8Encoding(false));
+                }
+                catch (Exception ex) { HelperLog.Write("Shot batch history clear failed: " + ex.Message); }
+                _shotBaseline = new HashSet<string>(ListScreenshotPathsLocked(), StringComparer.OrdinalIgnoreCase);
+                HelperLog.Write("Screenshots cleared, dir=" + _shotDir + ", deleted=" + deleted + ", bytes=" + freedBytes + ", failed=" + failed);
+                if (failed > 0 && string.IsNullOrEmpty(error)) error = "有 " + failed + " 张截图无法删除。";
+                return failed == 0;
+            }
+        }
+
+        public List<string> GetRecentScreenshotPaths(int maxCount)
+        {
+            lock (_shotSync)
+            {
+                List<string> all = ListScreenshotPathsLocked();
+                if (maxCount <= 0 || all.Count == 0) return new List<string>();
+                int start = Math.Max(0, all.Count - maxCount);
+                return all.GetRange(start, all.Count - start);
+            }
+        }
+
+        public bool StartScreenshotCapture(out string error)
+        {
+            lock (_shotSync)
+            {
+                if (!Directory.Exists(_shotDir))
+                {
+                    error = "没有找到游戏截图目录：" + _shotDir + "。请先确认游戏截图保存位置。";
+                    return false;
+                }
+                if (_shotActive)
+                {
+                    error = "截图监听已经在进行中。";
+                    return false;
+                }
+                _shotBaseline = new HashSet<string>(ListScreenshotPathsLocked(), StringComparer.OrdinalIgnoreCase);
+                _shotActive = true;
+                _shotStartedAt = DateTime.Now;
+                error = null;
+                HelperLog.Write("Screenshot capture started, dir=" + _shotDir + ", baseline=" + _shotBaseline.Count);
+                return true;
+            }
+        }
+
+        public bool StopScreenshotCapture(out string error)
+        {
+            lock (_shotSync)
+            {
+                if (!_shotActive)
+                {
+                    error = "当前没有在监听截图，请先点“开始截图”。";
+                    return false;
+                }
+                _shotActive = false;
+                error = null;
+                HelperLog.Write("Screenshot capture stopped, new=" + GetNewScreenshotPathsLocked().Count);
+                return true;
+            }
+        }
+
+        public List<string> GetNewScreenshotPaths()
+        {
+            lock (_shotSync) { return GetNewScreenshotPathsLocked(); }
+        }
+
+        private void StartLiveMapWatcher()
+        {
+            try
+            {
+                bool replayRecent = false;
+                lock (_shotSync)
+                {
+                    List<string> existing = ListScreenshotPathsLocked();
+                    _liveMapSeen = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase);
+                    string recent = FindLiveReplayScreenshot(existing);
+                    if (recent != null)
+                    {
+                        _liveMapSeen.Remove(recent);
+                        _liveReplayFile = recent;
+                        replayRecent = true;
+                        HelperLog.Write("Live map watcher will replay recent in-raid screenshot, file=" + Path.GetFileName(recent));
+                    }
+                }
+                try
+                {
+                    string logsRoot = _watcher != null ? _watcher.LogsPath : "";
+                    _raidEndLogFile = RaidMapDetector.FindLatestOutputFile(logsRoot) ?? "";
+                    if (!string.IsNullOrEmpty(_raidEndLogFile)) _raidEndLogOffset = new FileInfo(_raidEndLogFile).Length;
+                    HelperLog.Write("Live raid-end log baseline=" + (string.IsNullOrEmpty(_raidEndLogFile) ? "(none)" : Path.GetFileName(_raidEndLogFile)) + ", offset=" + _raidEndLogOffset);
+                }
+                catch { }
+                try
+                {
+                    if (Process.GetProcessesByName("EscapeFromTarkov").Length > 0)
+                    {
+                        string startupLogs = _watcher != null ? _watcher.LogsPath : "";
+                        string startupToken = null;
+                        string startupMap = RaidMapDetector.DetectLatest(startupLogs, out startupToken);
+                        if (!string.IsNullOrEmpty(startupMap)) MarkRaidStartedFromLog(startupMap, "startup");
+                    }
+                }
+                catch { }
+                _liveMapTimer = new Timer();
+                _liveMapTimer.Interval = 350;
+                _liveMapTimer.Tick += delegate
+                {
+                    try { LiveMapScreenshotTick(); }
+                    catch (Exception ex) { HelperLog.Write("Live map watcher tick failed: " + ex.Message); }
+                };
+                _liveMapTimer.Start();
+                HelperLog.Write("Live map watcher started, baseline=" + (_liveMapSeen == null ? 0 : _liveMapSeen.Count) + ", replayRecent=" + replayRecent);
+            }
+            catch (Exception ex) { HelperLog.Write("Live map watcher start failed: " + ex.Message); }
+        }
+
+        private string FindLiveReplayScreenshot(List<string> existing)
+        {
+            try
+            {
+                if (existing == null || existing.Count == 0) return null;
+                string latest = existing[existing.Count - 1];
+                if (ScreenshotPositionInfo.TryParse(latest) == null) return null;
+                DateTime captured = File.GetLastWriteTimeUtc(latest);
+                TimeSpan age = DateTime.UtcNow - captured;
+                if (age < TimeSpan.Zero || age > TimeSpan.FromMinutes(30)) return null;
+                if (Process.GetProcessesByName("EscapeFromTarkov").Length == 0) return null;
+                string logs = _watcher != null ? _watcher.LogsPath : "";
+                string token = null;
+                if (string.IsNullOrEmpty(logs) || string.IsNullOrEmpty(RaidMapDetector.DetectLatest(logs, out token))) return null;
+                DateTime? raidStartUtc = RaidMapDetector.LastRaidStartUtc(logs);
+                if (!raidStartUtc.HasValue || captured < raidStartUtc.Value.AddSeconds(-2)) return null;
+                return latest;
+            }
+            catch { return null; }
+        }
+
+        private void SetLiveMapSnapshot(LiveMapSnapshot snapshot)
+        {
+            lock (_liveMapSync)
+            {
+                _liveMapSeq++;
+                snapshot.sequence = _liveMapSeq;
+                _liveMapSnapshot = snapshot ?? new LiveMapSnapshot();
+            }
+        }
+
+        private void PollRaidLifecycleLog()
+        {
+            try
+            {
+                string logsRoot = _watcher != null ? _watcher.LogsPath : "";
+                if (string.IsNullOrEmpty(logsRoot)) return;
+                string latest = RaidMapDetector.FindLatestOutputFile(logsRoot);
+                if (string.IsNullOrEmpty(latest)) return;
+                if (!string.Equals(latest, _raidEndLogFile, StringComparison.OrdinalIgnoreCase))
+                {
+                    bool hadFile = !string.IsNullOrEmpty(_raidEndLogFile);
+                    _raidEndLogFile = latest;
+                    _raidEndLogPending = "";
+                    _raidEndLogOffset = new FileInfo(latest).Length;
+                    if (hadFile) MarkRaidEndedFromLog("output-log-changed");
+                    return;
+                }
+                long length = new FileInfo(latest).Length;
+                if (length < _raidEndLogOffset) _raidEndLogOffset = 0;
+                if (length == _raidEndLogOffset) return;
+                int toRead = (int)Math.Min(length - _raidEndLogOffset, 4 * 1024 * 1024);
+                byte[] buffer = new byte[toRead];
+                int read;
+                using (FileStream fs = new FileStream(latest, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    fs.Seek(_raidEndLogOffset, SeekOrigin.Begin);
+                    read = fs.Read(buffer, 0, toRead);
+                }
+                if (read <= 0) return;
+                _raidEndLogOffset += read;
+                string chunk = Encoding.UTF8.GetString(buffer, 0, read);
+                string combined = _raidEndLogPending + chunk;
+                int keep = Math.Min(combined.Length, 512);
+                _raidEndLogPending = keep > 0 ? combined.Substring(combined.Length - keep) : "";
+                RaidLifecycleEvent ev = RaidMapDetector.FindLastLifecycleEvent(combined);
+                if (ev.kind.Length > 0)
+                {
+                    _raidEndLogPending = "";
+                    if (ev.kind == "end") MarkRaidEndedFromLog("output-log-marker");
+                    else if (ev.kind == "map") MarkRaidStartedFromLog(ev.mapId, "output-log-map");
+                }
+            }
+            catch { }
+        }
+
+        private void MarkRaidStartedFromLog(string mapId, string source)
+        {
+            if (string.IsNullOrEmpty(mapId)) return;
+            lock (_liveMapSync)
+            {
+                LiveMapSnapshot current = _liveMapSnapshot;
+                if (current != null && !current.hasFix && current.reason == "raid-started" && current.mapId == mapId) return;
+            }
+            SetLiveMapSnapshot(new LiveMapSnapshot { hasFix = false, reason = "raid-started", mapId = mapId });
+            HelperLog.Write("Live raid started, map=" + mapId + ", source=" + source);
+            SetCompactWindowForRaid(true, "raid-start");
+        }
+
+        private void MarkRaidEndedFromLog(string source)
+        {
+            bool active;
+            lock (_liveMapSync)
+            {
+                LiveMapSnapshot current = _liveMapSnapshot;
+                active = current != null && (current.hasFix || current.reason == "raid-started");
+            }
+            if (!active) return;
+            SetLiveMapSnapshot(new LiveMapSnapshot { hasFix = false, reason = "raid-ended" });
+            HelperLog.Write("Live raid ended, source=" + source);
+            SetCompactWindowForRaid(false, "raid-end");
+        }
+
+        private void LiveMapScreenshotTick()
+        {
+            if (_exiting) return;
+            PollRaidLifecycleLog();
+            List<string> all;
+            lock (_shotSync) { all = ListScreenshotPathsLocked(); }
+            if (all.Count == 0)
+            {
+                if (_liveMapSeen != null) _liveMapSeen.Clear();
+                _liveReplayFile = "";
+                return;
+            }
+            if (_liveMapSeen == null)
+            {
+                _liveMapSeen = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
+                return;
+            }
+            HashSet<string> present = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
+            _liveMapSeen.RemoveWhere(delegate(string p) { return !present.Contains(p); });
+            List<string> added = new List<string>();
+            foreach (string file in all)
+            {
+                if (_liveMapSeen.Add(file)) added.Add(file);
+            }
+            if (added.Count == 0) return;
+            added.Sort(delegate(string a, string b)
+            {
+                DateTime ta = File.GetLastWriteTimeUtc(a);
+                DateTime tb = File.GetLastWriteTimeUtc(b);
+                return tb.CompareTo(ta);
+            });
+            string replayFile = _liveReplayFile;
+            _liveReplayFile = "";
+            foreach (string candidateFile in added)
+            {
+                if (!string.Equals(candidateFile, replayFile, StringComparison.OrdinalIgnoreCase))
+                {
+                    QueuePriceLookup(candidateFile);
+                    break;
+                }
+            }
+            string selected = null;
+            ScreenshotPositionInfo pos = null;
+            foreach (string file in added)
+            {
+                ScreenshotPositionInfo candidate = ScreenshotPositionInfo.TryParse(file);
+                if (candidate != null) { selected = file; pos = candidate; break; }
+            }
+            if (pos == null)
+            {
+                SetLiveMapSnapshot(new LiveMapSnapshot { hasFix = false, reason = "no-coordinates" });
+                return;
+            }
+
+            string logsRoot = _watcher != null ? _watcher.LogsPath : "";
+            string presetToken = null;
+            string mapId = null;
+            string mapError = null;
+            try
+            {
+                if (string.IsNullOrEmpty(logsRoot)) logsRoot = LogWatcher.DetectLogsPath();
+                mapId = RaidMapDetector.DetectLatest(logsRoot, out presetToken);
+            }
+            catch (Exception ex) { mapError = ex.Message; }
+
+            LiveMapSnapshot snap = new LiveMapSnapshot();
+            snap.file = pos.file;
+            snap.capturedAt = File.GetLastWriteTime(selected).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            snap.x = pos.x; snap.y = pos.y; snap.z = pos.z; snap.heading = pos.heading;
+            if (!string.IsNullOrEmpty(mapId))
+            {
+                snap.hasFix = true;
+                snap.mapId = mapId;
+                snap.reason = "screenshot";
+            }
+            else
+            {
+                snap.hasFix = false;
+                snap.reason = "no-map";
+                snap.error = "已读取截图坐标，但没能从游戏日志识别当前地图。请确认游戏日志目录有效，或使用托盘菜单选择正确的 Logs 目录。";
+                if (!string.IsNullOrEmpty(mapError)) snap.error += " " + mapError;
+            }
+            SetLiveMapSnapshot(snap);
+            HelperLog.Write("Live screenshot=" + pos.file + ", map=" + (mapId ?? "?") + ", preset=" + (presetToken ?? "?")
+                + ", world=" + pos.x.ToString("0.###", CultureInfo.InvariantCulture) + "," + pos.y.ToString("0.###", CultureInfo.InvariantCulture) + "," + pos.z.ToString("0.###", CultureInfo.InvariantCulture)
+                + ", heading=" + pos.heading.ToString("0.#", CultureInfo.InvariantCulture));
+        }
+
+        private void QueuePriceLookup(string file)
+        {
+            if (_exiting || string.IsNullOrEmpty(file)) return;
+            long seq = Interlocked.Increment(ref _priceLookupSeq);
+            // A newer screenshot supersedes any previous price window immediately.
+            // This hide must not increment the lookup sequence again (seq already
+            // identifies the new lookup); "replaced" is therefore non-cancelling.
+            if (_ui != null && !_ui.IsDisposed)
+            {
+                try
+                {
+                    _ui.BeginInvoke((Action)delegate
+                    {
+                        if (seq == Interlocked.Read(ref _priceLookupSeq)) HidePriceOverlayUi("replaced");
+                    });
+                }
+                catch { }
+            }
+            int anchorX = int.MinValue, anchorY = int.MinValue;
+            try { Point anchor = System.Windows.Forms.Cursor.Position; anchorX = anchor.X; anchorY = anchor.Y; } catch { }
+            ThreadPool.QueueUserWorkItem(delegate { RunPriceLookup(file, seq, anchorX, anchorY); });
+        }
+
+        private void RunPriceLookup(string file, long seq, int anchorX, int anchorY)
+        {
+            try
+            {
+                if (_exiting || !File.Exists(file)) return;
+                byte[] bytes = File.ReadAllBytes(file);
+                if (seq != Interlocked.Read(ref _priceLookupSeq)) return;
+                ItemTooltipMatch match = ItemTooltipDetector.Detect(bytes);
+                if (seq != Interlocked.Read(ref _priceLookupSeq)) return;
+                if (match == null)
+                {
+                    HelperLog.Write("Price tooltip not found, file=" + Path.GetFileName(file));
+                    return;
+                }
+                string logsRoot = _watcher != null ? _watcher.LogsPath : "";
+                string mode = ItemPriceService.DetectMode(logsRoot);
+                if (seq != Interlocked.Read(ref _priceLookupSeq)) return;
+                if (string.IsNullOrEmpty(match.ItemId))
+                {
+                    ItemPriceQuote missing = new ItemPriceQuote
+                    {
+                        ItemName = string.IsNullOrEmpty(match.ItemName) ? "未识别到物品名称" : match.ItemName,
+                        Mode = mode,
+                        Error = "从截图识别到“" + match.RawText + "”，但没有匹配到 Wiki 物品条目。",
+                        AnchorX = anchorX,
+                        AnchorY = anchorY
+                    };
+                    PostPriceOverlay(seq, missing);
+                    HelperLog.Write("Price lookup unmatched OCR=" + match.RawText + ", score=" + match.Score.ToString("0.000", CultureInfo.InvariantCulture));
+                    return;
+                }
+                ItemPriceQuote loading = new ItemPriceQuote
+                {
+                    ItemId = match.ItemId,
+                    ItemName = match.ItemName,
+                    Mode = mode,
+                    Loading = true,
+                    AnchorX = anchorX,
+                    AnchorY = anchorY
+                };
+                PostPriceOverlay(seq, loading);
+                ItemPriceQuote quote = ItemPriceService.Lookup(match, logsRoot);
+                if (seq != Interlocked.Read(ref _priceLookupSeq)) return;
+                quote.AnchorX = anchorX;
+                quote.AnchorY = anchorY;
+                PostPriceOverlay(seq, quote);
+                HelperLog.Write("Price lookup item=" + quote.ItemName + ", mode=" + quote.Mode + ", winner=" + quote.Winner
+                    + ", flea=" + quote.FleaPrice.ToString("0", CultureInfo.InvariantCulture)
+                    + ", trader=" + quote.TraderName + ":" + quote.TraderPrice.ToString("0", CultureInfo.InvariantCulture)
+                    + ", error=" + quote.Error);
+            }
+            catch (Exception ex)
+            {
+                HelperLog.Write("Price lookup failed: " + ex.Message);
+                if (seq == Interlocked.Read(ref _priceLookupSeq))
+                {
+                    ItemPriceQuote error = new ItemPriceQuote { ItemName = "Wiki 物品价格", Error = "查询价格失败：" + ex.Message, AnchorX = anchorX, AnchorY = anchorY };
+                    PostPriceOverlay(seq, error);
+                }
+            }
+        }
+
+        private void PostPriceOverlay(long seq, ItemPriceQuote quote)
+        {
+            try
+            {
+                if (_ui == null || _ui.IsDisposed) return;
+                _ui.BeginInvoke((Action)delegate
+                {
+                    if (_exiting || seq != Interlocked.Read(ref _priceLookupSeq)) return;
+                    ShowPriceOverlayUi(quote);
+                });
+            }
+            catch { }
+        }
+
+        private void ShowPriceOverlayUi(ItemPriceQuote quote)
+        {
+            try
+            {
+                if (_priceOverlay == null || _priceOverlay.IsDisposed)
+                {
+                    _priceOverlay = new WikiPriceOverlayForm();
+                    _priceOverlay.RawEscPressed += delegate
+                    {
+                        try
+                        {
+                            if (_ui == null || _ui.IsDisposed) return;
+                            _ui.BeginInvoke((Action)(delegate { if (_priceOverlay != null) HidePriceOverlayUi("esc-raw"); }));
+                        }
+                        catch { }
+                    };
+                    _priceOverlay.FormClosed += delegate(object sender, FormClosedEventArgs args)
+                    {
+                        if (!ReferenceEquals(_priceOverlay, sender)) return;
+                        _priceOverlay = null;
+                        StopPriceAutoHide();
+                        DisposePriceEscHotkey();
+                    };
+                }
+                _priceOverlay.SetQuote(quote);
+                if (!_priceOverlay.Visible)
+                {
+                    EnsurePriceEscHotkey();
+                    _priceOverlay.Show();
+                    _priceOverlay.SetQuote(quote);
+                    bool rawOk = false;
+                    try { rawOk = _priceOverlay.RegisterEscRawInput(); } catch (Exception ex) { HelperLog.Write("Price overlay raw Esc registration failed: " + ex.Message); }
+                    HelperLog.Write("Price overlay close raw input=Esc registered=" + rawOk);
+                }
+                _priceOverlay.TopMost = true;
+                if (quote.Loading) StopPriceAutoHide();
+                else ArmPriceAutoHide();
+                HelperLog.Write("Price overlay shown, item=" + quote.ItemName + ", loading=" + quote.Loading + ", winner=" + quote.Winner);
+            }
+            catch (Exception ex) { HelperLog.Write("Price overlay show failed: " + ex.Message); }
+        }
+
+        private void EnsurePriceEscHotkey()
+        {
+            if (_priceEscKeyboardHook == IntPtr.Zero)
+            {
+                try
+                {
+                    _priceEscKeyboardProc = PriceEscKeyboardProc;
+                    _priceEscKeyboardHook = SetWindowsHookEx(WH_KEYBOARD_LL, _priceEscKeyboardProc, GetModuleHandle(null), 0);
+                    HelperLog.Write("Price overlay close keyboard hook=Esc installed=" + (_priceEscKeyboardHook != IntPtr.Zero) + ", hwnd=" + _priceEscKeyboardHook.ToInt64());
+                }
+                catch (Exception ex) { HelperLog.Write("Price overlay Esc hook failed: " + ex.Message); }
+            }
+            if (_priceEscPollThread == null || !_priceEscPollThread.IsAlive)
+            {
+                // Some game input stacks bypass WH_KEYBOARD_LL. Poll the physical key
+                // state on a dedicated background thread, so Esc still closes the card
+                // while the game has focus.
+                _priceEscPollRun = true;
+                int generation = ++_priceEscPollGeneration;
+                _priceEscPollThread = new Thread(delegate() { PriceEscPollLoop(generation); });
+                _priceEscPollThread.IsBackground = true;
+                _priceEscPollThread.Start();
+                HelperLog.Write("Price overlay close polling=Esc started=True");
+            }
+        }
+
+        private void PriceEscPollLoop(int generation)
+        {
+            try
+            {
+                // The calling thread needs desktop hook-control access for
+                // GetAsyncKeyState to report keys while another app is foreground.
+                if (_priceInputDesktop == IntPtr.Zero)
+                {
+                    _priceInputDesktop = OpenInputDesktop(0, false, 0x0008 | 0x0010);
+                    HelperLog.Write("Price Esc poll OpenInputDesktop handle=" + _priceInputDesktop.ToInt64() + ", err=" + Marshal.GetLastWin32Error());
+                }
+                if (_priceInputDesktop != IntPtr.Zero)
+                {
+                    bool assigned = SetThreadDesktop(_priceInputDesktop);
+                    HelperLog.Write("Price Esc poll SetThreadDesktop=" + assigned + ", err=" + Marshal.GetLastWin32Error());
+                }
+                MSG unusedMessage;
+                PeekMessage(out unusedMessage, IntPtr.Zero, 0, 0, 0);
+                HelperLog.Write("Price Esc poll message queue created=True");
+            }
+            catch (Exception ex) { HelperLog.Write("Price Esc poll desktop access failed: " + ex.Message); }
+            int tick = 0;
+            while (_priceEscPollRun && generation == _priceEscPollGeneration && !_exiting)
+            {
+                try
+                {
+                    tick++;
+                    if (_priceOverlay != null && !_priceOverlay.IsDisposed)
+                    {
+                        short state = GetAsyncKeyState(0x1B);
+                        if (tick <= 2) HelperLog.Write("Price Esc poll tick=" + tick + ", state=" + state.ToString(CultureInfo.InvariantCulture));
+                        if ((state & 0x8001) != 0)
+                        {
+                            HelperLog.Write("Price Esc poll detected, state=" + state.ToString(CultureInfo.InvariantCulture));
+                            try { _ui.BeginInvoke((Action)(delegate { HidePriceOverlayUi("esc-poll"); })); } catch { }
+                            break;
+                        }
+                    }
+                }
+                catch { }
+                Thread.Sleep(25);
+            }
+        }
+
+        private IntPtr PriceEscKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            try
+            {
+                long message = wParam.ToInt64();
+                if (nCode >= 0 && (message == 0x0100 || message == 0x0104))
+                {
+                    int vk = Marshal.ReadInt32(lParam);
+                    if (vk == 0x1B && _priceOverlay != null)
+                    {
+                        try
+                        {
+                            if (_ui != null && !_ui.IsDisposed)
+                            {
+                                if (_ui.InvokeRequired) _ui.BeginInvoke((Action)(delegate { if (_priceOverlay != null) HidePriceOverlayUi("esc"); }));
+                                else HidePriceOverlayUi("esc");
+                            }
+                        }
+                        catch { }
+                        return new IntPtr(1);
+                    }
+                }
+            }
+            catch { }
+            return CallNextHookEx(_priceEscKeyboardHook, nCode, wParam, lParam);
+        }
+
+        private void DisposePriceEscHotkey()
+        {
+            try { if (_priceEscKeyboardHook != IntPtr.Zero) UnhookWindowsHookEx(_priceEscKeyboardHook); } catch { }
+            _priceEscKeyboardHook = IntPtr.Zero;
+            _priceEscKeyboardProc = null;
+            _priceEscPollRun = false;
+            _priceEscPollGeneration++;
+            _priceEscPollThread = null;
+        }
+
+        private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+        private const int WH_KEYBOARD_LL = 13;
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+        [DllImport("user32.dll")]
+        private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr OpenInputDesktop(uint dwFlags, bool fInherit, uint dwDesiredAccess);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetThreadDesktop(IntPtr hDesktop);
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MSG
+        {
+            public IntPtr hwnd;
+            public uint message;
+            public UIntPtr wParam;
+            public IntPtr lParam;
+            public uint time;
+            public int x;
+            public int y;
+        }
+        [DllImport("user32.dll")]
+        private static extern bool PeekMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr GetModuleHandle(string lpModuleName);
+
+        private void ArmPriceAutoHide()
+        {
+            if (_priceAutoHideTimer == null)
+            {
+                _priceAutoHideTimer = new Timer();
+                _priceAutoHideTimer.Interval = 1000;
+                _priceAutoHideTimer.Tick += delegate
+                {
+                    _priceAutoHideTimer.Stop();
+                    HidePriceOverlayUi("auto-hide");
+                };
+            }
+            _priceAutoHideTimer.Stop();
+            _priceAutoHideTimer.Start();
+        }
+
+        private void StopPriceAutoHide()
+        {
+            try { if (_priceAutoHideTimer != null) _priceAutoHideTimer.Stop(); } catch { }
+        }
+
+        private void HidePriceOverlayUi(string reason)
+        {
+            WikiPriceOverlayForm overlay = _priceOverlay;
+            _priceOverlay = null;
+            StopPriceAutoHide();
+            if (overlay != null)
+            {
+                // Explicit close (Esc/raw/exit) cancels any in-flight lookup too;
+                // the automatic timeout must not cancel a newer screenshot's lookup.
+                if (!string.Equals(reason, "auto-hide", StringComparison.Ordinal)
+                    && !string.Equals(reason, "replaced", StringComparison.Ordinal))
+                    Interlocked.Increment(ref _priceLookupSeq);
+                try { overlay.Close(); } catch { }
+                try { overlay.Dispose(); } catch { }
+            }
+            DisposePriceEscHotkey();
+            if (overlay == null) return;
+            HelperLog.Write("Price overlay hidden, reason=" + reason);
+        }
+
+        public Dictionary<string, object> GetLiveMapStatus()
+        {
+            lock (_liveMapSync)
+            {
+                LiveMapSnapshot snap = _liveMapSnapshot ?? new LiveMapSnapshot();
+                Dictionary<string, object> d = new Dictionary<string, object>();
+                d["session"] = _liveMapSession;
+                d["sequence"] = _liveMapSeq;
+                d["hasFix"] = snap.hasFix;
+                d["reason"] = snap.reason ?? "";
+                d["error"] = snap.error ?? "";
+                if (!string.IsNullOrEmpty(snap.mapId)) d["mapId"] = snap.mapId;
+                if (!string.IsNullOrEmpty(snap.file))
+                {
+                    d["file"] = snap.file;
+                    d["capturedAt"] = snap.capturedAt ?? "";
+                    d["x"] = snap.x;
+                    d["y"] = snap.y;
+                    d["z"] = snap.z;
+                    d["heading"] = snap.heading;
+                }
+                return d;
+            }
+        }
+
+        public List<ScreenshotFileResult> AnalyzeScreenshots(List<string> files)
+        {
+            List<ScreenshotFileResult> results = new List<ScreenshotFileResult>();
+            foreach (string file in files)
+            {
+                ScreenshotFileResult item = new ScreenshotFileResult();
+                item.name = Path.GetFileName(file);
+                item.kind = "other";
+                item.faction = "";
+                item.rawText = "";
+                item.error = "";
+                item.traderLevels = new List<TraderLoyaltyResult>();
+                item.llNote = "";
+                item.taskRows = new List<TaskListRowResult>();
+                item.taskListNote = "";
+                try
+                {
+                    byte[] bytes = File.ReadAllBytes(file);
+                    ScreenOcrResult ocr = ScreenOcr.Read(bytes);
+                    item.level = ocr.Level;
+                    item.faction = ocr.Faction ?? "";
+                    item.rawText = ocr.RawText ?? "";
+                    item.error = ocr.Error ?? "";
+                    item.kind = ClassifyScreenshot(ocr);
+                    if (item.kind == "merchant")
+                    {
+                        string llError;
+                        item.traderLevels = MerchantLoyaltyDetector.Detect(bytes, out llError);
+                        item.llNote = llError ?? "";
+                        HelperLog.Write("Merchant LL analyzed " + item.name + " count=" + item.traderLevels.Count + " note=" + item.llNote);
+                    }
+                    else if (item.kind == "task")
+                    {
+                        string llError;
+                        item.traderLevels = MerchantLoyaltyDetector.DetectTaskStrip(bytes, out llError);
+                        item.llNote = llError ?? "";
+                        string taskError;
+                        bool preferEnglish = !Regex.IsMatch(ocr.RawText ?? "", "[\u4e00-\u9fff]");
+                        item.taskRows = TaskListDetector.Detect(bytes, out taskError, preferEnglish);
+                        item.taskListNote = taskError ?? "";
+                        HelperLog.Write("Task page analyzed " + item.name + " ll=" + item.traderLevels.Count + " rows=" + item.taskRows.Count
+                            + " llNote=" + item.llNote + " taskNote=" + item.taskListNote);
+                    }
+                    HelperLog.Write("Screenshot analyzed " + item.name + " kind=" + item.kind + " level=" + (item.level.HasValue ? item.level.Value.ToString() : "?") + " faction=" + item.faction + " error=" + item.error);
+                }
+                catch (Exception ex)
+                {
+                    item.kind = "other";
+                    item.rawText = "";
+                    item.error = "识别截图失败：" + ex.Message;
+                    HelperLog.Write("Screenshot analyze exception " + item.name + ": " + ex.Message);
+                }
+                results.Add(item);
+            }
+            return results;
+        }
+
+        private static string ClassifyScreenshot(ScreenOcrResult ocr)
+        {
+            string raw = ocr.RawText ?? "";
+            string s = Regex.Replace(raw, @"\s+", "");
+            if (s.Length == 0) return "other";
+            if (s.Contains("总览") || s.Contains("战局数") || s.Contains("生存率") || s.Contains("存活率")
+                || s.IndexOf("OVERALL", StringComparison.OrdinalIgnoreCase) >= 0
+                || (s.IndexOf("PMC", StringComparison.OrdinalIgnoreCase) >= 0 && s.IndexOf("SCAV", StringComparison.OrdinalIgnoreCase) >= 0))
+                return "overview";
+            if (s.Contains("进行中") || (s.Contains("目标") && s.Contains("奖励"))) return "task";
+            if (s.Contains("已补货") || s.Contains("己补货")) return "merchant";
+            return "other";
+        }
+
+        internal static IntPtr FindGameWindow()
+        {
+            try
+            {
+                HashSet<int> pids = new HashSet<int>();
+                try
+                {
+                    foreach (Process p in Process.GetProcessesByName("EscapeFromTarkov"))
+                    {
+                        try { pids.Add(p.Id); } catch { }
+                    }
+                }
+                catch { }
+                IntPtr best = IntPtr.Zero;
+                int bestArea = 0;
+                EnumWindows(delegate(IntPtr h, IntPtr l)
+                {
+                    if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                    uint pid;
+                    GetWindowThreadProcessId(h, out pid);
+                    bool candidate = pids.Contains((int)pid);
+                    if (!candidate)
+                    {
+                        // Some game/elevation combinations hide the process from Process.GetProcessesByName.
+                        // The EFT Unity window is still identifiable by its window class and title.
+                        StringBuilder cls = new StringBuilder(128);
+                        GetClassName(h, cls, cls.Capacity);
+                        if (cls.ToString() == "UnityWndClass")
+                        {
+                            StringBuilder title = new StringBuilder(512);
+                            GetWindowText(h, title, title.Capacity);
+                            if (title.ToString().IndexOf("EscapeFromTarkov", StringComparison.OrdinalIgnoreCase) >= 0) candidate = true;
+                        }
+                    }
+                    if (!candidate) return true;
+                    RECT r;
+                    if (!GetWindowRect(h, out r)) return true;
+                    int area = Math.Max(0, r.Right - r.Left) * Math.Max(0, r.Bottom - r.Top);
+                    if (area > bestArea) { best = h; bestArea = area; }
+                    return true;
+                }, IntPtr.Zero);
+                return best;
+            }
+            catch { return IntPtr.Zero; }
+        }
+
+        public void SetReadLogs(bool enabled)
+        {
+            if (_watcher != null) _watcher.ReadLogs = enabled;
+            _config.ReadLogs = enabled;
+            ConfigStore.Save(_config);
+            UpdateTrayTextOnUi();
+        }
+
+        public void SelectLogsFolder()
+        {
+            using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = "选择 Escape from Tarkov 的 Logs 目录（通常为 ...\\build\\Logs 或 ...\\Escape From Tarkov\\Logs）";
+                dlg.ShowNewFolderButton = false;
+                try
+                {
+                    string current = _watcher.LogsPath;
+                    if (!string.IsNullOrEmpty(current) && Directory.Exists(current)) dlg.SelectedPath = current;
+                }
+                catch { }
+                if (dlg.ShowDialog() == DialogResult.OK)
+                {
+                    string path = dlg.SelectedPath;
+                    try
+                    {
+                        if (Directory.Exists(Path.Combine(path, "Logs"))) path = Path.Combine(path, "Logs");
+                        else if (File.Exists(Path.Combine(path, "build", "EscapeFromTarkov.exe")))
+                        {
+                            string candidate = Path.Combine(path, "build", "Logs");
+                            if (Directory.Exists(candidate)) path = candidate;
+                        }
+                    }
+                    catch { }
+                    _watcher.SetLogsPath(path);
+                    _config.LogsPath = path;
+                    ConfigStore.Save(_config);
+                    if (_tray != null)
+                    {
+                        try { _tray.ShowBalloonTip(2500, "塔科夫工具", "已设置游戏日志目录：" + path, ToolTipIcon.Info); } catch { }
+                    }
+                }
+            }
+        }
+
+        public void SelectLogsFolderFromUi()
+        {
+            if (_ui == null || _ui.IsDisposed) return;
+            try { _ui.BeginInvoke((Action)(delegate { SelectLogsFolder(); })); } catch { }
+        }
+
+        private void ToggleReadLogsFromUi()
+        {
+            SetReadLogs(!_watcher.ReadLogs);
+        }
+
+        private void ToggleKeepTopmost()
+        {
+            lock (_sync)
+            {
+                _keepTopmost = !_keepTopmost;
+                _config.KeepTopmost = _keepTopmost;
+                ConfigStore.Save(_config);
+                if (!_keepTopmost && _targetHwnd != IntPtr.Zero)
+                {
+                    SetWindowPos(_targetHwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+                else if (_keepTopmost && _targetHwnd != IntPtr.Zero)
+                {
+                    SetWindowPos(_targetHwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+                UpdateTrayTextOnUi();
+            }
+        }
+
+        public void SelectLogsFolderFromHttp()
+        {
+            // Called from HTTP worker thread; UI dialog must run on UI thread.
+            try
+            {
+                if (_ui != null && !_ui.IsDisposed)
+                {
+                    _ui.Invoke((Action)(delegate { SelectLogsFolder(); }));
+                }
+            }
+            catch { }
+        }
+
+        private void ExitApplication()
+        {
+            if (_exiting) return;
+            _exiting = true;
+            try
+            {
+                if (_locked)
+                {
+                    IntPtr h = _lockedHwnd;
+                    string err;
+                    UnlockOverlay(out err);
+                    if (h != IntPtr.Zero && IsWindow(h)) PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                }
+                else
+                {
+                    IntPtr h = FindOverlayWindow();
+                    if (h != IntPtr.Zero && IsWindow(h)) PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                }
+            }
+            catch { }
+            try { if (_timer != null) _timer.Stop(); } catch { }
+            try { if (_geometryWatchTimer != null) _geometryWatchTimer.Stop(); } catch { }
+            try { if (_liveMapTimer != null) { _liveMapTimer.Stop(); _liveMapTimer.Dispose(); } } catch { }
+            try { if (_hotkey != null) _hotkey.Dispose(); } catch { }
+            try { if (_server != null) _server.Stop(); } catch { }
+            try { if (_watcher != null) _watcher.Dispose(); } catch { }
+            try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
+            try { if (_ui != null) _ui.Dispose(); } catch { }
+            ExitThread();
+        }
+
+        public bool BeginUpdateInstall(out string error)
+        {
+            if (_exiting) { error = "助手正在退出。"; return false; }
+            return UpdateService.BeginInstall(out error);
+        }
+
+        private void OnUpdateInstallReady()
+        {
+            try
+            {
+                if (_ui == null || _ui.IsDisposed) return;
+                _ui.BeginInvoke((Action)BeginApplyDownloadedUpdate);
+            }
+            catch { }
+        }
+
+        private void BeginApplyDownloadedUpdate()
+        {
+            if (_exiting) return;
+            string installer = UpdateService.GetReadyInstaller();
+            if (string.IsNullOrEmpty(installer) || !File.Exists(installer))
+            {
+                UpdateService.SetError("更新安装包不存在。");
+                return;
+            }
+            try
+            {
+                string target = Application.ExecutablePath;
+                string arguments = "/apply-update " + Process.GetCurrentProcess().Id.ToString() + " \"" + target + "\"";
+                ProcessStartInfo psi = new ProcessStartInfo(installer, arguments);
+                psi.UseShellExecute = false;
+                psi.WorkingDirectory = Path.GetDirectoryName(target);
+                Process.Start(psi);
+                UpdateService.MarkRestarting();
+                HelperLog.Write("Update installer started, target=" + target);
+                ExitApplication();
+            }
+            catch (Exception ex)
+            {
+                try { HelperLog.Write("Update apply start failed: " + ex.Message); } catch { }
+                UpdateService.SetError("无法启动更新程序：" + ex.Message);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                try { UpdateService.InstallReady -= OnUpdateInstallReady; } catch { }
+                try { HidePriceOverlayUi("dispose"); } catch { }
+                try { if (_geometryWatchTimer != null) { _geometryWatchTimer.Stop(); _geometryWatchTimer.Dispose(); } } catch { }
+                try { if (_targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd)) CaptureWindowGeometry(_targetHwnd); } catch { }
+                try { if (_compactWatchTimer != null) { _compactWatchTimer.Stop(); _compactWatchTimer.Dispose(); } } catch { }
+                try { if (_liveMapTimer != null) { _liveMapTimer.Stop(); _liveMapTimer.Dispose(); } } catch { }
+                try { if (_hotkey != null) _hotkey.Dispose(); } catch { }
+                try { if (_server != null) _server.Stop(); } catch { }
+                try { if (_watcher != null) _watcher.Dispose(); } catch { }
+                try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
+                try { if (_ui != null) _ui.Dispose(); } catch { }
+            }
+            base.Dispose(disposing);
+        }
+
+        // ---------- window helpers ----------
+        private static IntPtr FindOverlayWindow()
+        {
+            IntPtr best = IntPtr.Zero;
+            int bestArea = 0;
+            bool bestIsHelperTitle = false;
+            bool bestIsTopmost = false;
+            EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                StringBuilder cls = new StringBuilder(128);
+                GetClassName(h, cls, cls.Capacity);
+                if (cls.ToString() != "Chrome_WidgetWin_1") return true;
+                StringBuilder title = new StringBuilder(512);
+                GetWindowText(h, title, title.Capacity);
+                string t = title.ToString();
+                if (t.IndexOf("塔科夫工具", StringComparison.Ordinal) < 0) return true;
+                bool helperTitle = t.IndexOf("塔科夫工具", StringComparison.Ordinal) >= 0;
+                bool topmost = (GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64() & WS_EX_TOPMOST) != 0;
+                RECT r;
+                if (!GetWindowRect(h, out r)) return true;
+                int area = Math.Max(0, r.Right - r.Left) * Math.Max(0, r.Bottom - r.Top);
+                bool better = best == IntPtr.Zero;
+                if (!better)
+                {
+                    if (helperTitle != bestIsHelperTitle) better = helperTitle;
+                    else if (topmost != bestIsTopmost) better = topmost;
+                    else if (area > bestArea) better = true;
+                }
+                if (better) { best = h; bestArea = area; bestIsHelperTitle = helperTitle; bestIsTopmost = topmost; }
+                return true;
+            }, IntPtr.Zero);
+            return best;
+        }
+
+        private static void FocusGame()
+        {
+            try
+            {
+                IntPtr game = FindGameWindow();
+                if (game == IntPtr.Zero) return;
+                if (GetForegroundWindow() == game) return;
+                uint fgPid;
+                uint targetPid;
+                uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out fgPid);
+                uint targetThread = GetWindowThreadProcessId(game, out targetPid);
+                uint cur = GetCurrentThreadId();
+                AttachThreadInput(cur, fgThread, true);
+                AttachThreadInput(cur, targetThread, true);
+                SetForegroundWindow(game);
+                AttachThreadInput(cur, targetThread, false);
+                AttachThreadInput(cur, fgThread, false);
+            }
+            catch { }
+        }
+
+        private const int GWL_EXSTYLE = -20;
+        private const int GWL_STYLE = -16;
+        private const long WS_THICKFRAME = 0x00040000L;
+        private const long WS_MAXIMIZEBOX = 0x00010000L;
+        private const long WS_EX_LAYERED = 0x80000L;
+        private const long WS_EX_TRANSPARENT = 0x20L;
+        private const long WS_EX_TOPMOST = 0x00000008L;
+        private const long WS_EX_NOACTIVATE = 0x08000000L;
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOZORDER = 0x0004;
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_FRAMECHANGED = 0x0020;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+        private const int SW_HIDE = 0;
+        private const int SW_SHOWNOACTIVATE = 4;
+        private const int SW_RESTORE = 9;
+        private const int SW_MAXIMIZE = 3;
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+        [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint crKey, byte bAlpha, uint dwFlags);
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+        [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT { public int Left, Top, Right, Bottom; }
+    }
+
+    internal static class OverlayLayout
+    {
+        // The small fixed-size overlays requested by the user: the red-box area
+        // at the upper-left of a 2560x1440 desktop.
+        public const int Width = 380;
+        public const int Height = 367;
+        public const int MarginLeft = 4;
+        public const int MarginTop = 8;
+        public const int ExpandedWidth = 570;
+        public const int ExpandedHeight = 980;
+    }
+
+    internal static class BrowserLocator
+    {
+        public static string Find()
+        {
+            List<string> candidates = new List<string>();
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe"))
+                {
+                    if (k != null) candidates.Add((k.GetValue("") as string) ?? "");
+                }
+            }
+            catch { }
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe"))
+                {
+                    if (k != null) candidates.Add((k.GetValue("") as string) ?? "");
+                }
+            }
+            catch { }
+            string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            candidates.Add(Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"));
+            candidates.Add(Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe"));
+            candidates.Add(Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"));
+            candidates.Add(Path.Combine(pf86, @"Google\Chrome\Application\chrome.exe"));
+            candidates.Add(Path.Combine(local, @"Google\Chrome\Application\chrome.exe"));
+            foreach (string c in candidates)
+            {
+                try { if (!string.IsNullOrEmpty(c) && File.Exists(c)) return c; } catch { }
+            }
+            return "";
+        }
+    }
+
+    internal static class BrowserLauncher
+    {
+        public static bool DiagCalled;
+        public static bool DiagProcessStarted;
+        public static int DiagPid;
+        public static int DiagEdgeCount = -1;
+        public static string DiagBrowser = "";
+        public static string DiagProfile = "";
+        public static string DiagArgs = "";
+        public static string DiagError = "";
+        public static string DiagException = "";
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        private const int SW_SHOW = 5;
+        private const int SW_RESTORE = 9;
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+
+        public static bool Launch(int port, out string error)
+        {
+            return Launch(port, out error, false, OverlayLayout.ExpandedWidth, OverlayLayout.ExpandedHeight);
+        }
+
+        public static bool Launch(int port, out string error, bool compact)
+        {
+            return Launch(port, out error, compact,
+                compact ? OverlayLayout.Width : OverlayLayout.ExpandedWidth,
+                compact ? OverlayLayout.Height : OverlayLayout.ExpandedHeight);
+        }
+
+        public static bool Launch(int port, out string error, bool compact, int windowWidth, int windowHeight,
+            int windowX = int.MinValue, int windowY = int.MinValue, bool startMaximized = false)
+        {
+            error = null;
+            DiagCalled = true;
+            try
+            {
+                string browser = BrowserLocator.Find();
+                DiagBrowser = browser ?? "";
+                if (string.IsNullOrEmpty(browser))
+                {
+                    error = "没有找到 Microsoft Edge 或 Google Chrome。请安装其中之一后重试。";
+                    DiagError = error;
+                    return false;
+                }
+                bool isEdge = Path.GetFileName(browser).IndexOf("msedge", StringComparison.OrdinalIgnoreCase) >= 0;
+                string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TarkovQuestOps", isEdge ? "EdgeProfile" : "ChromeProfile");
+                DiagProfile = profile;
+                Directory.CreateDirectory(profile);
+                Rectangle work = Screen.PrimaryScreen.WorkingArea;
+                int w = Math.Max(220, windowWidth);
+                int h = Math.Max(160, windowHeight);
+                int x = windowX == int.MinValue ? Math.Max(work.Left, work.Left + OverlayLayout.MarginLeft) : windowX;
+                int y = windowY == int.MinValue ? Math.Max(work.Top, work.Top + OverlayLayout.MarginTop) : windowY;
+                string url = "http://127.0.0.1:" + port + "/";
+                // Use a dedicated browser profile. With the user's default Edge profile,
+                // Edge may restore the previous session instead of opening the --app window.
+                string args = "--app=" + url
+                    + " --user-data-dir=\"" + profile + "\""
+                    + " --no-first-run --no-default-browser-check --disable-sync"
+                    + " --disable-features=msEdgeFirstRunExperience,msEdgeSyncPromo,msEdgeOnRamp"
+                    + " --disable-session-crashed-bubble --hide-crash-restore-bubble"
+                    + " --window-size=" + w + "," + h
+                    + " --window-position=" + x + "," + y
+                    + (startMaximized ? " --start-maximized" : "");
+                DiagArgs = args;
+                ProcessStartInfo psi = new ProcessStartInfo(browser, args);
+                // Launch through the Windows shell. Direct Process.Start of
+                // msedge can exit immediately on locked-down setups where the
+                // helper has restricted AppData access; ShellExecute works.
+                psi.UseShellExecute = true;
+                HelperLog.Write("Browser launch browser=" + browser + " profile=" + profile + " args=" + args);
+                Process launched = Process.Start(psi);
+                DiagProcessStarted = true;
+                DiagPid = launched == null ? 0 : launched.Id;
+                HelperLog.Write("Browser Process.Start returned pid=" + (launched == null ? "(null)" : launched.Id.ToString()));
+                if (launched != null)
+                {
+                    int launchedPid = launched.Id;
+                    Thread monitor = new Thread(delegate()
+                    {
+                        try
+                        {
+                            Thread.Sleep(3500);
+                            bool alive = false;
+                            try { Process.GetProcessById(launchedPid); alive = true; } catch { }
+                            DiagEdgeCount = Process.GetProcessesByName("msedge").Length;
+                            HelperLog.Write("Browser monitor pid=" + launchedPid + " alive=" + alive + " msedge_count=" + DiagEdgeCount);
+                        }
+                        catch { }
+                    });
+                    monitor.IsBackground = true;
+                    monitor.Start();
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                DiagException = ex.GetType().Name + ": " + ex.Message;
+                DiagError = "启动任务板窗口失败：" + ex.Message;
+                HelperLog.Write("Browser launch exception: " + ex);
+                error = "启动任务板窗口失败：" + ex.Message;
+                return false;
+            }
+        }
+
+        public static bool ActivateExistingWindow()
+        {
+            IntPtr best = IntPtr.Zero;
+            int bestArea = 0;
+            bool bestHelperTitle = false;
+            EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                StringBuilder cls = new StringBuilder(128);
+                GetClassName(h, cls, cls.Capacity);
+                if (cls.ToString() != "Chrome_WidgetWin_1") return true;
+                StringBuilder title = new StringBuilder(512);
+                GetWindowText(h, title, title.Capacity);
+                string t = title.ToString();
+                if (t.IndexOf("塔科夫工具", StringComparison.Ordinal) < 0) return true;
+                bool helperTitle = t.IndexOf("塔科夫工具", StringComparison.Ordinal) >= 0;
+                RECT r;
+                if (!GetWindowRect(h, out r)) return true;
+                int area = Math.Max(0, r.Right - r.Left) * Math.Max(0, r.Bottom - r.Top);
+                if (helperTitle && !bestHelperTitle) { best = h; bestArea = area; bestHelperTitle = true; }
+                else if (helperTitle == bestHelperTitle && area > bestArea) { best = h; bestArea = area; bestHelperTitle = helperTitle; }
+                return true;
+            }, IntPtr.Zero);
+            if (best == IntPtr.Zero) return false;
+            if (IsIconic(best)) ShowWindow(best, SW_RESTORE);
+            SetWindowPos(best, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            ShowWindow(best, SW_SHOW);
+            SetForegroundWindow(best);
+            return true;
+        }
+
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT { public int Left, Top, Right, Bottom; }
+    }
+
+    internal static class ExistingInstanceHelper
+    {
+        public static bool TryActivate(out string error)
+        {
+            error = null;
+            for (int port = 31777; port <= 31786; port++)
+            {
+                string status = GetStatus(port);
+                if (string.IsNullOrEmpty(status) || status.IndexOf("\"helper\":true", StringComparison.Ordinal) < 0) continue;
+                bool targetFound = status.IndexOf("\"targetFound\":true", StringComparison.Ordinal) >= 0;
+                if (targetFound && BrowserLauncher.ActivateExistingWindow()) return true;
+                string launchError;
+                bool compact = status.IndexOf("\"compactWindow\":true", StringComparison.Ordinal) >= 0;
+                HelperConfig geometry = ConfigStore.Load();
+                int launchWidth = compact ? geometry.CompactWindowWidth : geometry.NormalWindowWidth;
+                int launchHeight = compact ? geometry.CompactWindowHeight : geometry.NormalWindowHeight;
+                int launchX = compact ? geometry.CompactWindowX : geometry.NormalWindowX;
+                int launchY = compact ? geometry.CompactWindowY : geometry.NormalWindowY;
+                bool launchMaximized = compact ? geometry.CompactWindowMaximized : geometry.NormalWindowMaximized;
+                if (BrowserLauncher.Launch(port, out launchError, compact, launchWidth, launchHeight, launchX, launchY, launchMaximized)) return true;
+                error = launchError;
+                return false;
+            }
+            error = "助手已经在运行，但没有找到任务板服务。请从系统托盘的“显示 / 置顶任务板”重新打开窗口。";
+            return false;
+        }
+
+        private static string GetStatus(int port)
+        {
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/api/status");
+                req.Method = "GET";
+                req.Proxy = null;
+                req.Timeout = 700;
+                req.ReadWriteTimeout = 700;
+                using (WebResponse resp = req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    return sr.ReadToEnd();
+                }
+            }
+            catch { return null; }
+        }
+    }
+
+    internal class HotkeyWindow : NativeWindow, IDisposable
+    {
+        public event Action HotkeyPressed;
+        private bool _registered;
+        private uint _modifiers = DefaultModifiers;
+        private uint _vk = (uint)DefaultKey;
+        private const int WM_HOTKEY = 0x0312;
+        public const uint MOD_ALT = 0x0001;
+        public const uint MOD_CONTROL = 0x0002;
+        public const uint MOD_SHIFT = 0x0004;
+        public const uint MOD_WIN = 0x0008;
+        public const uint MOD_NOREPEAT = 0x4000;
+        public const uint DefaultModifiers = MOD_CONTROL | MOD_ALT;
+        public const int DefaultKey = 0x4C; // L
+        private const uint AllowedModifierMask = MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN;
+
+        public bool Registered { get { return _registered; } }
+
+        public HotkeyWindow()
+        {
+            CreateHandle(new CreateParams());
+        }
+
+        public static bool IsFunctionKey(int vk) { return vk >= 0x70 && vk <= 0x87; } // F1-F24
+
+        public static bool IsSupportedKey(int vk)
+        {
+            if (vk >= 0x41 && vk <= 0x5A) return true; // A-Z
+            if (vk >= 0x30 && vk <= 0x39) return true; // 0-9
+            if (IsFunctionKey(vk)) return true;
+            switch (vk)
+            {
+                case 0x20: case 0x09: case 0x0D: case 0x2D: case 0x2E:
+                case 0x24: case 0x23: case 0x21: case 0x22:
+                case 0x25: case 0x26: case 0x27: case 0x28:
+                    return true;
+            }
+            return false;
+        }
+
+        public static bool IsValidGesture(uint modifiers, int vk)
+        {
+            if ((modifiers & ~AllowedModifierMask) != 0) return false;
+            if (!IsSupportedKey(vk)) return false;
+            bool hasStrongModifier = (modifiers & (MOD_CONTROL | MOD_ALT | MOD_WIN)) != 0;
+            // A bare letter/digit/Shift+letter would hijack typing; F1-F24 may be used alone.
+            return hasStrongModifier || IsFunctionKey(vk);
+        }
+
+        public static string KeyName(int vk)
+        {
+            if (vk >= 0x41 && vk <= 0x5A) return ((char)vk).ToString();
+            if (vk >= 0x30 && vk <= 0x39) return ((char)vk).ToString();
+            if (IsFunctionKey(vk)) return "F" + (vk - 0x70 + 1);
+            switch (vk)
+            {
+                case 0x20: return "Space";
+                case 0x09: return "Tab";
+                case 0x0D: return "Enter";
+                case 0x2D: return "Insert";
+                case 0x2E: return "Delete";
+                case 0x24: return "Home";
+                case 0x23: return "End";
+                case 0x21: return "PageUp";
+                case 0x22: return "PageDown";
+                case 0x25: return "Left";
+                case 0x26: return "Up";
+                case 0x27: return "Right";
+                case 0x28: return "Down";
+            }
+            return null;
+        }
+
+        public static string Format(uint modifiers, int vk)
+        {
+            List<string> parts = new List<string>();
+            if ((modifiers & MOD_CONTROL) != 0) parts.Add("Ctrl");
+            if ((modifiers & MOD_ALT) != 0) parts.Add("Alt");
+            if ((modifiers & MOD_SHIFT) != 0) parts.Add("Shift");
+            if ((modifiers & MOD_WIN) != 0) parts.Add("Win");
+            string keyName = KeyName(vk);
+            if (keyName == null) return "(未知快捷键)";
+            parts.Add(keyName);
+            return string.Join("+", parts.ToArray());
+        }
+
+        public bool Register(uint modifiers, int key)
+        {
+            if (_registered && modifiers == _modifiers && (uint)key == _vk) return true;
+            uint oldModifiers = _modifiers;
+            uint oldVk = _vk;
+            bool hadOld = _registered;
+            try
+            {
+                if (hadOld) UnregisterHotKey(this.Handle, 1);
+                _registered = false;
+                bool ok = RegisterHotKey(this.Handle, 1, modifiers | MOD_NOREPEAT, (uint)key);
+                if (ok)
+                {
+                    _registered = true;
+                    _modifiers = modifiers;
+                    _vk = (uint)key;
+                    return true;
+                }
+                if (hadOld)
+                {
+                    _registered = RegisterHotKey(this.Handle, 1, oldModifiers | MOD_NOREPEAT, oldVk);
+                    _modifiers = oldModifiers;
+                    _vk = oldVk;
+                }
+                return false;
+            }
+            catch
+            {
+                _registered = false;
+                return false;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_HOTKEY)
+            {
+                Action handler = HotkeyPressed;
+                if (handler != null) handler();
+                return;
+            }
+            base.WndProc(ref m);
+        }
+        public void Dispose()
+        {
+            try { if (_registered) UnregisterHotKey(this.Handle, 1); } catch { }
+            try { DestroyHandle(); } catch { }
+            _registered = false;
+        }
+        [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+        [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    }
+
+    internal class HttpServer : IDisposable
+    {
+        private readonly HelperContext _ctx;
+        private TcpListener _listener;
+        private Thread _thread;
+        private volatile bool _stop;
+        public int Port { get; private set; }
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+
+        public HttpServer(HelperContext context)
+        {
+            _ctx = context;
+        }
+
+        public bool Start()
+        {
+            for (int p = 31777; p <= 31786; p++)
+            {
+                try
+                {
+                    TcpListener listener = new TcpListener(IPAddress.Loopback, p);
+                    listener.Start();
+                    _listener = listener;
+                    Port = p;
+                    _thread = new Thread(AcceptLoop);
+                    _thread.IsBackground = true;
+                    _thread.Start();
+                    return true;
+                }
+                catch { }
+            }
+            return false;
+        }
+
+        private void AcceptLoop()
+        {
+            while (!_stop)
+            {
+                try
+                {
+                    TcpClient client = _listener.AcceptTcpClient();
+                    ThreadPool.QueueUserWorkItem(HandleClient, client);
+                }
+                catch (SocketException)
+                {
+                    if (_stop) break;
+                }
+                catch { if (_stop) break; }
+            }
+        }
+
+        private void HandleClient(object state)
+        {
+            TcpClient client = (TcpClient)state;
+            try
+            {
+                using (client)
+                {
+                    client.ReceiveTimeout = 15000;
+                    client.SendTimeout = 15000;
+                    NetworkStream stream = client.GetStream();
+                    string header;
+                    byte[] body;
+                    if (!ReadRequest(stream, out header, out body)) return;
+                    string[] lines = header.Split(new string[] { "\r\n" }, StringSplitOptions.None);
+                    if (lines.Length == 0) return;
+                    string[] first = lines[0].Split(' ');
+                    if (first.Length < 2) return;
+                    string method = first[0].ToUpperInvariant();
+                    string path = first[1];
+                    int q = path.IndexOf('?');
+                    if (q >= 0) path = path.Substring(0, q);
+                    Dictionary<string, string> headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    for (int i = 1; i < lines.Length; i++)
+                    {
+                        int c = lines[i].IndexOf(':');
+                        if (c > 0) headers[lines[i].Substring(0, c).Trim()] = lines[i].Substring(c + 1).Trim();
+                    }
+                    string origin = "";
+                    if (headers.ContainsKey("Origin")) origin = headers["Origin"];
+                    bool sameOrigin = origin == "http://127.0.0.1:" + Port || origin == "http://localhost:" + Port;
+
+                    if (path == "/" || path == "/index.html")
+                    {
+                        ServePage(stream);
+                        return;
+                    }
+                    if (path == "/favicon.ico") { SendResponse(stream, 204, "No Content", "text/plain", new byte[0]); return; }
+                    if (path == "/api/status" && method == "GET")
+                    {
+                        Dictionary<string, object> st = new Dictionary<string, object>();
+                        st["helper"] = true;
+                    st["version"] = UpdateService.CurrentVersion;
+                        st["port"] = Port;
+                        st["locked"] = _ctx.Locked;
+                        st["targetFound"] = _ctx.TargetFound;
+                        st["readLogs"] = _ctx.ReadLogs;
+                        st["logPath"] = _ctx.LogsPath;
+                        st["logError"] = _ctx.LogsError;
+                        st["hotkeyOk"] = _ctx.HotkeyOk;
+                        st["hotkey"] = _ctx.HotkeyText;
+                        st["hotkeyModifiers"] = _ctx.HotkeyModifiers;
+                        st["hotkeyKey"] = _ctx.HotkeyKey;
+                        st["compactWindow"] = _ctx.CompactWindow;
+                        st["liveMap"] = _ctx.GetLiveMapStatus();
+                        st["keepTopmost"] = _ctx.KeepTopmost;
+                        st["windowOpacity"] = _ctx.WindowOpacity;
+                        st["windowOpacityActive"] = _ctx.WindowOpacityActive;
+                        st["windowOpacityDebug"] = _ctx.WindowOpacityDebug;
+                        st["timerTickCount"] = _ctx.TimerTickCount;
+                        st["gameFound"] = HelperContext.FindGameWindow() != IntPtr.Zero;
+                        st["screenshotDir"] = _ctx.ScreenshotDir;
+                        st["screenshotActive"] = _ctx.ScreenshotCaptureActive;
+                        st["screenshotCount"] = _ctx.ScreenshotNewCount;
+                        int screenshotTotal;
+                        long screenshotBytes;
+                        _ctx.GetScreenshotSummary(out screenshotTotal, out screenshotBytes);
+                        st["screenshotTotal"] = screenshotTotal;
+                        st["screenshotBytes"] = screenshotBytes;
+                        st["shotBatches"] = _ctx.GetShotBatches();
+                        st["logFile"] = HelperLog.LogFile;
+                        st["logWriteError"] = HelperLog.LastError;
+                        st["browserCalled"] = BrowserLauncher.DiagCalled;
+                        st["browserProcessStarted"] = BrowserLauncher.DiagProcessStarted;
+                        st["browserPid"] = BrowserLauncher.DiagPid;
+                        st["browserEdgeCount"] = BrowserLauncher.DiagEdgeCount;
+                        st["browserPath"] = BrowserLauncher.DiagBrowser;
+                        st["browserProfile"] = BrowserLauncher.DiagProfile;
+                        st["browserArgs"] = BrowserLauncher.DiagArgs;
+                        st["browserError"] = BrowserLauncher.DiagError;
+                        st["browserException"] = BrowserLauncher.DiagException;
+                        string lastMode = "";
+                        long lastTs = -1;
+                        List<LogEvent> evsForMode = _ctx.EventsSnapshot;
+                        foreach (LogEvent lv in evsForMode)
+                        {
+                            if (lv.ts >= lastTs) { lastTs = lv.ts; lastMode = lv.mode; }
+                        }
+                        st["lastMode"] = lastMode;
+                        SendJson(stream, 200, st);
+                        return;
+                    }
+                    if (path == "/api/log-progress" && method == "GET")
+                    {
+                        Dictionary<string, object> obj = new Dictionary<string, object>();
+                        List<LogEvent> evs = _ctx.EventsSnapshot;
+                        obj["events"] = evs;
+                        obj["logPath"] = _ctx.LogsPath;
+                        obj["logError"] = _ctx.LogsError;
+                        obj["readLogs"] = _ctx.ReadLogs;
+                        string lastMode = "";
+                        long lastTs = -1;
+                        foreach (LogEvent lv in evs)
+                        {
+                            if (lv.ts >= lastTs) { lastTs = lv.ts; lastMode = lv.mode; }
+                        }
+                        obj["lastMode"] = lastMode;
+                        SendJson(stream, 200, obj);
+                        return;
+                    }
+                    if (path == "/api/screenshot/start" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string startError;
+                        bool startOk = _ctx.StartScreenshotCapture(out startError);
+                        Dictionary<string, object> startResp = new Dictionary<string, object>();
+                        startResp["ok"] = startOk;
+                        startResp["error"] = startError ?? "";
+                        startResp["dir"] = _ctx.ScreenshotDir;
+                        SendJson(stream, 200, startResp);
+                        return;
+                    }
+                    if (path == "/api/screenshot/stop" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string stopError;
+                        bool stopOk = _ctx.StopScreenshotCapture(out stopError);
+                        Dictionary<string, object> stopResp = new Dictionary<string, object>();
+                        stopResp["dir"] = _ctx.ScreenshotDir;
+                        if (!stopOk)
+                        {
+                            stopResp["ok"] = false;
+                            stopResp["error"] = stopError ?? "";
+                            SendJson(stream, 200, stopResp);
+                            return;
+                        }
+                        Thread.Sleep(350);
+                        List<string> newFiles = _ctx.GetNewScreenshotPaths();
+                        if (newFiles.Count == 0)
+                        {
+                            stopResp["ok"] = false;
+                            stopResp["error"] = "没有检测到新的游戏截图。请先点“开始截图”，在游戏里按 F12 截图，再点“停止截图”。";
+                            stopResp["count"] = 0;
+                            SendJson(stream, 200, stopResp);
+                            return;
+                        }
+                        _ctx.RememberShotBatch(newFiles);
+                        List<ScreenshotFileResult> results = _ctx.AnalyzeScreenshots(newFiles);
+                        stopResp["ok"] = true;
+                        stopResp["count"] = results.Count;
+                        stopResp["screens"] = results;
+                        SendJson(stream, 200, stopResp);
+                        return;
+                    }
+                    if (path == "/api/screenshot/reread" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        Dictionary<string, object> rereadResp = new Dictionary<string, object>();
+                        rereadResp["dir"] = _ctx.ScreenshotDir;
+                        if (_ctx.ScreenshotCaptureActive)
+                        {
+                            rereadResp["ok"] = false;
+                            rereadResp["error"] = "截图监听还在进行中。请先点“停止截图”，再重新识别。";
+                            SendJson(stream, 200, rereadResp);
+                            return;
+                        }
+                        List<string> recentFiles = _ctx.GetRecentScreenshotPaths(20);
+                        HelperLog.Write("Screenshot reread requested, recent=" + recentFiles.Count);
+                        if (recentFiles.Count == 0)
+                        {
+                            rereadResp["ok"] = false;
+                            rereadResp["error"] = "截图目录里没有可识别的图片。";
+                            rereadResp["count"] = 0;
+                            SendJson(stream, 200, rereadResp);
+                            return;
+                        }
+                        List<ScreenshotFileResult> rereadResults = _ctx.AnalyzeScreenshots(recentFiles);
+                        rereadResp["ok"] = true;
+                        rereadResp["count"] = rereadResults.Count;
+                        rereadResp["screens"] = rereadResults;
+                        SendJson(stream, 200, rereadResp);
+                        return;
+                    }
+                    if (path == "/api/screenshot/reread-batch" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        Dictionary<string, object> batchResp = new Dictionary<string, object>();
+                        batchResp["dir"] = _ctx.ScreenshotDir;
+                        if (_ctx.ScreenshotCaptureActive)
+                        {
+                            batchResp["ok"] = false;
+                            batchResp["error"] = "截图监听还在进行中。请先点“停止截图”，再重读截图批次。";
+                            SendJson(stream, 200, batchResp);
+                            return;
+                        }
+                        string batchId = "";
+                        try
+                        {
+                            string bodyText = Encoding.UTF8.GetString(body ?? new byte[0]);
+                            Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
+                            if (data != null && data.ContainsKey("id")) batchId = Convert.ToString(data["id"]);
+                        }
+                        catch { }
+                        string batchNote;
+                        List<string> batchFiles = _ctx.GetShotBatchFiles(batchId, out batchNote);
+                        HelperLog.Write("Screenshot batch reread requested, id=" + batchId + ", files=" + batchFiles.Count + ", note=" + (batchNote ?? ""));
+                        if (batchFiles.Count == 0)
+                        {
+                            batchResp["ok"] = false;
+                            batchResp["error"] = batchNote ?? "找不到这个截图批次。";
+                            batchResp["count"] = 0;
+                            SendJson(stream, 200, batchResp);
+                            return;
+                        }
+                        List<ScreenshotFileResult> batchResults = _ctx.AnalyzeScreenshots(batchFiles);
+                        batchResp["ok"] = true;
+                        batchResp["count"] = batchResults.Count;
+                        batchResp["screens"] = batchResults;
+                        if (!string.IsNullOrEmpty(batchNote)) batchResp["note"] = batchNote;
+                        SendJson(stream, 200, batchResp);
+                        return;
+                    }
+                    if (path == "/api/screenshot/clear" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        Dictionary<string, object> clearResp = new Dictionary<string, object>();
+                        clearResp["dir"] = _ctx.ScreenshotDir;
+                        int clearedCount;
+                        long clearedBytes;
+                        int failedCount;
+                        string clearError;
+                        bool clearedOk = _ctx.ClearScreenshots(out clearedCount, out clearedBytes, out failedCount, out clearError);
+                        clearResp["ok"] = clearedOk;
+                        clearResp["deleted"] = clearedCount;
+                        clearResp["bytes"] = clearedBytes;
+                        clearResp["failed"] = failedCount;
+                        clearResp["error"] = clearError ?? "";
+                        HelperLog.Write("Screenshot clear requested, ok=" + clearedOk + ", deleted=" + clearedCount + ", failed=" + failedCount);
+                        SendJson(stream, 200, clearResp);
+                        return;
+                    }
+                    if (path == "/api/lock" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string error;
+                        bool ok = _ctx.LockOverlay(out error);
+                        SendJson(stream, ok ? 200 : 409, new Dictionary<string, object> { { "ok", ok }, { "error", error ?? "" }, { "locked", _ctx.Locked } });
+                        return;
+                    }
+                    if (path == "/api/unlock" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string error;
+                        bool ok = _ctx.UnlockOverlay(out error);
+                        SendJson(stream, 200, new Dictionary<string, object> { { "ok", ok }, { "locked", _ctx.Locked } });
+                        return;
+                    }
+                    if (path == "/api/hotkey" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        Dictionary<string, object> keyResp = new Dictionary<string, object>();
+                        bool keyOk = false;
+                        string keyError = null;
+                        try
+                        {
+                            string bodyText = Encoding.UTF8.GetString(body ?? new byte[0]);
+                            Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
+                            if (data == null || !data.ContainsKey("modifiers") || !data.ContainsKey("vk"))
+                            {
+                                keyError = "无效的快捷键数据。";
+                            }
+                            else
+                            {
+                                uint modifiers = Convert.ToUInt32(data["modifiers"], CultureInfo.InvariantCulture);
+                                int vk = Convert.ToInt32(data["vk"], CultureInfo.InvariantCulture);
+                                keyOk = _ctx.SetHotkey(modifiers, vk, out keyError);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            keyError = "无效的快捷键数据：" + ex.Message;
+                        }
+                        keyResp["ok"] = keyOk;
+                        keyResp["error"] = keyError ?? "";
+                        keyResp["hotkey"] = _ctx.HotkeyText;
+                        keyResp["hotkeyModifiers"] = _ctx.HotkeyModifiers;
+                        keyResp["hotkeyKey"] = _ctx.HotkeyKey;
+                        keyResp["hotkeyOk"] = _ctx.HotkeyOk;
+                        keyResp["compactWindow"] = _ctx.CompactWindow;
+                        SendJson(stream, 200, keyResp);
+                        return;
+                    }
+                    if (path == "/api/open-url" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string openError = null;
+                        bool openOk = false;
+                        try
+                        {
+                            string bodyText = Encoding.UTF8.GetString(body ?? new byte[0]);
+                            Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
+                            string url = data != null && data.ContainsKey("url") ? Convert.ToString(data["url"]) : "";
+                            Uri uri;
+                            if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps || !string.Equals(uri.Host, "www.eftarkov.com", StringComparison.OrdinalIgnoreCase))
+                            {
+                                openError = "只能打开 Wiki 链接。";
+                            }
+                            else
+                            {
+                                Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
+                                openOk = true;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            openError = "打开默认浏览器失败：" + ex.Message;
+                        }
+                        SendJson(stream, openOk ? 200 : 400, new Dictionary<string, object> { { "ok", openOk }, { "error", openError ?? "" } });
+                        return;
+                    }
+                    if (path == "/api/window-opacity" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        bool opacityOk = true;
+                        string opacityError = "";
+                        try
+                        {
+                            string bodyText = Encoding.UTF8.GetString(body ?? new byte[0]);
+                            Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
+                            object rawOpacity;
+                            if (data != null && data.TryGetValue("opacity", out rawOpacity))
+                            {
+                                int requested = Convert.ToInt32(rawOpacity);
+                                opacityOk = _ctx.SetWindowOpacity(requested, out opacityError);
+                            }
+                            object rawActive;
+                            if (data != null && data.TryGetValue("active", out rawActive))
+                            {
+                                _ctx.SetFocusOpacityActive(Convert.ToBoolean(rawActive), out opacityError);
+                            }
+                            if (data == null || (!data.ContainsKey("opacity") && !data.ContainsKey("active")))
+                            {
+                                opacityOk = false;
+                                opacityError = "缺少 opacity 或 active";
+                            }
+                        }
+                        catch (Exception ex) { opacityError = ex.Message; }
+                        SendJson(stream, 200, new Dictionary<string, object> {
+                            { "ok", opacityOk }, { "windowOpacity", _ctx.WindowOpacity },
+                            { "windowOpacityActive", _ctx.WindowOpacityActive }, { "error", opacityError ?? "" }
+                        });
+                        return;
+                    }
+                    if (path == "/api/update/check" && method == "GET")
+                    {
+                        SendJson(stream, 200, UpdateService.CheckForUpdates());
+                        return;
+                    }
+                    if (path == "/api/update/status" && method == "GET")
+                    {
+                        SendJson(stream, 200, UpdateService.GetStatus());
+                        return;
+                    }
+                    if (path == "/api/update/install" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string installError;
+                        bool installOk = _ctx.BeginUpdateInstall(out installError);
+                        Dictionary<string, object> installStatus = UpdateService.GetStatus();
+                        installStatus["ok"] = installOk;
+                        if (!string.IsNullOrEmpty(installError)) installStatus["error"] = installError;
+                        SendJson(stream, 200, installStatus);
+                        return;
+                    }
+                    if (path == "/api/config" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        try
+                        {
+                            string bodyText = Encoding.UTF8.GetString(body ?? new byte[0]);
+                            Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
+                            if (data != null && data.ContainsKey("readLogs"))
+                            {
+                                bool enabled = Convert.ToBoolean(data["readLogs"]);
+                                _ctx.SetReadLogs(enabled);
+                            }
+                        }
+                        catch { }
+                        SendJson(stream, 200, new Dictionary<string, object> { { "ok", true }, { "readLogs", _ctx.ReadLogs } });
+                        return;
+                    }
+                    if (path == "/api/select-logs" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        _ctx.SelectLogsFolderFromHttp();
+                        SendJson(stream, 200, new Dictionary<string, object> { { "ok", true }, { "logPath", _ctx.LogsPath } });
+                        return;
+                    }
+                    SendResponse(stream, 404, "Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Not found"));
+                }
+            }
+            catch { }
+        }
+
+        private static byte[] ReadEmbeddedPage()
+        {
+            using (Stream resource = typeof(HttpServer).Assembly.GetManifestResourceStream("TarkovQuestOpsPage.html"))
+            {
+                if (resource == null) return null;
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    resource.CopyTo(ms);
+                    return ms.ToArray();
+                }
+            }
+        }
+
+        private void ServePage(NetworkStream stream)
+        {
+            byte[] page = ReadEmbeddedPage();
+            if (page == null || page.Length == 0)
+            {
+                string msg = "助手 exe 缺少内嵌页面资源，请重新下载完整的“塔科夫工具.exe”。";
+                SendResponse(stream, 500, "Internal Server Error", "text/html; charset=utf-8", Encoding.UTF8.GetBytes("<html><body><h2>" + msg + "</h2></body></html>"));
+                return;
+            }
+            string html = Encoding.UTF8.GetString(page);
+            // Only the helper-served copy gets the identifiable window title.
+            html = Regex.Replace(html, "<title>.*?</title>", "<title>塔科夫工具</title>", RegexOptions.Singleline);
+            SendResponse(stream, 200, "OK", "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html));
+        }
+
+        private void SendJson(NetworkStream stream, int status, object obj)
+        {
+            string text = _json.Serialize(obj);
+            SendResponse(stream, status, status == 200 ? "OK" : "Error", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(text));
+        }
+
+        private static void SendResponse(NetworkStream stream, int status, string reason, string contentType, byte[] body)
+        {
+            try
+            {
+                StringBuilder head = new StringBuilder();
+                head.Append("HTTP/1.1 ").Append(status).Append(' ').Append(reason).Append("\r\n");
+                head.Append("Content-Type: ").Append(contentType).Append("\r\n");
+                head.Append("Content-Length: ").Append(body.Length).Append("\r\n");
+                head.Append("Cache-Control: no-store\r\n");
+                head.Append("X-Content-Type-Options: nosniff\r\n");
+                head.Append("Connection: close\r\n\r\n");
+                byte[] hb = Encoding.ASCII.GetBytes(head.ToString());
+                stream.Write(hb, 0, hb.Length);
+                if (body.Length > 0) stream.Write(body, 0, body.Length);
+                stream.Flush();
+            }
+            catch { }
+        }
+
+        private static bool ReadRequest(NetworkStream stream, out string header, out byte[] body)
+        {
+            header = "";
+            body = new byte[0];
+            MemoryStream ms = new MemoryStream();
+            byte[] buf = new byte[4096];
+            int headerEnd = -1;
+            int total = 0;
+            while (headerEnd < 0)
+            {
+                int n = stream.Read(buf, 0, buf.Length);
+                if (n <= 0) break;
+                ms.Write(buf, 0, n);
+                total += n;
+                byte[] arr = ms.ToArray();
+                headerEnd = FindHeaderEnd(arr);
+                if (total > 1024 * 1024) break;
+            }
+            if (headerEnd < 0) return false;
+            byte[] all = ms.ToArray();
+            header = Encoding.UTF8.GetString(all, 0, headerEnd);
+            int bodyStart = headerEnd + 4;
+            int contentLength = 0;
+            string[] lines = header.Split(new string[] { "\r\n" }, StringSplitOptions.None);
+            for (int i = 1; i < lines.Length; i++)
+            {
+                if (lines[i].StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                {
+                    int.TryParse(lines[i].Substring(15).Trim(), out contentLength);
+                    break;
+                }
+            }
+            using (MemoryStream bm = new MemoryStream())
+            {
+                int already = all.Length - bodyStart;
+                if (already > 0) bm.Write(all, bodyStart, already);
+                while (bm.Length < contentLength)
+                {
+                    int n = stream.Read(buf, 0, buf.Length);
+                    if (n <= 0) break;
+                    bm.Write(buf, 0, n);
+                }
+                body = bm.ToArray();
+            }
+            return true;
+        }
+
+        private static int FindHeaderEnd(byte[] data)
+        {
+            for (int i = 0; i <= data.Length - 4; i++)
+            {
+                if (data[i] == 13 && data[i + 1] == 10 && data[i + 2] == 13 && data[i + 3] == 10) return i;
+            }
+            return -1;
+        }
+
+        public void Stop()
+        {
+            _stop = true;
+            try { if (_listener != null) _listener.Stop(); } catch { }
+            try { if (_thread != null) _thread.Join(800); } catch { }
+        }
+
+        public void Dispose()
+        {
+            Stop();
+        }
+    }
+}

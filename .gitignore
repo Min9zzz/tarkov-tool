@@ -1,0 +1,24 @@
+# Build outputs
+/塔科夫工具.exe
+/塔科夫任务行动板.html
+/塔科夫悬浮窗助手.exe
+/塔科夫工具_单文件版/
+/TarkovQuestOpsData/
+*.zip
+*.exe
+!assets/*.ico
+
+# Local/runtime data
+/helper/TarkovQuestOpsData/
+/test/
+*.tmp
+*.tmp.*
+*_runner.log
+build_*.log
+package_release.log
+bundle.log
+node_check.log
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0c0e0f">
+  <title>塔科夫工具</title>
+  <link rel="icon" type="image/png" href="assets/tarkov-tool-favicon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#" aria-label="塔科夫工具首页" id="brand-link">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48"><path d="M24 6v36M6 24h36" stroke="currentColor" stroke-width="1.4" opacity=".45"/><circle cx="24" cy="24" r="11" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="m18.5 24.2 4 4 7.5-8.4" fill="none" stroke="#f3eddf" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="brand-copy">
+          <span class="brand-title">塔科夫工具</span>
+          <span class="brand-sub">TARKOV TOOL</span>
+        </span>
+      </a>
+
+      <nav class="main-tabs" role="tablist" aria-label="主要功能">
+        <button class="tab-btn is-active" id="tab-quests" data-tab="quests" role="tab" aria-selected="true" aria-controls="view-quests">
+          <span>任务清单</span><span class="tab-count" id="tab-count-quests"></span>
+        </button>
+        <button class="tab-btn" id="tab-prep" data-tab="prep" role="tab" aria-selected="false" aria-controls="view-prep">
+          <span>下图准备</span><span class="tab-count" id="tab-count-prep"></span>
+        </button>
+        <button class="tab-btn" id="tab-maps" data-tab="maps" role="tab" aria-selected="false" aria-controls="view-maps">
+          <span>全地图</span><span class="tab-count" id="tab-count-maps"></span>
+        </button>
+      </nav>
+
+      <div class="top-actions">
+        <div class="mode-switch" id="mode-switch" role="group" aria-label="游戏模式">
+          <button type="button" data-mode="pvp" aria-pressed="true">PVP</button>
+          <button type="button" data-mode="pve" aria-pressed="false">PVE</button>
+        </div>
+        <button class="profile-chip" id="profile-btn" type="button" title="编辑角色等级、阵营与商人等级" aria-label="打开行动档案设置">
+          <span class="profile-indicator" aria-hidden="true"></span>
+          <span class="profile-chip-copy">
+            <span class="profile-eyebrow">档案</span>
+            <span id="profile-chip-text">Lv.1 · USEC</span>
+          </span>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="helper-controls" id="helper-controls" hidden>
+    <span class="helper-dot" id="helper-dot" title="已连接桌面悬浮窗助手"></span>
+    <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-start-btn" title="开始监听游戏截图目录中的新 F12 截图；不会向游戏发送按键">开始截图</button>
+    <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-stop-btn" title="停止监听并开始识别本次新增的游戏截图" disabled>停止截图</button>
+    <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-reread-btn" title="重新识别截图目录里最近的 20 张游戏截图；只读取，不删除或移动文件">重新识别</button>
+    <button type="button" class="helper-btn helper-shot-btn" id="helper-shot-batches-btn" title="选择最近保留的 3 批截图中的一批重新识别" disabled>重读批次</button>
+    <button type="button" class="helper-btn helper-shot-btn helper-shot-clear-btn" id="helper-shot-clear-btn" title="永久删除游戏截图目录里的全部截图，清空批次记录；不会影响任务档案" disabled>清空截图</button>
+    <button type="button" class="helper-btn" id="helper-sync-btn" title="自动读取本地游戏日志并标记已完成任务">日志同步</button>
+    <button type="button" class="helper-btn helper-lock-btn" id="helper-lock-btn" title="锁定后鼠标会穿透网页，按当前快捷键解锁">锁定鼠标</button>
+  </div>
+
+  <section class="map-deck" id="map-deck" aria-label="行动地图选择">
+    <div class="map-deck-inner">
+      <div class="map-deck-head">
+        <span class="eyebrow">RAID MAP</span>
+        <span class="map-deck-hint">选择下一次要下的地图，可推进的任务会亮起</span>
+      </div>
+      <div class="map-rail" id="map-rail"></div>
+    </div>
+  </section>
+
+  <main class="page" id="main">
+    <section id="view-quests" class="view" role="tabpanel" aria-labelledby="tab-quests">
+      <div class="profile-banner" id="profile-banner" hidden>
+        <div class="profile-banner-icon" aria-hidden="true">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+        </div>
+        <div class="profile-banner-copy">
+          <strong>先把角色档案填完整，任务可做判断才会准</strong>
+          <span>当前按 Lv.1 / 全员 LL1 计算。把实际等级与商人等级填进去，前置、门槛和“可接取”会自动重算。</span>
+        </div>
+        <button type="button" class="primary-btn small" data-open-profile>完善档案</button>
+      </div>
+
+      <div class="page-head">
+        <div class="page-head-copy">
+          <p class="eyebrow">QUEST LOG</p>
+          <h1>任务清单</h1>
+          <p class="lede">做过就勾选，没做过就留着。点开任务能看到 Wiki 原文目标、钥匙、携带物和前置条件。</p>
+        </div>
+        <div class="summary-panel" id="summary-panel" aria-label="当前模式进度概览"></div>
+      </div>
+
+      <div class="quests-layout">
+        <aside class="filters" id="filters" aria-label="任务筛选">
+          <div class="filters-head">
+            <div>
+              <p class="eyebrow">FILTER</p>
+              <h2>筛选任务</h2>
+            </div>
+            <button class="icon-btn filters-toggle" id="filters-toggle" type="button" aria-expanded="false" aria-controls="filters-body">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+              <span>筛选</span>
+            </button>
+          </div>
+          <div class="filters-body" id="filters-body">
+            <div class="field search-field">
+              <label for="search-input">搜索</label>
+              <div class="search-wrap">
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                <input type="search" id="search-input" placeholder="任务名、目标、钥匙、物品…" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="status-select">完成状态</label>
+              <select id="status-select">
+                <option value="all">全部任务</option>
+                <option value="incomplete">未完成（含未解锁）</option>
+                <option value="ready">可接取</option>
+                <option value="tracked">已接取 / 追踪中</option>
+                <option value="locked">未解锁（前置未齐）</option>
+                <option value="done">已完成</option>
+                <option value="failed">已失败</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="trader-select">商人</label>
+              <select id="trader-select">
+                <option value="">全部商人</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="sort-select">排序方式</label>
+              <select id="sort-select">
+                <option value="level-asc">等级从低到高</option>
+                <option value="level-desc">等级从高到低</option>
+                <option value="smart">推荐（进行中 / 可接取优先）</option>
+                <option value="trader">按商人分类</option>
+                <option value="name">按任务名称</option>
+              </select>
+            </div>
+
+            <div class="filter-checks">
+              <label class="check-row">
+                <input type="checkbox" id="filter-core">
+                <span class="check-box" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span>
+                <span>只看核心任务</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="filter-kappa">
+                <span class="check-box" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span>
+                <span>只看 Kappa 任务</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="filter-keys">
+                <span class="check-box" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span>
+                <span>有钥匙需求</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="filter-items">
+                <span class="check-box" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span>
+                <span>有物品需求</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="filter-map">
+                <span class="check-box" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span>
+                <span>仅看 <b id="filter-map-name">海关</b> 可推进</span>
+              </label>
+            </div>
+
+            <button type="button" class="ghost-btn filter-clear" id="clear-filters-btn">清空全部筛选</button>
+            <p class="filter-note">“可接取”按右上角档案中的等级、阵营、商人等级与前置任务计算。</p>
+          </div>
+        </aside>
+
+        <section class="results" aria-label="任务结果">
+          <div class="results-head">
+            <div class="results-copy">
+              <span id="results-count" class="results-count"></span>
+              <span id="results-map-hint" class="results-map-hint"></span>
+            </div>
+            <button type="button" class="ghost-btn mobile-filter-clear" id="mobile-filter-btn" data-open-filters>筛选</button>
+          </div>
+          <div id="task-list" class="task-list"></div>
+          <div id="load-more-wrap" class="load-more-wrap" hidden>
+            <button type="button" class="secondary-btn" id="load-more-btn">加载更多任务</button>
+          </div>
+          <div class="empty-state" id="task-empty" hidden>
+            <div class="empty-icon" aria-hidden="true">
+              <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            </div>
+            <h3>没有符合条件的任务</h3>
+            <p>换个关键词，或者清空筛选条件再试一次。</p>
+            <button type="button" class="primary-btn small" id="empty-clear-btn">清空筛选</button>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-prep" class="view" role="tabpanel" aria-labelledby="tab-prep" hidden>
+      <div id="prep-content"></div>
+    </section>
+
+    <section id="view-maps" class="view" role="tabpanel" aria-labelledby="tab-maps" hidden>
+      <div id="maps-content"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>数据来源：逃离塔科夫中文 Wiki（任务详情、地图底图与地图标注）+ Tarkov.dev 社区数据库（前置 / 门槛 / 钥匙 / 奖励）。任务和地图会随游戏更新变动。</span>
+    <span>进度只保存在本机浏览器中。</span>
+  </footer>
+</div>
+
+<div id="drawer-root"></div>
+<div id="modal-root"></div>
+<div id="toast-root" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+<div id="update-notice" class="update-notice" hidden>
+  <div class="update-notice-card" role="dialog" aria-modal="true" aria-labelledby="update-notice-title">
+    <div class="update-notice-head">
+      <div>
+        <p class="eyebrow">UPDATE AVAILABLE</p>
+        <h2 id="update-notice-title">发现新版本</h2>
+      </div>
+      <button type="button" class="update-notice-x" data-update-dismiss aria-label="关闭更新通知" title="关闭此版本的更新通知">×</button>
+    </div>
+    <div class="update-notice-version">
+      <strong id="update-latest-version"></strong>
+      <span>当前版本 <span id="update-current-version"></span></span>
+    </div>
+    <p id="update-published" class="update-notice-meta"></p>
+    <div id="update-notes" class="update-notice-notes"></div>
+    <div id="update-progress" class="update-progress" hidden>
+      <div class="update-progress-track"><div id="update-progress-bar" class="update-progress-bar"></div></div>
+      <span id="update-progress-text"></span>
+    </div>
+    <p id="update-error" class="update-notice-error" role="alert" hidden></p>
+    <div class="update-notice-actions">
+      <a id="update-release-link" class="ghost-btn update-release-link" target="_blank" rel="noopener noreferrer">GitHub 发布页</a>
+      <button type="button" class="ghost-btn" data-update-dismiss>关闭通知</button>
+      <button type="button" class="primary-btn" id="update-install-btn">立即更新</button>
+    </div>
+  </div>
+</div>
+<div class="bg-opacity-dock" id="bg-opacity-dock">
+  <button type="button" class="bg-opacity-arrow" id="bg-opacity-arrow" aria-expanded="false" aria-controls="bg-opacity-panel" title="展开背景透明度控制" aria-label="展开背景透明度控制">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+  </button>
+  <div class="bg-opacity-panel" id="bg-opacity-panel" hidden>
+    <span class="bg-opacity-panel-title">背景透明度</span>
+    <input type="range" data-bg-opacity-range min="0" max="80" step="5" value="0" aria-label="背景透明度">
+    <output class="bg-opacity-value" data-bg-opacity-value>0%</output>
+    <button type="button" class="bg-opacity-close" data-bg-opacity-close title="收起背景透明度控制" aria-label="收起背景透明度控制">×</button>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="maps.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

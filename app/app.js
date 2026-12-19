@@ -1,0 +1,3793 @@
+(() => {
+  'use strict';
+
+  const DATA = window.EFT_DATA;
+  if (!DATA) {
+    document.getElementById('app').innerHTML = '<div style="padding:40px;color:#e8e4d9;font-family:sans-serif">数据文件没有加载成功。请确认 data.js 与 index.html 在同一个文件夹中。</div>';
+    return;
+  }
+
+  const MODES = ['pvp', 'pve'];
+  const MODE_LABELS = { pvp: 'PVP', pve: 'PVE' };
+  const STORAGE_KEY = 'tarkov-quest-ops-v1';
+  const MAP_LABEL_STORAGE_KEY = 'tarkov-quest-ops-map-labels-v1';
+  const FOCUS_LIST_AUTO_COLLAPSE_MS = 3000;
+  const FENCE_ID = '579dc571d53a0658a154fbec';
+  const MAP_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m]));
+  const MAP_NAME_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m.n]));
+  const TRADER_BY_ID = Object.fromEntries(DATA.traders.map(t => [t.id, t]));
+  const TRADER_INDEX = Object.fromEntries(DATA.traders.map((t, i) => [t.id, i]));
+  const TRADER_IMG = id => 'https://assets.tarkov.dev/' + id + '.webp';
+  const ITEMS = DATA.items || {};
+  const EFT_MAPS = (window.EFT_MAPS && Array.isArray(window.EFT_MAPS.maps)) ? window.EFT_MAPS : { maps: [], assets: {}, icons: {}, thumbs: {}, sourceName: '逃离塔科夫中文Wiki', sourceBase: 'https://www.eftarkov.com', sourceIndex: 'https://www.eftarkov.com/map', generatedAt: '' };
+  const WIKI_MAP_BY_ID = Object.fromEntries(EFT_MAPS.maps.map(m => [m.id, m]));
+  const mapSvgUrlCache = new Map();
+  const HOTKEY_BINDINGS = {
+    lock: { label: '鼠标锁定 / 解锁', description: '锁定后网页鼠标穿透、不会误点；用于在锁定与可操作之间切换。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' }
+  };
+  const HOTKEY_KEY_CHOICES = (() => {
+    const choices = [];
+    for (let i = 0; i < 26; i++) choices.push({ vk: 65 + i, label: String.fromCharCode(65 + i) });
+    for (let i = 0; i < 10; i++) choices.push({ vk: 48 + i, label: String(i) });
+    for (let i = 1; i <= 12; i++) choices.push({ vk: 111 + i, label: 'F' + i });
+    [[32, 'Space'], [9, 'Tab'], [13, 'Enter'], [45, 'Insert'], [46, 'Delete'], [36, 'Home'], [35, 'End'], [33, 'PageUp'], [34, 'PageDown'], [37, 'Left'], [38, 'Up'], [39, 'Right'], [40, 'Down']]
+      .forEach(item => choices.push({ vk: item[0], label: item[1] }));
+    return choices;
+  })();
+
+  const ICONS = {
+    check: '<path d="m5 12 4 4L19 6"/>',
+    target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+    map: '<path d="M14.1 5.6a2 2 0 0 0 1.8 0l3.7-1.8A1 1 0 0 1 21 4.6v12.8a1 1 0 0 1-.6.9l-4.5 2.3a2 2 0 0 1-1.8 0l-4.2-2.1a2 2 0 0 0-1.8 0l-3.7 1.8A1 1 0 0 1 3 19.4V6.6a1 1 0 0 1 .6-.9l4.5-2.3a2 2 0 0 1 1.8 0z"/><path d="M15 5.8v15M9 3.2v15"/>',
+    key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
+    box: '<path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    pin: '<path d="M12 17v5"/><path d="M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1z"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    flag: '<path d="M5 21V4"/><path d="M5 5h12l-3 4 3 4H5"/>',
+    alert: '<path d="M12 3 2.5 20h19z"/><path d="M12 9v5"/><path d="M12 17h.01"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    chevron: '<path d="m6 9 6 6 6-6"/>',
+    chevronRight: '<path d="m9 6 6 6-6 6"/>',
+    arrowLeft: '<path d="M19 12H5"/><path d="m11 18-6-6 6-6"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+    external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    backpack: '<path d="M6 8a6 6 0 0 1 12 0v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/><path d="M9 8V5a3 3 0 0 1 6 0v3"/><path d="M9 13h6"/><path d="M9 17h6"/>',
+    download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+    upload: '<path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/>',
+    trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="m6 7 1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 15-6l3 3"/><path d="M21 3v6h-6"/><path d="M21 12a9 9 0 0 1-15 6l-3-3"/><path d="M3 21v-6h6"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+    gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 1.9"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+    shield: '<path d="M12 3 4.5 6v6c0 4.5 3 7.5 7.5 9 4.5-1.5 7.5-4.5 7.5-9V6z"/>',
+    unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>'
+  };
+
+  function icon(name, cls = '') {
+    return `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.info}</svg>`;
+  }
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+  function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+  function numberFormat(n) { return new Intl.NumberFormat('zh-CN').format(Number(n) || 0); }
+  function formatByteSize(bytes) {
+    const n = Math.max(0, Number(bytes) || 0);
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return Math.round(n) + ' B';
+  }
+  function repText(v) { const n = Number(v); return Number.isInteger(n) ? String(n) : n.toFixed(1); }
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  function traderName(id) { return (TRADER_BY_ID[id] && TRADER_BY_ID[id].n) || '未知商人'; }
+  function mapName(key) { return key === 'all' ? '全地图' : (MAP_NAME_BY_KEY[key] || '未知地图'); }
+  function itemInfo(id) { return ITEMS[id] || { n: id || '未知物品', i: '' }; }
+  function itemName(id) { return itemInfo(id).n; }
+  function itemImage(id) { return itemInfo(id).i || ''; }
+  function traderAvatar(id, cls = '') {
+    const name = traderName(id);
+    return `<span class="avatar ${cls}" title="${esc(name)}"><span class="avatar-fallback">${esc((name || '?').slice(0, 1))}</span><img src="${esc(TRADER_IMG(id))}" alt="" loading="lazy" onerror="this.remove()"></span>`;
+  }
+  function itemIconHTML(id, cls = '') {
+    const info = itemInfo(id);
+    const img = info.i ? `<img src="${esc(info.i)}" alt="" loading="lazy" onerror="this.remove()">` : '';
+    return `<span class="item-icon ${cls}">${img}${icon('box')}</span>`;
+  }
+  function packIconHTML(ids, cls = '') {
+    const shown = (ids || []).slice(0, 2);
+    const multi = shown.length > 1;
+    const imgs = shown.map(id => {
+      const url = itemImage(id);
+      return url ? `<img src="${esc(url)}" alt="" loading="lazy" onerror="this.remove()">` : '';
+    }).join('');
+    return `<span class="pack-icon ${multi ? 'multi' : ''} ${cls}">${imgs}${icon('box')}</span>`;
+  }
+  function mapLabelOf(t) {
+    if (t.mapLabel) return t.mapLabel;
+    if (t.maps && t.maps.length) return t.maps.map(mapName).join('、');
+    return '不限制地图';
+  }
+  function statusText(status) {
+    return { ready: '可接取', tracked: '已接取', locked: '未解锁', done: '已完成', failed: '已失败' }[status] || status;
+  }
+
+  /* ------------------------------------------------------------------------
+     State & derived data
+     ------------------------------------------------------------------------ */
+  function defaultProfile() {
+    const ll = {};
+    DATA.traders.forEach(t => { ll[t.id] = 1; });
+    return { level: 1, faction: 'USEC', fenceRep: 0, ll, configured: false };
+  }
+  function defaultState() {
+    return {
+      mode: 'pvp',
+      tab: 'quests',
+      maps: { pvp: 'customs', pve: 'customs' },
+      profiles: { pvp: defaultProfile(), pve: defaultProfile() },
+      done: { pvp: {}, pve: {} },
+      tracked: { pvp: {}, pve: {} },
+      failed: { pvp: {}, pve: {} },
+      pack: { pvp: {}, pve: {} },
+      synced: {}
+    };
+  }
+
+  function normalizeSavedState(raw) {
+    const out = defaultState();
+    if (!raw || typeof raw !== 'object') return out;
+    const src = raw.data && typeof raw.data === 'object' ? raw.data : raw;
+    if (MODES.includes(src.mode)) out.mode = src.mode;
+    if (src.tab === 'prep' || src.tab === 'quests' || src.tab === 'maps') out.tab = src.tab;
+    MODES.forEach(mode => {
+      if (src.maps && typeof src.maps[mode] === 'string' && (src.maps[mode] === 'all' || MAP_BY_KEY[src.maps[mode]])) out.maps[mode] = src.maps[mode];
+      const p = src.profiles && src.profiles[mode];
+      if (p && typeof p === 'object') {
+        if (Number.isFinite(Number(p.level))) out.profiles[mode].level = clamp(Math.round(Number(p.level)), 1, 99);
+        if (p.faction === 'BEAR' || p.faction === 'USEC') out.profiles[mode].faction = p.faction;
+        if (Number.isFinite(Number(p.fenceRep))) out.profiles[mode].fenceRep = Number(p.fenceRep);
+        out.profiles[mode].configured = !!p.configured;
+        if (p.ll && typeof p.ll === 'object') DATA.traders.forEach(t => {
+          const v = Number(p.ll[t.id]);
+          if (Number.isFinite(v)) out.profiles[mode].ll[t.id] = clamp(Math.round(v), 1, 4);
+        });
+      }
+      ['done', 'tracked', 'failed'].forEach(key => {
+        const srcMap = src[key] && src[key][mode];
+        if (srcMap && typeof srcMap === 'object') {
+          const tasks = DATA.tasks[mode] || {};
+          Object.keys(srcMap).forEach(id => { if (srcMap[id] && tasks[id]) out[key][mode][id] = true; });
+        }
+      });
+      if (src.pack && src.pack[mode] && typeof src.pack[mode] === 'object') {
+        const pm = src.pack[mode];
+        Object.keys(pm).forEach(mk => {
+          if (MAP_BY_KEY[mk] && pm[mk] && typeof pm[mk] === 'object') {
+            out.pack[mode][mk] = {};
+            Object.keys(pm[mk]).forEach(k => { if (pm[mk][k]) out.pack[mode][mk][k] = true; });
+          }
+        });
+      }
+    });
+    if (src.synced && typeof src.synced === 'object') {
+      Object.keys(src.synced).forEach(k => { if (src.synced[k]) out.synced[k] = true; });
+    }
+    return out;
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      return normalizeSavedState(JSON.parse(raw));
+    } catch (err) {
+      console.warn('读取本地进度失败', err);
+      return defaultState();
+    }
+  }
+  function exportableState(s = state) {
+    return {
+      mode: s.mode, tab: s.tab, maps: s.maps, profiles: s.profiles,
+      done: s.done, tracked: s.tracked, failed: s.failed, pack: s.pack, synced: s.synced
+    };
+  }
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(exportableState())); }
+    catch (err) { console.warn('保存本地进度失败', err); }
+  }
+
+  let hadSavedState = false;
+  try { hadSavedState = !!localStorage.getItem(STORAGE_KEY); } catch (err) {}
+  let state = loadState();
+  let derived = null;
+  const ui = {
+    filters: { status: 'all', trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false },
+    limit: 40,
+    drawerId: null,
+    drawerStack: [],
+    drawerScroll: 0,
+    modal: null,
+    lastFocus: null,
+    searchCache: { pvp: {}, pve: {} },
+    helper: null,
+    helperStatusTimer: null,
+    helperLogTimer: null,
+    helperLogBusy: false,
+    bgOpacityTimer: null,
+    bgOpacityApplySeq: 0,
+    bgOpacityValue: 0,
+    bgOpacityPending: false,
+    bgOpacityDockOpen: false,
+    bgOpacityDockTimer: null,
+    focusOpacitySyncPending: null,
+    updateCheckStarted: false,
+    updateChecking: false,
+    updateInfo: null,
+    updateInstalling: false,
+    updatePollTimer: null,
+    screenshotBusy: false,
+    profilePrefill: null,
+    mapView: null,
+    mapRenderedKey: '',
+    mapImageSeq: 0,
+    mapDrag: null,
+    mapResizeTimer: null,
+    mapLabelSelections: loadMapLabelSelections(),
+    mapLabelListOpen: false,
+    listCollapseTimers: {},
+    playerFix: null,
+    liveMapSession: '',
+    liveMapHandledSeq: 0,
+    raidFocus: false,
+    raidFocusMapKey: '',
+    raidFocusTaskIds: [],
+    raidExpandedTaskIds: [],
+    raidSidebarCollapsed: true,
+    packExpandedKeys: [],
+    packExpandedContext: '',
+    packExtraOpen: false
+  };
+
+  function currentMode() { return state.mode; }
+  function currentMap() { return state.maps[state.mode] || 'customs'; }
+  function activeCountForMap(key) { return key === 'all' ? (derived.allCount || 0) : (derived.mapCounts[key] || 0); }
+  function currentProfile() { return state.profiles[state.mode]; }
+  function currentTasks() { return DATA.tasks[state.mode]; }
+  function currentOrder() { return DATA.order[state.mode] || []; }
+  function isDone(id) { return !!state.done[currentMode()][id]; }
+  function isTracked(id) { return !!state.tracked[currentMode()][id]; }
+  function isFailed(id) { return !!state.failed[currentMode()][id]; }
+
+  function objectiveApplies(o, mapKey) {
+    if (!o || !o.raid) return false;
+    if (mapKey === 'all') return true;
+    return !o.maps || o.maps.length === 0 || o.maps.includes(mapKey);
+  }
+  function taskAppliesToMap(t, mapKey) {
+    if (mapKey === 'all') {
+      if (t.obj && t.obj.length) return t.obj.some(o => o.raid);
+      return true;
+    }
+    if (t.obj && t.obj.length) return t.obj.some(o => objectiveApplies(o, mapKey));
+    return !t.maps || t.maps.length === 0 || t.maps.includes(mapKey);
+  }
+  function isNonRaidTask(t) {
+    return !!(t.obj && t.obj.length) && !t.obj.some(o => o.raid);
+  }
+  function applicableObjectives(t, mapKey) {
+    if (!t.obj || !t.obj.length) return [];
+    return t.obj.filter(o => objectiveApplies(o, mapKey));
+  }
+  function objectivePlain(o) {
+    return o.t + (o.n ? ` ×${o.n}` : '');
+  }
+  function objectiveTextHTML(o) {
+    return esc(o.t) + (o.n ? ` <span class="obj-extra">×${o.n}</span>` : '');
+  }
+
+  function compareRep(value, op, target) {
+    if (op === '>=') return value >= target;
+    if (op === '>') return value > target;
+    if (op === '<=') return value <= target;
+    if (op === '<') return value < target;
+    if (op === '==') return value === target;
+    return true;
+  }
+
+  function reqInfo(r, ctx) {
+    const pt = ctx.tasks[r.id];
+    if (!pt) {
+      return { missing: true, ok: true, name: r.name || '未知任务', state: '需确认', stateClass: 'info', reason: '', stateRaw: '' };
+    }
+    const st = (r.st && r.st.length) ? r.st : ['complete'];
+    const hasC = st.includes('complete'), hasA = st.includes('active'), hasF = st.includes('failed');
+    const done = !!ctx.done[r.id], failed = !!ctx.failed[r.id];
+    const active = !!ctx.active.has(r.id) && !done && !failed;
+    const ok = (hasC && done) || (hasA && active) || (hasF && failed);
+    let state = '', reason = '', stateRaw = '';
+    if (hasF && !hasC && !hasA) {
+      state = failed ? '已失败' : '需前置失败';
+      reason = failed ? '' : `需让前置「${pt.name}」处于失败状态`;
+      stateRaw = failed ? 'failed' : '';
+    } else if (hasC && !hasA && !hasF) {
+      state = done ? '已完成' : '未完成';
+      reason = done ? '' : `完成前置「${pt.name}」`;
+      stateRaw = done ? 'complete' : '';
+    } else if (hasA && !hasC && !hasF) {
+      state = done ? '已完成（需保持进行中）' : (active ? '进行中' : '未接取');
+      reason = done ? `需保持前置「${pt.name}」进行中，但它已完成` : (active ? '' : `接取前置「${pt.name}」`);
+      stateRaw = done ? 'complete' : (active ? 'active' : '');
+    } else if (hasC && hasA && !hasF) {
+      state = done ? '已完成' : (active ? '进行中' : '待满足');
+      reason = (done || active) ? '' : `完成或接取前置「${pt.name}」`;
+      stateRaw = done ? 'complete' : (active ? 'active' : '');
+    } else if (hasC && hasF && !hasA) {
+      state = done ? '已完成' : (failed ? '已失败' : '待满足');
+      reason = (done || failed) ? '' : `完成前置「${pt.name}」（或使其失败）`;
+      stateRaw = done ? 'complete' : (failed ? 'failed' : '');
+    } else {
+      state = ok ? '已满足' : '待满足';
+      reason = ok ? '' : `满足前置「${pt.name}」的条件`;
+    }
+    return { missing: false, ok, pt, name: pt.name, state, stateClass: ok ? 'ok' : 'no', reason, stateRaw };
+  }
+
+  function evalGate(t, ctx) {
+    const reasons = [];
+    const warnings = [];
+    const p = ctx.profile;
+    if (p.level < t.lv) reasons.push({ k: 'lv', text: `等级需达到 ${t.lv}（当前 ${p.level}）` });
+    if (t.fac && t.fac !== p.faction) reasons.push({ k: 'fac', text: `仅限 ${t.fac} 角色（当前 ${p.faction}）` });
+    const ownLL = p.ll[t.tr] == null ? 1 : p.ll[t.tr];
+    if (ownLL < t.ll) reasons.push({ k: 'll', text: `${traderName(t.tr)} 需 LL${t.ll}（当前 LL${ownLL}）` });
+    (t.otherLL || []).forEach(x => {
+      const cur = p.ll[x.tr] == null ? 1 : p.ll[x.tr];
+      if (cur < Number(x.v)) reasons.push({ k: 'll', text: `${traderName(x.tr)} 需 LL${x.v}（当前 LL${cur}）` });
+    });
+    (t.rep || []).forEach(x => {
+      if (x.tr === FENCE_ID) {
+        if (!compareRep(p.fenceRep, x.cmp || '>=', Number(x.v))) reasons.push({ k: 'rep', text: `Fence 声望需 ${x.cmp || '>='} ${repText(x.v)}（当前 ${repText(p.fenceRep)}）` });
+      } else {
+        warnings.push(`还需满足 ${traderName(x.tr)} 声望 ${x.cmp || '>='} ${repText(x.v)}`);
+      }
+    });
+    (t.req || []).forEach(r => {
+      const info = reqInfo(r, ctx);
+      if (info.missing) warnings.push(`前置「${info.name}」未包含在当前模式数据中，未计入门槛`);
+      else if (!info.ok) reasons.push({ k: 'task', text: info.reason });
+    });
+    return { ok: reasons.length === 0, reasons, warnings };
+  }
+
+  function computeDerived() {
+    const mode = state.mode;
+    const tasks = DATA.tasks[mode] || {};
+    const order = (DATA.order[mode] || []).filter(id => tasks[id]);
+    const done = state.done[mode], tracked = state.tracked[mode], failed = state.failed[mode];
+    const profile = state.profiles[mode];
+    const ctx = { tasks, done, tracked, failed, profile, active: new Set(), gates: {} };
+    order.forEach(id => { if (tracked[id] && !done[id] && !failed[id]) ctx.active.add(id); });
+    let changed = true, guard = 0;
+    while (changed && guard < 3000) {
+      changed = false; guard++;
+      order.forEach(id => {
+        if (done[id] || failed[id] || ctx.active.has(id)) return;
+        if (evalGate(tasks[id], ctx).ok) { ctx.active.add(id); changed = true; }
+      });
+    }
+    const status = {};
+    order.forEach(id => {
+      if (done[id]) status[id] = 'done';
+      else if (failed[id]) status[id] = 'failed';
+      else if (ctx.active.has(id)) status[id] = tracked[id] ? 'tracked' : 'ready';
+      else status[id] = 'locked';
+    });
+    ctx.status = status;
+    order.forEach(id => { ctx.gates[id] = evalGate(tasks[id], ctx); });
+    const mapCounts = {};
+    DATA.maps.forEach(m => { mapCounts[m.k] = 0; });
+    let ready = 0, trackedCount = 0, doneCount = 0, failedCount = 0, lockedCount = 0, allCount = 0;
+    order.forEach(id => {
+      const st = status[id];
+      if (st === 'ready') ready++;
+      else if (st === 'tracked') trackedCount++;
+      else if (st === 'done') doneCount++;
+      else if (st === 'failed') failedCount++;
+      else lockedCount++;
+      if (st === 'ready' || st === 'tracked') {
+        DATA.maps.forEach(m => { if (taskAppliesToMap(tasks[id], m.k)) mapCounts[m.k]++; });
+        if (taskAppliesToMap(tasks[id], 'all')) allCount++;
+      }
+    });
+    ctx.order = order;
+    ctx.mapCounts = mapCounts;
+    ctx.ready = ready;
+    ctx.trackedCount = trackedCount;
+    ctx.doneCount = doneCount;
+    ctx.failedCount = failedCount;
+    ctx.lockedCount = lockedCount;
+    ctx.allCount = allCount;
+    ctx.mode = mode;
+    ctx.currentMap = state.maps[mode] || 'customs';
+    return ctx;
+  }
+
+  function recompute() { derived = computeDerived(); }
+  function statusOf(id) { return derived.status[id] || 'locked'; }
+  function gateOf(id) { return derived.gates[id] || { ok: false, reasons: [], warnings: [] }; }
+  function isMapActionable(t) { const st = statusOf(t.id); return (st === 'ready' || st === 'tracked') && taskAppliesToMap(t, currentMap()); }
+
+  /* ------------------------------------------------------------------------
+     Filtering and sorting
+     ------------------------------------------------------------------------ */
+  function taskHaystack(t) {
+    const mode = state.mode;
+    if (ui.searchCache[mode][t.id]) return ui.searchCache[mode][t.id];
+    const parts = [t.name, t.en, t.intro, ...(t.wobj || [])];
+    (t.cols || []).forEach(c => parts.push(itemName(c.id), ...(c.tags || [])));
+    (t.keys || []).forEach(k => parts.push(itemName(k.id)));
+    (t.use || []).forEach(u => parts.push(itemName(u.id), ...(u.tags || [])));
+    (t.start || []).forEach(s => parts.push(itemName(s.id)));
+    Object.values(t.km || {}).forEach(arr => (arr || []).forEach(id => parts.push(itemName(id))));
+    (t.obj || []).forEach(o => parts.push(o.t));
+    const s = parts.join(' ').toLowerCase();
+    ui.searchCache[mode][t.id] = s;
+    return s;
+  }
+  function taskHasKeys(t) {
+    return (t.keys && t.keys.length) || Object.values(t.km || {}).some(arr => arr && arr.length);
+  }
+  function taskHasItems(t) {
+    return (t.cols && t.cols.length) || (t.use && t.use.length) || (t.obj || []).some(o => o.bring);
+  }
+  function matchesSearch(t, query) {
+    if (!query) return true;
+    const hay = taskHaystack(t);
+    return query.toLowerCase().split(/\s+/).filter(Boolean).every(tok => hay.includes(tok));
+  }
+  function sortTasks(list) {
+    const mode = state.mode;
+    const sort = ui.filters.sort;
+    const statusRank = { tracked: 0, ready: 1, locked: 2, done: 3, failed: 4 };
+    const byName = (a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN');
+    const byTrader = (a, b) => (TRADER_INDEX[a.tr] ?? 99) - (TRADER_INDEX[b.tr] ?? 99);
+    const arr = list.slice();
+    if (sort === 'level-desc') arr.sort((a, b) => b.lv - a.lv || byTrader(a, b) || byName(a, b));
+    else if (sort === 'smart') arr.sort((a, b) => {
+      const sa = statusRank[statusOf(a.id)] ?? 9, sb = statusRank[statusOf(b.id)] ?? 9;
+      if (sa !== sb) return sa - sb;
+      const ma = isMapActionable(a) ? 0 : 1, mb = isMapActionable(b) ? 0 : 1;
+      if (ma !== mb) return ma - mb;
+      return a.lv - b.lv || byTrader(a, b) || byName(a, b);
+    });
+    else if (sort === 'trader') arr.sort((a, b) => byTrader(a, b) || a.lv - b.lv || byName(a, b));
+    else if (sort === 'name') arr.sort(byName);
+    else arr.sort((a, b) => a.lv - b.lv || byTrader(a, b) || byName(a, b));
+    return arr;
+  }
+  function getFilteredTasks() {
+    const f = ui.filters;
+    const mapKey = currentMap();
+    let arr = (DATA.order[state.mode] || []).map(id => currentTasks()[id]).filter(Boolean);
+    arr = arr.filter(t => {
+      const st = statusOf(t.id);
+      if (f.status === 'incomplete' && (st === 'done' || st === 'failed')) return false;
+      if (f.status !== 'all' && f.status !== 'incomplete' && st !== f.status) return false;
+      if (f.trader && t.tr !== f.trader) return false;
+      if (f.core && !t.core) return false;
+      if (f.kappa && !t.kappa) return false;
+      if (f.keys && !taskHasKeys(t)) return false;
+      if (f.items && !taskHasItems(t)) return false;
+      if (f.mapOnly) {
+        if (st !== 'ready' && st !== 'tracked') return false;
+        if (!taskAppliesToMap(t, mapKey)) return false;
+      }
+      return matchesSearch(t, f.search);
+    });
+    return sortTasks(arr);
+  }
+
+  /* ------------------------------------------------------------------------
+     Small render helpers
+     ------------------------------------------------------------------------ */
+  function tagsHTML(t) {
+    const tags = [];
+    if (t.core) tags.push('<span class="tag amber">核心任务</span>');
+    if (t.kappa) tags.push('<span class="tag amber">Kappa</span>');
+    if (t.dspt) tags.push('<span class="tag">DSPT</span>');
+    if (t.fac) tags.push(`<span class="tag">${esc(t.fac)} 专属</span>`);
+    return tags.join('');
+  }
+  function taskPreview(t) {
+    if (t.fobj || !t.obj || !t.obj.length) return (t.wobj && t.wobj[0]) || '暂无目标文本';
+    const os = applicableObjectives(t, currentMap());
+    const first = os.find(o => !o.optional) || os[0] || null;
+    return first ? objectivePlain(first) : ((t.wobj && t.wobj[0]) || '当前地图没有可推进目标');
+  }
+  function keyIdsAll(t) {
+    const out = [];
+    (t.keys || []).forEach(k => { if (k.id && !out.includes(k.id)) out.push(k.id); });
+    Object.values(t.km || {}).forEach(arr => (arr || []).forEach(id => { if (id && !out.includes(id)) out.push(id); }));
+    return out;
+  }
+  function isProvidedItem(t, id) { return (t.start || []).some(s => s.id === id); }
+  function taskKeyIdsForMap(t, mapKey) {
+    if (mapKey === 'all') return keyIdsAll(t);
+    const km = t.km || {};
+    const hasMapInfo = Object.keys(km).some(k => (km[k] || []).length);
+    if (hasMapInfo) return (km[mapKey] || []).slice();
+    return (t.keys || []).map(k => k.id).filter(Boolean);
+  }
+  function bringGroupsOf(t) {
+    const out = [];
+    (t.obj || []).forEach(o => {
+      if (o.bring && o.bring.ids && o.bring.ids.length) out.push({ ...o.bring, maps: o.maps || [], optional: !!o.optional });
+    });
+    return out;
+  }
+  function mapListText(maps) {
+    if (!maps || !maps.length) return '任意地图';
+    return maps.map(mapName).join('、');
+  }
+  function countLabel(n) { return n > 0 ? String(n) : ''; }
+
+  /* ------------------------------------------------------------------------
+     Shell, map rail, quests view
+     ------------------------------------------------------------------------ */
+  function renderTop() {
+    const mode = state.mode;
+    $$('#mode-switch button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode)));
+    const p = currentProfile();
+    $('#profile-chip-text').textContent = `Lv.${p.level} · ${p.faction}`;
+    $$('.tab-btn').forEach(btn => {
+      const on = btn.dataset.tab === state.tab;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    const topMapCount = activeCountForMap(currentMap());
+    $('#tab-count-quests').textContent = derived.ready ? String(derived.ready) : '';
+    $('#tab-count-prep').textContent = topMapCount ? String(topMapCount) : '';
+    $('#tab-quests').title = `${derived.ready} 个任务可接取`;
+    $('#tab-prep').title = `${mapName(currentMap())}：${topMapCount} 个任务可推进`;
+    $('#tab-count-maps').textContent = EFT_MAPS.maps.length ? String(EFT_MAPS.maps.length) : '';
+    $('#tab-maps').title = EFT_MAPS.maps.length ? `${EFT_MAPS.maps.length} 张 Wiki 互动地图` : 'Wiki 互动地图';
+    $('#view-quests').hidden = state.tab !== 'quests';
+    $('#view-prep').hidden = state.tab !== 'prep';
+    $('#view-maps').hidden = state.tab !== 'maps';
+    const mapDeck = $('#map-deck'); if (mapDeck) mapDeck.hidden = state.tab === 'maps';
+    document.body.classList.toggle('raid-focus', !!ui.raidFocus);
+    document.body.classList.toggle('raid-sidebar-collapsed', !!(ui.raidFocus && ui.raidSidebarCollapsed));
+    const banner = $('#profile-banner');
+    if (banner) banner.hidden = p.configured;
+  }
+  function renderMapRail() {
+    const rail = $('#map-rail');
+    if (!rail) return;
+    const scroll = rail.scrollLeft;
+    const map = currentMap();
+    const allChip = `<button type="button" class="map-chip map-chip-all ${map === 'all' ? 'is-active' : ''}" data-map="all" aria-pressed="${map === 'all'}" title="全地图总览：${derived.allCount || 0} 个可推进任务">
+      <span class="map-name">全地图</span><span class="map-count ${(derived.allCount || 0) === 0 ? 'is-zero' : ''}">${derived.allCount || 0}</span>
+    </button>`;
+    rail.innerHTML = allChip + DATA.maps.map(m => {
+      const count = derived.mapCounts[m.k] || 0;
+      const on = m.k === map;
+      return `<button type="button" class="map-chip ${on ? 'is-active' : ''}" data-map="${m.k}" aria-pressed="${on}" title="${esc(m.n)}：${count} 个可推进任务">
+        <span class="map-name">${esc(m.n)}</span>
+        <span class="map-count ${count === 0 ? 'is-zero' : ''}">${count}</span>
+      </button>`;
+    }).join('');
+    rail.scrollLeft = scroll;
+    const label = $('#filter-map-name'); if (label) label.textContent = mapName(map);
+  }
+  function renderSummary() {
+    const p = currentProfile();
+    const total = derived.order.length;
+    const pct = total && derived.doneCount ? Math.max(1, Math.round((derived.doneCount / total) * 100)) : 0;
+    const mapCount = activeCountForMap(currentMap());
+    $('#summary-panel').innerHTML = `
+      <div class="summary-card">
+        <div class="summary-label">${icon('flag')} 行动进度</div>
+        <div class="summary-value">${pct}<small>%</small></div>
+        <div class="progress-track"><span class="progress-fill" style="width:${pct}%"></span></div>
+        <div class="summary-sub">已完成 ${derived.doneCount} / ${total}${derived.failedCount ? ` · 失败 ${derived.failedCount}` : ''}</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">${icon('target')} 可接取</div>
+        <div class="summary-value">${derived.ready}</div>
+        <div class="summary-sub">条件已满足，等待接取</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">${icon('pin')} 已接取</div>
+        <div class="summary-value">${derived.trackedCount}</div>
+        <div class="summary-sub">正在追踪的任务</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">${icon('map')} 本图可做</div>
+        <div class="summary-value">${mapCount}</div>
+        <div class="summary-sub">${esc(mapName(currentMap()))}${p.configured ? '' : ' · 按默认档案'}</div>
+      </div>`;
+  }
+  function renderTaskCard(t) {
+    const st = statusOf(t.id);
+    const applies = taskAppliesToMap(t, currentMap());
+    const actionable = (st === 'ready' || st === 'tracked') && applies;
+    const trader = traderName(t.tr);
+    return `<article class="task-card task-card-minimal status-${st} ${actionable ? 'is-map-actionable' : ''}" data-task-card="${esc(t.id)}">
+      <div class="task-card-body task-card-minimal-body" role="button" tabindex="0" data-open-task="${esc(t.id)}" aria-label="${esc(t.name)} · ${esc(trader)}，查看任务详情">
+        <h3 class="task-title">${esc(t.name)}</h3>
+        <span class="trader-inline task-card-trader">${traderAvatar(t.tr)}${esc(trader)}</span>
+      </div>
+    </article>`;
+  }
+  function renderTaskList() {
+    const arr = getFilteredTasks();
+    const listEl = $('#task-list');
+    const total = arr.length;
+    const shown = arr.slice(0, ui.limit);
+    listEl.innerHTML = shown.map(renderTaskCard).join('');
+    $('#task-empty').hidden = total !== 0;
+    $('#load-more-wrap').hidden = total <= ui.limit;
+    $('#results-count').innerHTML = `显示 <b>${shown.length}</b> / <b>${total}</b> 个任务`;
+    const map = currentMap();
+    const mapCount = activeCountForMap(map);
+    $('#results-map-hint').innerHTML = `${icon('map')}${map === 'all' ? '当前视图：' : '当前地图：'}${esc(mapName(map))} · ${mapCount} 项可推进`;
+    $('#tab-count-quests').textContent = derived.ready ? String(derived.ready) : '';
+    $('#tab-count-prep').textContent = mapCount ? String(mapCount) : '';
+    $('#tab-prep').title = `${mapName(map)}：${mapCount} 个任务可推进`;
+    $('#filter-map-name').textContent = mapName(map);
+  }
+  function renderQuestView() {
+    renderSummary();
+    renderTaskList();
+  }
+
+  /* ------------------------------------------------------------------------
+     Packing model and preparation view
+     ------------------------------------------------------------------------ */
+  function ensurePackMap(mapKey, create = false) {
+    const mode = state.mode;
+    let byMap = state.pack[mode];
+    if (!byMap) { if (!create) return {}; byMap = state.pack[mode] = {}; }
+    if (!byMap[mapKey]) { if (!create) return {}; byMap[mapKey] = {}; }
+    return byMap[mapKey];
+  }
+  function addUniqueTask(tasks, task) {
+    if (!task || !task.name) return;
+    if (!tasks.some(x => x.id === task.id)) tasks.push({ id: task.id, name: task.name });
+  }
+  function buildPackModel(focus, mapKey) {
+    const packState = ensurePackMap(mapKey, false);
+    const keys = new Map(), brings = new Map(), collects = new Map(), provided = new Map();
+    function addProvided(id, count, task) {
+      if (!id) return;
+      if (!provided.has(id)) provided.set(id, { id, c: count || 1, tasks: [] });
+      const p = provided.get(id); p.c = Math.max(p.c, count || 1); addUniqueTask(p.tasks, task);
+    }
+    focus.forEach(t => {
+      (t.start || []).forEach(s => addProvided(s.id, s.c || 1, t));
+      taskKeyIdsForMap(t, mapKey).forEach(kid => {
+        if (isProvidedItem(t, kid)) { addProvided(kid, 1, t); return; }
+        if (!keys.has(kid)) keys.set(kid, { id: kid, key: 'key:' + kid, tasks: [] });
+        addUniqueTask(keys.get(kid).tasks, t);
+      });
+      (t.obj || []).forEach(o => {
+        if (o.optional || !o.bring) return;
+        if (!(o.raid && (!o.maps || !o.maps.length || o.maps.includes(mapKey)))) return;
+        const ids = (o.bring.ids || []).filter(Boolean).slice().sort();
+        if (!ids.length) return;
+        if (ids.every(id => isProvidedItem(t, id))) {
+          ids.forEach(id => addProvided(id, o.bring.c || 1, t));
+          return;
+        }
+        const key = 'bring:' + ids.join('+') + (o.bring.any ? ':any' : '');
+        if (!brings.has(key)) brings.set(key, { ids: (o.bring.ids || []).slice(), any: !!o.bring.any, c: o.bring.c || 1, key, tasks: [] });
+        const b = brings.get(key); b.c = Math.max(b.c, o.bring.c || 1); addUniqueTask(b.tasks, t);
+      });
+      (t.cols || []).forEach(c => {
+        if (!c.id) return;
+        if (isProvidedItem(t, c.id)) { addProvided(c.id, c.c || 1, t); return; }
+        if (!collects.has(c.id)) collects.set(c.id, { id: c.id, c: c.c || 1, fir: !!c.fir, tags: c.tags || [], key: 'collect:' + c.id, tasks: [] });
+        const col = collects.get(c.id); col.c = Math.max(col.c, c.c || 1); col.fir = col.fir || !!c.fir; addUniqueTask(col.tasks, t);
+      });
+    });
+    const toRows = map => Array.from(map.values()).sort((a, b) => a.tasks.length - b.tasks.length || itemName(a.id || (a.ids && a.ids[0])).localeCompare(itemName(b.id || (b.ids && b.ids[0])), 'zh-Hans-CN'));
+    const keyRows = toRows(keys).map(x => ({ ...x, kind: 'key', checked: !!packState[x.key] }));
+    const bringRows = Array.from(brings.values()).sort((a, b) => a.tasks.length - b.tasks.length || itemName(a.ids[0]).localeCompare(itemName(b.ids[0]), 'zh-Hans-CN')).map(x => ({ ...x, kind: 'bring', checked: !!packState[x.key] }));
+    const collectRows = toRows(collects).map(x => ({ ...x, kind: 'collect', checked: !!packState[x.key] }));
+    const providedRows = Array.from(provided.values()).sort((a, b) => a.tasks.length - b.tasks.length || itemName(a.id).localeCompare(itemName(b.id), 'zh-Hans-CN'));
+    const all = [...keyRows, ...bringRows, ...collectRows];
+    const checked = all.filter(x => x.checked).length;
+    return { keyRows, bringRows, collectRows, providedRows, total: all.length, checked, packState };
+  }
+  function packTaskLinksHTML(row) {
+    return (row.tasks || []).map(ref => {
+      const name = (ref && ref.name) || (ref && ref.id && currentTasks()[ref.id] ? currentTasks()[ref.id].name : '');
+      if (!name) return '';
+      if (!ref || !ref.id) return `<span class="pack-linked-task is-static">${esc(name)}</span>`;
+      return `<button type="button" class="pack-linked-task" data-open-task="${esc(ref.id)}" title="查看 ${esc(name)} 的详情和要求"><span>${esc(name)}</span>${icon('chevronRight')}</button>`;
+    }).join('');
+  }
+  function packRowHTML(row) {
+    const expanded = Array.isArray(ui.packExpandedKeys) && ui.packExpandedKeys.includes(row.key);
+    const detailId = 'pack-linked-' + String(row.key).replace(/[^A-Za-z0-9_-]/g, '_');
+    let iconHtml = '', name = '', meta = '';
+    if (row.kind === 'key') {
+      iconHtml = packIconHTML([row.id]);
+      name = itemName(row.id);
+      meta = '<b>钥匙</b> · ×1';
+    } else if (row.kind === 'bring') {
+      iconHtml = packIconHTML(row.ids);
+      name = row.ids.map(itemName).join(' / ');
+      meta = `<b>带入战局</b> · ×${row.c}${row.any ? ' · 任选其一' : ''}`;
+    } else {
+      iconHtml = packIconHTML([row.id]);
+      name = itemName(row.id);
+      const extra = [row.fir ? '需战局中找到' : '', ...(row.tags || [])].filter(Boolean);
+      meta = `<b>带出 / 上交</b> · ×${row.c}${extra.length ? ' · ' + esc(extra.slice(0, 2).join(' · ')) : ''}`;
+    }
+    return `<div class="pack-row ${row.checked ? 'is-checked' : ''} ${expanded ? 'is-expanded' : ''}" data-pack-row="${esc(row.key)}">
+      <label class="pack-check-wrap" title="${row.checked ? '取消已备标记' : '标记为已备'}">
+        <input type="checkbox" data-pack-check="${esc(row.key)}" ${row.checked ? 'checked' : ''} aria-label="标记 ${esc(name)} 为已备">
+        <span class="pack-check" aria-hidden="true">${icon('check')}</span>
+      </label>
+      <button type="button" class="pack-item-toggle" data-pack-item-toggle="${esc(row.key)}" aria-expanded="${expanded}" aria-controls="${detailId}" title="${expanded ? '收起对应任务' : '展开对应任务'}">
+        ${iconHtml}
+        <span class="pack-info"><span class="pack-name">${esc(name)}</span><span class="pack-meta">${meta}</span></span>
+        <span class="pack-linked-count">${(row.tasks || []).length} 个任务${icon(expanded ? 'chevron' : 'chevronRight')}</span>
+      </button>
+      <div class="pack-linked-tasks" id="${detailId}" ${expanded ? '' : 'hidden'}>
+        <span class="pack-linked-label">对应任务</span>
+        <div class="pack-linked-list">${packTaskLinksHTML(row)}</div>
+      </div>
+    </div>`;
+  }
+  function packSectionHTML(title, iconName, rows, totalLabel, sectionKey) {
+    if (!rows.length) return '';
+    return `<section class="pack-section">
+      <h3 class="pack-section-title"><span class="title-main">${icon(iconName)}${esc(title)} <span class="count">${totalLabel || rows.length}</span></span><button type="button" class="mini-action" data-pack-section-all="${sectionKey}">全选</button></h3>
+      ${rows.map(packRowHTML).join('')}
+    </section>`;
+  }
+  function prepCarryPanelHTML(model, mapKey, focusCount) {
+    const rows = [...model.keyRows, ...model.bringRows];
+    const carryChecked = rows.filter(r => r.checked).length;
+    const pct = rows.length && carryChecked ? Math.max(1, Math.round((carryChecked / rows.length) * 100)) : 0;
+    const empty = rows.length ? '' : `<div class="pack-empty">${icon('backpack')}此图当前没有必须带进图的钥匙或物品。<br>可以直接从下面的可做任务开始。</div>`;
+    return `<section class="pack-panel prep-carry-panel" aria-label="本趟需要带进图的钥匙和物品">
+      <div class="pack-head">
+        <div class="pack-head-top">
+          <div>
+            <p class="eyebrow">PACK FIRST</p>
+            <h2>${icon('backpack')}本趟需要带进图</h2>
+            <p class="pack-head-sub">${esc(mapName(mapKey))} · ${focusCount} 项可做任务 · 点击物品 / 钥匙查看对应任务</p>
+          </div>
+          <div class="pack-head-actions">
+            <button type="button" class="icon-btn" data-copy-list title="复制任务与携行清单" aria-label="复制任务与携行清单">${icon('copy')}</button>
+          </div>
+        </div>
+        <div class="pack-progress">
+          <div class="progress-track"><span class="progress-fill" style="width:${pct}%"></span></div>
+          <span>${rows.length ? `已备 ${carryChecked} / ${rows.length}` : '无需额外携带'}</span>
+        </div>
+      </div>
+      <div class="pack-scroll prep-carry-scroll">
+        ${empty}
+        ${packSectionHTML('钥匙', 'key', model.keyRows, model.keyRows.length, 'keys')}
+        ${packSectionHTML('带入战局', 'backpack', model.bringRows, model.bringRows.length, 'brings')}
+      </div>
+      <div class="pack-foot"><span class="pack-foot-note">点击物品或钥匙展开对应任务；点击任务查看详情和完整要求。左侧方框仅用于标记“已备”。</span></div>
+    </section>`;
+  }
+  function packExtraPanelHTML(model) {
+    const providedHTML = model.providedRows.length ? `<section class="pack-section">
+      <h3 class="pack-section-title"><span class="title-main">${icon('gift')}任务提供 <span class="count">接取后邮件领取</span></span></h3>
+      ${model.providedRows.map(row => `<div class="pack-row is-provided">${packIconHTML([row.id])}<span class="pack-info"><span class="pack-name">${esc(itemName(row.id))}</span><span class="pack-meta">×${row.c} · ${esc(row.tasks.slice(0, 2).map(x => x.name).join('、'))}${row.tasks.length > 2 ? ' 等' : ''}</span></span></div>`).join('')}
+    </section>` : '';
+    const total = model.collectRows.length + model.providedRows.length;
+    if (!total) return '';
+    return `<details class="pack-extra-details"${ui.packExtraOpen ? ' open' : ''}>
+      <summary>${icon('box')}<span class="pack-extra-summary">其他物品 · 带出 / 上交与任务提供 <span class="section-count">${total}</span></span>${icon('chevron', 'chevron')}</summary>
+      <section class="pack-panel pack-extra-panel">
+        <div class="pack-head">
+          <div class="pack-head-top">
+            <div>
+              <p class="eyebrow">AFTER THE RAID</p>
+              <h2>${icon('box')}找到并带出 · 任务提供</h2>
+              <p class="pack-head-sub">这些不是必须提前带进图的物品；找到后带出或上交即可。</p>
+            </div>
+          </div>
+        </div>
+        <div class="pack-scroll">
+          ${packSectionHTML('找到并带出 / 上交', 'box', model.collectRows, model.collectRows.length, 'collects')}
+          ${providedHTML}
+        </div>
+        <div class="pack-foot">
+          <button type="button" class="secondary-btn" data-pack-all>全部勾选</button>
+          <button type="button" class="secondary-btn" data-pack-clear>清空勾选</button>
+          <span class="pack-foot-note">钥匙优先按当前地图筛选；未标注地图的 Wiki 条目按任务整体列出。上锁任务不进入清单。</span>
+        </div>
+      </section>
+    </details>`;
+  }
+
+  function prepChipsForTask(t, mapKey) {
+    const chips = [];
+    const keys = taskKeyIdsForMap(t, mapKey);
+    keys.forEach(id => {
+      if (isProvidedItem(t, id)) return;
+      chips.push({ kind: 'key', id, text: itemName(id), count: null });
+    });
+    ((t.obj || [])).forEach(o => {
+      if (o.optional || !o.bring) return;
+      if (!(o.raid && (!o.maps || !o.maps.length || o.maps.includes(mapKey)))) return;
+      const ids = (o.bring.ids || []).filter(Boolean);
+      if (!ids.length) return;
+      const allProvided = ids.every(id => isProvidedItem(t, id));
+      if (allProvided) return;
+      const names = ids.map(itemName).join(' / ');
+      chips.push({ kind: 'bring', ids, text: (o.bring.any ? '任选：' : '带入：') + names, count: o.bring.c || 1 });
+    });
+    (t.cols || []).forEach(c => {
+      if (!c.id || isProvidedItem(t, c.id)) return;
+      chips.push({ kind: 'collect', id: c.id, text: (c.fir ? '找：' : '交：') + itemName(c.id), count: c.c || 1 });
+    });
+    if (t.use && t.use.length) chips.push({ kind: 'use', text: `适用物品 ${t.use.length} 项`, count: null });
+    return chips;
+  }
+  function prepCardHTML(t) {
+    const st = statusOf(t.id);
+    const gate = gateOf(t.id);
+    const tracked = isTracked(t.id);
+    const mapKey = currentMap();
+    const chips = prepChipsForTask(t, mapKey);
+    const shownChips = chips.slice(0, 4);
+    const more = chips.length - shownChips.length;
+    const objItems = [];
+    if (t.fobj || !t.obj || !t.obj.length) {
+      (t.wobj || []).forEach((txt, i) => objItems.push({ text: txt, optional: false }));
+    } else {
+      applicableObjectives(t, mapKey).forEach(o => objItems.push({ text: o.t, n: o.n, optional: !!o.optional }));
+    }
+    const lock = (!gate.ok && st === 'tracked') || (st === 'locked' && gate.reasons.length)
+      ? `<div class="prep-lock">${icon('lock')}<span>${st === 'locked' ? '本图有目标，但尚未满足：' : '已手动追踪，但门槛尚未满足：'}${esc(gate.reasons.map(r => r.text).join('；') || '条件待确认')}</span></div>`
+      : '';
+    const previewTrack = st === 'done' || st === 'failed';
+    return `<article class="prep-card status-${st}">
+      <div class="prep-card-head">
+        <label class="task-check" title="${isDone(t.id) ? '取消完成标记' : '标记为已完成'}">
+          <input type="checkbox" data-done-toggle="${esc(t.id)}" ${isDone(t.id) ? 'checked' : ''} aria-label="标记 ${esc(t.name)} 为已完成">
+          <span class="check-visual" aria-hidden="true">${icon('check')}</span>
+        </label>
+        <div class="prep-card-main" role="button" tabindex="0" data-open-task="${esc(t.id)}">
+          <div class="task-title-row">
+            <h3 class="task-title">${esc(t.name)}</h3>
+            <span class="status-pill ${st}">${statusText(st)}</span>
+            ${tagsHTML(t)}
+          </div>
+          <div class="task-meta">
+            <span class="trader-inline">${traderAvatar(t.tr)}${esc(traderName(t.tr))}</span>
+            <span class="meta-item">${icon('target')}等级 ${t.lv}+</span>
+            <span class="meta-item">${icon('shield')}LL${t.ll}</span>
+            <span class="meta-item">${icon('map')}${esc(mapLabelOf(t))}</span>
+          </div>
+        </div>
+        <div class="prep-card-actions">
+          <button type="button" class="track-btn ${tracked ? 'is-on' : ''}" data-track-id="${esc(t.id)}" aria-pressed="${tracked}" ${previewTrack ? 'disabled' : ''}>${icon('pin')}<span>${tracked ? '移出本趟' : '加入本趟'}</span></button>
+          <button type="button" class="details-btn" data-open-task="${esc(t.id)}">详情${icon('chevronRight')}</button>
+        </div>
+      </div>
+      <div class="prep-card-body">
+        ${lock}
+        <div class="prep-obj-list">
+          <div class="prep-obj-label">${icon('target')}本图可推进</div>
+          ${objItems.length ? objItems.map((o, i) => `<div class="obj-line ${o.optional ? 'optional' : ''}"><span class="obj-bullet">${o.optional ? '?' : (i + 1)}</span><span>${esc(o.text)}${o.optional ? '（可选）' : ''}${o.n ? ` <span class="obj-extra">×${o.n}</span>` : ''}</span></div>`).join('') : '<div class="obj-line">当前地图没有可直接推进的目标。</div>'}
+        </div>
+        ${chips.length ? `<div class="prep-res">${shownChips.map(ch => `<span class="res-chip ${ch.kind === 'key' ? 'keys' : (ch.kind === 'bring' ? '' : 'items')}">${icon(ch.kind === 'key' ? 'key' : (ch.kind === 'bring' ? 'backpack' : (ch.kind === 'use' ? 'list' : 'box')))}${esc(ch.text)}${ch.count && ch.count > 1 ? ` ×${ch.count}` : ''}</span>`).join('')}${more > 0 ? `<span class="res-chip">+${more} 项</span>` : ''}</div>` : ''}
+      </div>
+    </article>`;
+  }
+  function lockedRowHTML(t) {
+    const gate = gateOf(t.id);
+    const reason = gate.reasons.length ? gate.reasons[0].text : (gate.warnings[0] || '条件待确认');
+    return `<div class="locked-row">
+      <div class="locked-row-main">
+        <div class="locked-row-title"><strong>${esc(t.name)}</strong><span class="status-pill locked">未解锁</span>${tagsHTML(t)}</div>
+        <div class="locked-reason">${esc(reason)}${gate.reasons.length > 1 ? ` 等 ${gate.reasons.length} 项` : ''}</div>
+      </div>
+      <button type="button" class="details-btn" data-open-task="${esc(t.id)}">查看${icon('chevronRight')}</button>
+    </div>`;
+  }
+  function offmapRowHTML(t) {
+    const st = statusOf(t.id);
+    const tracked = isTracked(t.id);
+    return `<div class="offmap-row">
+      <label class="task-check" title="标记为已完成"><input type="checkbox" data-done-toggle="${esc(t.id)}" ${isDone(t.id) ? 'checked' : ''} aria-label="标记 ${esc(t.name)} 为已完成"><span class="check-visual" aria-hidden="true">${icon('check')}</span></label>
+      <div class="offmap-row-main" role="button" tabindex="0" data-open-task="${esc(t.id)}">
+        <div class="offmap-row-title"><strong>${esc(t.name)}</strong><span class="status-pill ${st}">${statusText(st)}</span><span class="tag amber">战局外</span></div>
+        <div class="offmap-row-note">${esc(traderName(t.tr))} · 仓库 / 商人处交付 · 不需进入战局</div>
+      </div>
+      <button type="button" class="track-btn ${tracked ? 'is-on' : ''}" data-track-id="${esc(t.id)}" aria-pressed="${tracked}">${icon('pin')}</button>
+      <button type="button" class="details-btn" data-open-task="${esc(t.id)}">${icon('chevronRight')}</button>
+    </div>`;
+  }
+  function renderAllMapsPrep(container) {
+    const p = currentProfile();
+    const tasks = derived.order.map(id => currentTasks()[id]).filter(Boolean);
+    const active = tasks.filter(t => { const s = statusOf(t.id); return s === 'tracked' || s === 'ready'; });
+    const activeAny = active.filter(t => taskAppliesToMap(t, 'all'));
+    const trackedAny = activeAny.filter(t => statusOf(t.id) === 'tracked');
+    const offmap = active.filter(t => isNonRaidTask(t));
+    const banner = !p.configured ? `<div class="profile-banner">
+      <div class="profile-banner-icon">${icon('info')}</div>
+      <div class="profile-banner-copy"><strong>档案尚未设置完整，可做判断目前使用默认值</strong><span>当前按 Lv.${p.level} / ${p.faction} / 商人 LL1 计算。完善后将自动重算全地图可推进任务。</span></div>
+      <button type="button" class="primary-btn small" data-open-profile>完善档案</button>
+    </div>` : '';
+    const cards = DATA.maps.map((m, i) => {
+      const mapActive = active.filter(t => taskAppliesToMap(t, m.k));
+      const tracked = mapActive.filter(t => statusOf(t.id) === 'tracked');
+      const ready = mapActive.filter(t => statusOf(t.id) === 'ready');
+      const locked = tasks.filter(t => statusOf(t.id) === 'locked' && taskAppliesToMap(t, m.k));
+      const ordered = mapActive.slice().sort((a, b) => {
+        const sa = statusOf(a.id) === 'tracked' ? 0 : 1, sb = statusOf(b.id) === 'tracked' ? 0 : 1;
+        if (sa !== sb) return sa - sb;
+        return a.lv - b.lv || a.name.localeCompare(b.name, 'zh-Hans-CN');
+      });
+      const top = ordered.slice(0, 3);
+      const topHTML = top.length ? top.map(t => `<button type="button" class="allmap-task" data-open-task="${esc(t.id)}" title="查看任务详情">
+        <span class="status-pill ${statusOf(t.id)}">${statusText(statusOf(t.id))}</span>
+        <span class="allmap-task-name">${esc(t.name)}</span>
+      </button>`).join('') : `<div class="allmap-none">这张图暂时没有可推进的任务</div>`;
+      return `<article class="allmap-card ${mapActive.length ? 'has-tasks' : ''}">
+        <div class="allmap-card-head">
+          <div><p class="eyebrow">MAP ${String(i + 1).padStart(2, '0')}</p><h3>${esc(m.n)}</h3></div>
+          <div class="allmap-stats"><strong>${mapActive.length}</strong><span>项可做</span></div>
+        </div>
+        <div class="allmap-sub">${ready.length} 项可接取 · ${tracked.length} 项已接取${locked.length ? ` · ${locked.length} 项待解锁` : ''}</div>
+        <div class="allmap-top">${topHTML}</div>
+        <button type="button" class="allmap-go" data-map="${m.k}">${mapActive.length ? '准备此图' : '查看此图'} ${icon('chevronRight')}</button>
+      </article>`;
+    }).join('');
+    const empty = !active.length ? `<div class="prep-empty allmaps-empty"><div class="prep-empty-copy"><strong>当前模式还没有可推进的任务</strong><span>先到任务清单勾选进度，或在行动档案里补全等级和商人等级。</span></div></div>` : '';
+    const offmapSection = offmap.length ? `<details class="offmap-details" open>
+      <summary>${icon('box')}战局外可办（全地图） <span class="section-count">${offmap.length}</span><span class="locked-summary-sub">交付 / 改装 / 出售</span>${icon('chevron', 'chevron')}</summary>
+      <div class="offmap-list">${offmap.map(offmapRowHTML).join('')}</div>
+    </details>` : '';
+    container.innerHTML = `${banner}
+      <div class="prep-head">
+        <div class="prep-head-copy">
+          <p class="eyebrow">ALL MAPS · ${MODE_LABELS[state.mode]}</p>
+          <div class="prep-title-line"><h1>全地图总览</h1><span class="tag green">${activeAny.length} 项可推进</span>${trackedAny.length ? `<span class="tag amber">${trackedAny.length} 项已接取</span>` : ''}</div>
+          <p class="lede">所有地图的可用任务一屏看完。点击地图卡片进入该图的准备页，右侧会生成对应的携行清单。</p>
+        </div>
+        <div class="prep-kpis">
+          <div class="kpi-card primary"><div class="kpi-label">${icon('target')}可推进任务</div><div class="kpi-value">${activeAny.length}<small>项</small></div><div class="kpi-sub">跨地图去重</div></div>
+          <div class="kpi-card"><div class="kpi-label">${icon('pin')}已接取</div><div class="kpi-value">${trackedAny.length}<small>项</small></div><div class="kpi-sub">当前模式追踪中</div></div>
+          <div class="kpi-card"><div class="kpi-label">${icon('map')}涉及地图</div><div class="kpi-value">${DATA.maps.filter(m => active.some(t => taskAppliesToMap(t, m.k))).length}<small>/ 13</small></div><div class="kpi-sub">点卡片可切换地图</div></div>
+          <div class="kpi-card"><div class="kpi-label">${icon('box')}战局外可办</div><div class="kpi-value">${offmap.length}<small>项</small></div><div class="kpi-sub">交付 / 改装 / 出售</div></div>
+        </div>
+      </div>
+      ${empty}
+      <div class="allmaps-grid">${cards}</div>
+      <div class="allmaps-foot">${offmapSection}<p class="allmaps-note">${icon('info')}全地图总览用于调度。进入具体地图后，“携行清单”会把该图的钥匙、带入物品、待带出物品和任务提供物品去重汇总。</p></div>`;
+  }
+  function renderPrepView() {
+    const container = $('#prep-content');
+    if (!container) return;
+    const mapKey = currentMap();
+    const packContext = state.mode + '|' + mapKey;
+    if (ui.packExpandedContext !== packContext) {
+      ui.packExpandedContext = packContext;
+      ui.packExpandedKeys = [];
+      ui.packExtraOpen = false;
+    }
+    if (mapKey === 'all') { renderAllMapsPrep(container); return; }
+    const tasks = derived.order.map(id => currentTasks()[id]).filter(Boolean);
+    const activeTasks = tasks.filter(t => { const s = statusOf(t.id); return s === 'tracked' || s === 'ready'; });
+    const focus = activeTasks.filter(t => taskAppliesToMap(t, mapKey));
+    const trackedFocus = focus.filter(t => statusOf(t.id) === 'tracked');
+    const readyFocus = focus.filter(t => statusOf(t.id) === 'ready');
+    const lockedFocus = tasks.filter(t => statusOf(t.id) === 'locked' && taskAppliesToMap(t, mapKey));
+    const offmap = activeTasks.filter(t => isNonRaidTask(t));
+    const packModel = buildPackModel(focus, mapKey);
+    const p = currentProfile();
+    const carryRows = [...packModel.keyRows, ...packModel.bringRows];
+    const carryPending = carryRows.length - carryRows.filter(r => r.checked).length;
+    const banner = !p.configured ? `<div class="profile-banner">
+      <div class="profile-banner-icon">${icon('info')}</div>
+      <div class="profile-banner-copy"><strong>档案尚未设置完整，可做判断目前使用默认值</strong><span>当前按 Lv.${p.level} / ${p.faction} / 商人 LL1 计算。点右侧完善后，可接取任务与携行清单会自动重算。</span></div>
+      <button type="button" class="primary-btn small" data-open-profile>完善档案</button>
+    </div>` : '';
+    const trackedSection = trackedFocus.length ? `<section class="prep-section">
+      <div class="prep-section-head"><h2>${icon('pin')}本趟重点 <span class="section-count">${trackedFocus.length}</span></h2><p>你已接取 / 手动追踪的任务</p></div>
+      <div class="prep-list">${trackedFocus.map(prepCardHTML).join('')}</div>
+    </section>` : '';
+    const readySection = readyFocus.length
+      ? `<section class="prep-section">
+          <div class="prep-section-head"><h2>${icon('target')}可接取并推进 <span class="section-count">${readyFocus.length}</span></h2><p>前置、等级与商人等级已满足</p></div>
+          <div class="prep-list">${readyFocus.map(prepCardHTML).join('')}</div>
+        </section>`
+      : (!trackedFocus.length ? `<section class="prep-section">
+          <div class="prep-section-head"><h2>${icon('target')}可接取并推进 <span class="section-count">0</span></h2><p>前置、等级与商人等级已满足</p></div>
+          <div class="prep-empty"><div class="prep-empty-copy"><strong>${esc(mapName(mapKey))}暂时没有可推进的任务</strong><span>可以检查任务清单里的前置，或打开行动档案调整等级与商人等级。</span></div></div>
+        </section>` : '');
+    const lockedSection = lockedFocus.length ? `<details class="locked-details">
+      <summary><span class="locked-summary-main">${icon('lock')}<span>前置未齐，但本图有目标 <span class="section-count">${lockedFocus.length}</span></span></span>${icon('chevron', 'chevron')}</summary>
+      <div class="locked-list">${lockedFocus.map(lockedRowHTML).join('')}</div>
+    </details>` : '';
+    const offmapSection = offmap.length ? `<details class="offmap-details">
+      <summary>${icon('box')}战局外可办 <span class="section-count">${offmap.length}</span><span class="locked-summary-sub">交付 / 改装 / 出售</span>${icon('chevron', 'chevron')}</summary>
+      <div class="offmap-list">${offmap.map(offmapRowHTML).join('')}</div>
+    </details>` : '';
+    container.innerHTML = `
+      ${banner}
+      <div class="prep-head">
+        <div class="prep-head-copy">
+          <p class="eyebrow">RAID BRIEFING · ${MODE_LABELS[state.mode]}</p>
+          <div class="prep-title-line"><h1>${esc(mapName(mapKey))}</h1><span class="tag green">${focus.length} 项可推进</span>${trackedFocus.length ? `<span class="tag amber">${trackedFocus.length} 项已接取</span>` : ''}</div>
+          <p class="lede">先看本趟需要带进图的钥匙和物品，再看下面这趟可以做的任务。点物品或钥匙可展开对应任务，点任务可查看详情和要求。</p>
+        </div>
+        <div class="prep-kpis">
+          <div class="kpi-card primary"><div class="kpi-label">${icon('target')}本图可推进</div><div class="kpi-value">${focus.length}<small>项</small></div><div class="kpi-sub">${readyFocus.length} 项可接取 · ${trackedFocus.length} 项已接取</div></div>
+          <div class="kpi-card"><div class="kpi-label">${icon('pin')}已接取</div><div class="kpi-value">${trackedFocus.length}<small>项</small></div><div class="kpi-sub">会一直留在重点区</div></div>
+          <div class="kpi-card"><div class="kpi-label">${icon('key')}需要钥匙</div><div class="kpi-value">${packModel.keyRows.length}<small>把</small></div><div class="kpi-sub">去重后按本图筛选</div></div>
+          <div class="kpi-card"><div class="kpi-label">${icon('backpack')}待带进图</div><div class="kpi-value">${carryPending}<small>/ ${carryRows.length}</small></div><div class="kpi-sub">${carryRows.length ? '钥匙与带入物品' : '暂无额外携带'}</div></div>
+        </div>
+      </div>
+      <div class="prep-layout raid-prep-layout">
+        ${prepCarryPanelHTML(packModel, mapKey, focus.length)}
+        <div class="prep-tasks">
+          ${trackedSection}
+          ${readySection}
+          ${lockedSection}
+          ${offmapSection}
+        </div>
+        ${packExtraPanelHTML(packModel)}
+      </div>`;
+  }
+  function getFocusTasks(mapKey = currentMap()) {
+    return (DATA.order[state.mode] || []).map(id => currentTasks()[id]).filter(t => t && (statusOf(t.id) === 'ready' || statusOf(t.id) === 'tracked') && taskAppliesToMap(t, mapKey));
+  }
+  function updatePackUIOnly() {
+    if (state.tab !== 'prep') return;
+    const oldScroll = $('.pack-scroll')?.scrollTop || 0;
+    const oldWindowScroll = window.scrollY;
+    renderPrepView();
+    const sc = $('.pack-scroll'); if (sc) sc.scrollTop = oldScroll;
+    window.scrollTo(0, oldWindowScroll);
+  }
+  function togglePackItem(packKey) {
+    if (!packKey) return;
+    const wasExpanded = Array.isArray(ui.packExpandedKeys) && ui.packExpandedKeys.includes(packKey);
+    // Accordion: opening one carry item/key closes any other open association list.
+    ui.packExpandedKeys = wasExpanded ? [] : [packKey];
+    updatePackUIOnly();
+  }
+  function copyPackList() {
+    const mapKey = currentMap();
+    const focus = getFocusTasks(mapKey);
+    const model = buildPackModel(focus, mapKey);
+    const lines = [`【${mapName(mapKey)} · 下图清单】${MODE_LABELS[state.mode]}`, ''];
+    if (model.keyRows.length) {
+      lines.push(`钥匙（${model.keyRows.length}）`);
+      model.keyRows.forEach(r => lines.push(`${r.checked ? '☑' : '☐'} ${itemName(r.id)}  — ${r.tasks.map(x => x.name).join('、')}`));
+      lines.push('');
+    }
+    if (model.bringRows.length) {
+      lines.push(`带入战局（${model.bringRows.length}）`);
+      model.bringRows.forEach(r => lines.push(`${r.checked ? '☑' : '☐'} ${r.ids.map(itemName).join(' / ')} ×${r.c}${r.any ? '（任选其一）' : ''}  — ${r.tasks.map(x => x.name).join('、')}`));
+      lines.push('');
+    }
+    if (!model.keyRows.length && !model.bringRows.length) lines.push('本图没有必须提前带进图的钥匙或物品。', '');
+    lines.push(`本趟可做任务（${focus.length}）`);
+    focus.forEach(t => lines.push(`${isTracked(t.id) ? '● 已接取' : '○ 可接取'}  ${t.name}（${traderName(t.tr)}）`));
+    lines.push('');
+    if (model.collectRows.length) {
+      lines.push(`找到并带出 / 上交（${model.collectRows.length}）`);
+      model.collectRows.forEach(r => lines.push(`${r.checked ? '☑' : '☐'} ${itemName(r.id)} ×${r.c}${r.fir ? '（需战局中找到）' : ''}  — ${r.tasks.map(x => x.name).join('、')}`));
+      lines.push('');
+    }
+    if (model.providedRows.length) {
+      lines.push('任务接取后提供');
+      model.providedRows.forEach(r => lines.push(`· ${itemName(r.id)} ×${r.c}  — ${r.tasks.map(x => x.name).join('、')}`));
+      lines.push('');
+    }
+    if (model.total === 0) lines.push('此图暂无额外携带要求。');
+    const text = lines.join('\n');
+    copyText(text).then(ok => {
+      if (ok) showToast('已复制任务与携行清单', { type: 'success' });
+      else showToast('复制失败，请检查浏览器剪贴板权限', { type: 'danger' });
+    });
+  }
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch (err) { /* fall through */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.left = '-1000px';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove(); return ok;
+    } catch (err) { return false; }
+  }
+
+  /* ------------------------------------------------------------------------
+     Desktop overlay helper integration (optional, only when served by the helper)
+     ------------------------------------------------------------------------ */
+  function helperAvailable() {
+    return !!(ui.helper && ui.helper.helper);
+  }
+  function hotkeyTextFor(action) {
+    const binding = HOTKEY_BINDINGS[action] || HOTKEY_BINDINGS.lock;
+    return (ui.helper && ui.helper[binding.textKey]) || binding.defaultText;
+  }
+  function helperHotkeyText() {
+    return hotkeyTextFor('lock');
+  }
+  async function openWikiInBrowser(url) {
+    if (!url) return;
+    if (!helperAvailable()) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    try {
+      const res = await fetch('/api/open-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: url }) });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data && data.ok) return;
+      showToast((data && data.error) || '打开 Wiki 页面失败。', { type: 'danger', duration: 6000 });
+    } catch (err) {
+      showToast('打开 Wiki 页面失败：' + err.message, { type: 'danger', duration: 6000 });
+    }
+  }
+  function setBgOpacityControlValue(transparency) {
+    const value = Math.max(0, Math.min(80, Math.round(Number(transparency) || 0)));
+    ui.bgOpacityValue = value;
+    document.querySelectorAll('[data-bg-opacity-range]').forEach(el => {
+      if (Number(el.value) !== value) el.value = String(value);
+    });
+    document.querySelectorAll('[data-bg-opacity-value]').forEach(el => { el.textContent = value + '%'; });
+  }
+  function syncBackgroundOpacityControls() {
+    if (!ui.helper) return;
+    if (ui.bgOpacityPending || ui.bgOpacityTimer) return;
+    const opacity = Number(ui.helper.windowOpacity);
+    if (!Number.isFinite(opacity)) return;
+    setBgOpacityControlValue(100 - opacity);
+  }
+  function persistBackgroundTransparency(transparency) {
+    if (!ui.helper) return;
+    const seq = ++ui.bgOpacityApplySeq;
+    ui.bgOpacityPending = true;
+    const opacity = Math.max(20, Math.min(100, 100 - transparency));
+    fetch('/api/window-opacity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ opacity: opacity })
+    }).then(r => r.json()).then(data => {
+      if (!data || !data.ok) throw new Error(data && data.error || '设置失败');
+      if (seq !== ui.bgOpacityApplySeq) return;
+      if (data.windowOpacity !== undefined) ui.helper.windowOpacity = Number(data.windowOpacity);
+      if (data.windowOpacityActive !== undefined) ui.helper.windowOpacityActive = !!data.windowOpacityActive;
+      ui.bgOpacityPending = false;
+      syncBackgroundOpacityControls();
+    }).catch(err => {
+      if (seq !== ui.bgOpacityApplySeq) return;
+      ui.bgOpacityPending = false;
+      showToast('背景透明度设置失败：' + (err && err.message ? err.message : err), { type: 'danger' });
+    });
+  }
+  function setBackgroundOpacityFromSlider(value) {
+    const transparency = Math.max(0, Math.min(80, Math.round(Number(value) || 0)));
+    ui.bgOpacityPending = true;
+    setBgOpacityControlValue(transparency);
+    clearTimeout(ui.bgOpacityTimer);
+    ui.bgOpacityTimer = setTimeout(function () { ui.bgOpacityTimer = null; persistBackgroundTransparency(transparency); }, 70);
+  }
+  function cancelBgOpacityDockClose() {
+    if (ui.bgOpacityDockTimer) {
+      clearTimeout(ui.bgOpacityDockTimer);
+      ui.bgOpacityDockTimer = null;
+    }
+  }
+  function setBgOpacityDockOpen(open) {
+    open = !!open;
+    ui.bgOpacityDockOpen = open;
+    const panel = $('#bg-opacity-panel');
+    const arrow = $('#bg-opacity-arrow');
+    if (panel) panel.hidden = !open;
+    if (arrow) {
+      arrow.setAttribute('aria-expanded', String(open));
+      const label = open ? '收起背景透明度控制' : '展开背景透明度控制';
+      arrow.setAttribute('title', label);
+      arrow.setAttribute('aria-label', label);
+    }
+    cancelBgOpacityDockClose();
+    if (open) syncBackgroundOpacityControls();
+  }
+  function scheduleBgOpacityDockClose() {
+    if (!ui.bgOpacityDockOpen) return;
+    cancelBgOpacityDockClose();
+    ui.bgOpacityDockTimer = setTimeout(function () {
+      ui.bgOpacityDockTimer = null;
+      setBgOpacityDockOpen(false);
+    }, FOCUS_LIST_AUTO_COLLAPSE_MS);
+  }
+  function syncFocusWindowOpacity() {
+    if (!ui.helper) return;
+    const active = !!ui.raidFocus;
+    if (!!ui.helper.windowOpacityActive === active) return;
+    if (ui.focusOpacitySyncPending === active) return;
+    ui.focusOpacitySyncPending = active;
+    fetch('/api/window-opacity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active: active })
+    }).then(r => r.json()).then(data => {
+      if (!data || !data.ok || !ui.helper) return;
+      ui.helper.windowOpacityActive = !!data.windowOpacityActive;
+      if (data.windowOpacity !== undefined) ui.helper.windowOpacity = Number(data.windowOpacity);
+    }).catch(() => { }).finally(() => {
+      if (ui.focusOpacitySyncPending === active) ui.focusOpacitySyncPending = null;
+    });
+  }
+  function updateHelperUI() {
+    syncBackgroundOpacityControls();
+    syncFocusWindowOpacity();
+    const wrap = $('#helper-controls');
+    if (!wrap || !ui.helper) return;
+    wrap.hidden = false;
+    const locked = !!ui.helper.locked;
+    const hotkeyOk = ui.helper.hotkeyOk !== false;
+    wrap.classList.toggle('is-locked', locked);
+    const shotStart = $('#helper-shot-start-btn');
+    const shotActive = !!ui.helper.screenshotActive;
+    const shotBusy = !!ui.screenshotBusy;
+    const shotCount = Number(ui.helper.screenshotCount) || 0;
+    if (shotStart) {
+      shotStart.disabled = shotBusy || shotActive;
+      shotStart.setAttribute('aria-busy', String(shotBusy));
+      shotStart.innerHTML = `${icon('camera')}<span>${shotBusy ? '识别中…' : (shotActive ? '监听中' : '开始截图')}</span>`;
+      shotStart.title = shotActive ? '正在监听游戏截图目录；在游戏里按 F12 截图，然后点“停止截图”' : '开始监听游戏截图目录中的新 F12 截图；不会向游戏发送任何按键';
+    }
+    const shotStop = $('#helper-shot-stop-btn');
+    if (shotStop) {
+      shotStop.disabled = shotBusy || !shotActive;
+      shotStop.setAttribute('aria-busy', String(shotBusy));
+      shotStop.innerHTML = `${icon('stop')}<span>${shotBusy ? '识别中…' : ('停止截图' + (shotActive && shotCount > 0 ? '（' + shotCount + '）' : ''))}</span>`;
+      shotStop.title = shotActive ? '停止监听并开始识别本次新增的游戏截图' : '请先点“开始截图”，在游戏里按 F12 截图后再停止';
+    }
+    const shotReread = $('#helper-shot-reread-btn');
+    if (shotReread) {
+      shotReread.disabled = shotBusy || shotActive;
+      shotReread.setAttribute('aria-busy', String(shotBusy));
+      shotReread.innerHTML = `${icon('refresh')}<span>${shotBusy ? '识别中…' : '重新识别'}</span>`;
+      shotReread.title = shotActive ? '请先点“停止截图”，再重新识别已有截图' : '重新识别截图目录里最近的 20 张游戏截图；只读取，不删除或移动文件';
+    }
+    const shotBatchesBtn = $('#helper-shot-batches-btn');
+    if (shotBatchesBtn) {
+      const shotBatches = Array.isArray(ui.helper.shotBatches) ? ui.helper.shotBatches : [];
+      shotBatchesBtn.disabled = shotBusy || shotActive || !shotBatches.length;
+      shotBatchesBtn.setAttribute('aria-busy', String(shotBusy));
+      shotBatchesBtn.innerHTML = `${icon('clock')}<span>${shotBusy ? '识别中…' : '重读批次'}</span>`;
+      shotBatchesBtn.title = shotActive
+        ? '请先点“停止截图”，再重读截图批次'
+        : (shotBatches.length ? `选择最近保留的 ${shotBatches.length} 批截图中的一批重新识别；只读取，不删除或移动文件` : '还没有保留的截图批次。先点“开始截图/停止截图”完成一批');
+    }
+    const shotClearBtn = $('#helper-shot-clear-btn');
+    if (shotClearBtn) {
+      const shotTotal = Math.max(0, Number(ui.helper.screenshotTotal) || 0);
+      const shotBytes = Math.max(0, Number(ui.helper.screenshotBytes) || 0);
+      shotClearBtn.disabled = shotBusy || shotActive || shotTotal <= 0;
+      shotClearBtn.setAttribute('aria-busy', String(shotBusy));
+      shotClearBtn.innerHTML = `${icon('trash')}<span>${shotBusy ? '处理中…' : '清空截图'}</span>`;
+      shotClearBtn.title = shotActive
+        ? '请先点“停止截图”，再清空截图'
+        : (shotTotal > 0
+          ? `永久删除游戏截图目录里的全部 ${shotTotal} 张截图（约 ${formatByteSize(shotBytes)}），并清空重读批次记录；不会影响任务档案`
+          : '截图目录里没有可清空的截图');
+    }
+    const lockBtn = $('#helper-lock-btn');
+    if (lockBtn) {
+      const hkText = helperHotkeyText();
+      lockBtn.disabled = !hotkeyOk;
+      if (!hotkeyOk) {
+        lockBtn.innerHTML = `${icon('lock')}<span>热键冲突</span>`;
+        lockBtn.title = hkText + ' 已被其他程序占用。为避免锁住后无法解锁，锁定按钮已禁用；可在档案设置里更换快捷键，或用托盘菜单手动锁定/解锁。';
+      } else {
+        lockBtn.innerHTML = `${icon('lock')}<span>${locked ? '已锁定' : '锁定鼠标'}</span>`;
+        lockBtn.setAttribute('aria-pressed', String(locked));
+        lockBtn.title = locked ? '已锁定鼠标穿透；按 ' + hkText + ' 解锁' : '锁定后网页不接收鼠标操作，按 ' + hkText + ' 解锁';
+      }
+    }
+    const syncBtn = $('#helper-sync-btn');
+    if (syncBtn) {
+      const readLogs = !!ui.helper.readLogs;
+      const found = !!ui.helper.logPath;
+      syncBtn.innerHTML = `${icon('refresh')}<span>${readLogs ? (found ? '日志同步：开' : '日志同步：找不到日志') : '日志同步：关'}</span>`;
+      syncBtn.setAttribute('aria-pressed', String(readLogs));
+      syncBtn.title = ui.helper.logError || (found ? `读取：${ui.helper.logPath}` : '没有找到 EFT 日志目录，可先启动一次游戏后重试助手');
+    }
+    const dot = $('#helper-dot');
+    if (dot) dot.title = `桌面悬浮窗助手已连接${ui.helper.logError ? ' · ' + ui.helper.logError : ''}`;
+  }
+  async function refreshHelperStatus() {
+    if (!helperAvailable()) return;
+    try {
+      const res = await fetch('/api/status', { cache: 'no-store' });
+      if (!res.ok) return;
+      const st = await res.json();
+      if (st && st.helper) { ui.helper = st; updateHelperUI(); handleLiveMapStatus(st.liveMap); }
+    } catch (err) { /* helper temporarily unavailable */ }
+  }
+  function normalizeSearchText(value) {
+    return String(value || '').toLowerCase().replace(/[\s\u00a0\-–—_.·:：,，。、!！?？"'“”‘’()（）\[\]【】<>《》/\\|+]/g, '');
+  }
+  function detectActiveTaskFromScreenshot(screen) {
+    if (!screen || screen.kind !== 'task') return null;
+    const raw = normalizeSearchText(screen.rawText);
+    const marker = raw.indexOf('进行中');
+    if (marker < 0) return null;
+    const tasks = currentTasks();
+    let best = null;
+    for (const id of Object.keys(tasks)) {
+      const title = normalizeSearchText(tasks[id] && tasks[id].name);
+      if (title.length < 2) continue;
+      let idx = raw.indexOf(title);
+      let nearest = -1;
+      while (idx !== -1) {
+        if (idx < marker) nearest = idx;
+        idx = raw.indexOf(title, idx + 1);
+      }
+      if (nearest < 0) continue;
+      const distance = marker - nearest;
+      if (!best || distance < best.distance) best = { id: id, name: tasks[id].name, distance: distance };
+    }
+    return best;
+  }
+  function matchTaskRow(text) {
+    const raw = normalizeSearchText(text);
+    if (!raw) return null;
+    const rawNoYi = raw.replace(/一/g, '');
+    const tasks = currentTasks();
+    let best = null;
+    for (const id of Object.keys(tasks)) {
+      const task = tasks[id];
+      if (!task) continue;
+      for (const displayName of [task.name, task.en]) {
+        const name = normalizeSearchText(displayName);
+        if (!name || name.length < 2) continue;
+        let score = -1;
+        let at = raw.indexOf(name);
+        if (at >= 0) {
+          score = 10000 + name.length * 1000 - Math.min(at, 500);
+        } else {
+          const noYi = name.replace(/一/g, '');
+          if (!noYi) continue;
+          at = rawNoYi.indexOf(noYi);
+          if (at >= 0) score = 5000 + noYi.length * 900 - Math.min(at, 500);
+        }
+        if (score > 0 && (!best || score > best.score)) best = { id: id, name: task.name, score: score };
+      }
+    }
+    return best ? { id: best.id, name: best.name } : null;
+  }
+  async function helperStartScreenshots() {
+    if (!helperAvailable() || ui.screenshotBusy) return;
+    try {
+      const res = await fetch('/api/screenshot/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data || !data.ok) {
+        showToast('开始截图失败：' + ((data && data.error) || '悬浮窗助手没有返回结果'), { type: 'danger', duration: 6500 });
+        return;
+      }
+      if (ui.helper) {
+        ui.helper.screenshotActive = true;
+        ui.helper.screenshotCount = 0;
+        ui.helper.screenshotDir = data.dir || ui.helper.screenshotDir || '';
+      }
+      updateHelperUI();
+      showToast('已开始监听新截图。请在游戏内按 F12 截图，截完后点“停止截图”。', { duration: 6500 });
+    } catch (err) {
+      showToast('开始截图失败：' + err.message, { type: 'danger', duration: 6500 });
+    }
+  }
+  function handleScreenshotResults(data) {
+    const screens = Array.isArray(data && data.screens) ? data.screens : [];
+    if (!screens.length) {
+      showToast('没有识别到截图内容。', { type: 'danger', duration: 6500 });
+      return;
+    }
+    const overviews = screens.filter(s => s && s.kind === 'overview');
+    const merchants = screens.filter(s => s && s.kind === 'merchant');
+    const taskScreens = screens.filter(s => s && s.kind === 'task');
+    let level = null;
+    let faction = null;
+    overviews.forEach(s => {
+      const lv = Number(s.level);
+      if (Number.isFinite(lv) && lv > 0) level = clamp(Math.round(lv), 1, 99);
+      if (s.faction === 'USEC' || s.faction === 'BEAR') faction = s.faction;
+    });
+    const taskUpdates = new Map();
+    taskScreens.forEach(s => {
+      const screenUpdates = new Map();
+      const rows = Array.isArray(s && s.taskRows) ? s.taskRows : [];
+      rows.forEach(row => {
+        if (!row) return;
+        const status = row.status === 'completed' ? 'done' : (row.status === 'in_progress' ? 'in_progress' : '');
+        if (!status) return;
+        const matched = matchTaskRow(row.text);
+        if (!matched) return;
+        screenUpdates.set(matched.id, { id: matched.id, name: matched.name, status: status });
+      });
+      // Older helper builds only supplied the selected "进行中" header. Keep that
+      // fallback while preferring the explicit orange/blue list rows above.
+      const found = detectActiveTaskFromScreenshot(s);
+      if (found && !screenUpdates.has(found.id)) {
+        screenUpdates.set(found.id, { id: found.id, name: found.name, status: 'in_progress' });
+      }
+      screenUpdates.forEach((u, id) => taskUpdates.set(id, u));
+    });
+    const taskActions = [];
+    let recognizedDone = 0;
+    let recognizedActive = 0;
+    let recognizedSkippedDone = 0;
+    taskUpdates.forEach(u => {
+      const done = !!state.done[state.mode][u.id];
+      const tracked = !!state.tracked[state.mode][u.id];
+      const failed = !!state.failed[state.mode][u.id];
+      // A screenshot can be older than a completion that has already arrived
+      // from the game logs. Never downgrade a completed task to in-progress.
+      if (u.status === 'in_progress' && done) { recognizedSkippedDone++; return; }
+      if (u.status === 'done') recognizedDone++; else recognizedActive++;
+      if (u.status === 'done') {
+        if (!done || tracked || failed) taskActions.push(u);
+      } else if (!tracked || failed) {
+        taskActions.push(u);
+      }
+    });
+    const llUpdates = {};
+    const llFailures = [];
+    screens.forEach(s => {
+      if (!s) return;
+      if (Array.isArray(s.traderLevels)) {
+        s.traderLevels.forEach(t => {
+          if (!t || !TRADER_BY_ID[t.id]) return;
+          const v = Number(t.level);
+          if (Number.isFinite(v)) llUpdates[t.id] = clamp(Math.round(v), 1, 4);
+        });
+      }
+      if (s.llNote) llFailures.push(s.llNote);
+    });
+    const llCount = Object.keys(llUpdates).length;
+    const llAttempted = taskScreens.length > 0 || merchants.length > 0;
+    const parts = [];
+    if (level != null) parts.push('等级 ' + level);
+    if (faction) parts.push('阵营 ' + faction);
+    if (llCount) parts.push('商人等级已读取 ' + llCount + ' 个');
+    else if (llAttempted) parts.push('未识别到商人等级（LL 不变）');
+    if (recognizedDone) parts.push('已完成任务 ' + recognizedDone + ' 个');
+    if (recognizedActive) parts.push('进行中任务 ' + recognizedActive + ' 个');
+    if (recognizedSkippedDone) parts.push(recognizedSkippedDone + ' 个橙色任务已在档案中完成，保留已完成');
+    if (!overviews.length && !recognizedDone && !recognizedActive && !llCount) {
+      const msg = llFailures.length
+        ? '识别到了任务或商人页，但商人等级没有读全。' + (llFailures[0] || '') + ' 请使用完整 16:9 全屏商人页或任务页截图。'
+        : '识别了 ' + screens.length + ' 张截图，但没有识别到角色等级、商人等级或任务列表状态。请至少截取一张角色总览页或任务页。';
+      showToast(msg, { type: 'danger', duration: 8000 });
+      return;
+    }
+    let raw = '';
+    screens.forEach(s => {
+      const label = ({ overview: '角色总览', merchant: '商人页', task: '任务页', other: '其他页面' })[s.kind] || '其他页面';
+      raw += '【' + (s.name || '截图') + ' · ' + label + '】\n' + String(s.rawText || s.error || '').slice(0, 5000) + '\n\n';
+      if (s.llNote) raw += '【商人等级识别】' + s.llNote + '\n\n';
+      if (Array.isArray(s.taskRows) && s.taskRows.length) {
+        raw += '【任务列表识别】\n' + s.taskRows.map(r => {
+          const st = ({ completed: '已完成', in_progress: '进行中', selected: '选中(未采用)' })[r.status] || r.status;
+          return st + '：' + r.text;
+        }).join('\n') + '\n\n';
+      }
+      if (s.taskListNote) raw += '【任务列表识别】' + s.taskListNote + '\n\n';
+    });
+    openProfileModal({
+      level: level != null ? level : null,
+      faction: faction,
+      ll: llUpdates,
+      notice: parts.join(' · '),
+      rawText: raw.slice(0, 22000),
+      shotCount: screens.length,
+      taskActions: taskActions
+    });
+    showToast('截图识别完成，请确认识别结果后保存。', { duration: 5200 });
+  }
+  async function helperStopScreenshots() {
+    if (!helperAvailable() || ui.screenshotBusy) return;
+    const planned = Number(ui.helper.screenshotCount) || 0;
+    ui.screenshotBusy = true;
+    updateHelperUI();
+    showToast(planned > 0 ? '正在识别 ' + planned + ' 张新截图，请稍候…' : '正在停止截图并检查新截图…', { duration: 9000 });
+    let timedOut = false;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const abortTimer = controller ? setTimeout(() => { timedOut = true; controller.abort(); }, 240000) : null;
+    try {
+      const res = await fetch('/api/screenshot/stop', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        signal: controller ? controller.signal : undefined
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data || !data.ok) {
+        showToast('识别失败：' + ((data && data.error) || '悬浮窗助手没有返回结果'), { type: 'danger', duration: 8000 });
+        return;
+      }
+      if (ui.helper) {
+        ui.helper.screenshotActive = false;
+        ui.helper.screenshotCount = 0;
+      }
+      handleScreenshotResults(data);
+    } catch (err) {
+      showToast(timedOut ? '识别超时。截图较多时可能需要更久，请稍后重试。' : '识别失败：' + err.message, { type: 'danger', duration: 8000 });
+    } finally {
+      if (abortTimer) clearTimeout(abortTimer);
+      ui.screenshotBusy = false;
+      updateHelperUI();
+      refreshHelperStatus();
+    }
+  }
+  async function helperRereadRequest(endpoint, payload, startMessage, actionLabel) {
+    if (!helperAvailable() || ui.screenshotBusy) return;
+    if (ui.helper && ui.helper.screenshotActive) { showToast('请先点“停止截图”，再重新识别。', { type: 'danger', duration: 5200 }); return; }
+    ui.screenshotBusy = true;
+    updateHelperUI();
+    showToast(startMessage, { duration: 9000 });
+    let timedOut = false;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const abortTimer = controller ? setTimeout(() => { timedOut = true; controller.abort(); }, 240000) : null;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}),
+        signal: controller ? controller.signal : undefined
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data || !data.ok) {
+        showToast(actionLabel + '失败：' + ((data && data.error) || '悬浮窗助手没有返回结果'), { type: 'danger', duration: 8000 });
+        return;
+      }
+      if (data.note) showToast(data.note, { type: 'danger', duration: 8000 });
+      handleScreenshotResults(data);
+    } catch (err) {
+      showToast(timedOut ? actionLabel + '超时。截图较多时可能需要更久，请稍后重试。' : actionLabel + '失败：' + err.message, { type: 'danger', duration: 8000 });
+    } finally {
+      if (abortTimer) clearTimeout(abortTimer);
+      ui.screenshotBusy = false;
+      updateHelperUI();
+      refreshHelperStatus();
+    }
+  }
+  async function helperRereadScreenshots() {
+    return helperRereadRequest('/api/screenshot/reread', {}, '正在重新识别截图目录里最近的 20 张截图，请稍候…', '重新识别');
+  }
+  async function helperOpenShotBatches() {
+    if (!helperAvailable() || ui.screenshotBusy) return;
+    if (ui.helper && ui.helper.screenshotActive) { showToast('请先点“停止截图”，再重读截图批次。', { type: 'danger', duration: 5200 }); return; }
+    await refreshHelperStatus();
+    const shotBatches = Array.isArray(ui.helper && ui.helper.shotBatches) ? ui.helper.shotBatches : [];
+    if (!shotBatches.length) { showToast('还没有保留的截图批次。先点“开始截图/停止截图”完成一批。', { type: 'danger', duration: 6500 }); return; }
+    ui.lastFocus = document.activeElement;
+    ui.profilePrefill = null;
+    ui.modal = 'shotBatches';
+    renderModal();
+    const first = $('.modal-card .modal-close'); if (first) first.focus({ preventScroll: true });
+  }
+  async function helperRereadBatch(id) {
+    const shotBatches = Array.isArray(ui.helper && ui.helper.shotBatches) ? ui.helper.shotBatches : [];
+    const batch = shotBatches.find(b => b && String(b.id) === String(id));
+    if (!batch) { showToast('这个截图批次已经不存在了。', { type: 'danger', duration: 6000 }); return; }
+    const count = Math.max(0, Number(batch.count) || 0);
+    closeModal();
+    return helperRereadRequest('/api/screenshot/reread-batch', { id: batch.id }, '正在重读 ' + count + ' 张截图（' + (batch.at || '上一批') + '），请稍候…', '重读批次');
+  }
+  async function helperClearScreenshots() {
+    if (!helperAvailable() || ui.screenshotBusy) return;
+    if (ui.helper && ui.helper.screenshotActive) { showToast('请先点“停止截图”，再清空截图。', { type: 'danger', duration: 5200 }); return; }
+    await refreshHelperStatus();
+    if (ui.helper && ui.helper.screenshotActive) { showToast('请先点“停止截图”，再清空截图。', { type: 'danger', duration: 5200 }); return; }
+    const total = Math.max(0, Number(ui.helper && ui.helper.screenshotTotal) || 0);
+    const totalBytes = Math.max(0, Number(ui.helper && ui.helper.screenshotBytes) || 0);
+    if (total <= 0) { showToast('游戏截图目录里没有可清空的截图。', { duration: 5000 }); return; }
+    const dir = (ui.helper && ui.helper.screenshotDir) || '';
+    const message = `将永久删除游戏截图目录里的全部 ${total} 张截图（约 ${formatByteSize(totalBytes)}）。\n\n${dir}\n\n同时会清空“重读批次”记录。\n任务行动板档案、配置和助手文件不会受影响。\n\n确定清空吗？`;
+    if (!window.confirm(message)) return;
+    ui.screenshotBusy = true;
+    updateHelperUI();
+    showToast(`正在清空 ${total} 张游戏截图…`, { duration: 9000 });
+    try {
+      const res = await fetch('/api/screenshot/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('清空截图失败：' + ((data && data.error) || ('HTTP ' + res.status)), { type: 'danger', duration: 8000 });
+        return;
+      }
+      const deleted = Math.max(0, Number(data.deleted) || 0);
+      const freed = Math.max(0, Number(data.bytes) || 0);
+      const failed = Math.max(0, Number(data.failed) || 0);
+      if (failed > 0) {
+        showToast(`已删除 ${deleted} 张，释放约 ${formatByteSize(freed)}；另有 ${failed} 张无法删除${data.error ? '：' + data.error : ''}`, { type: 'danger', duration: 9000 });
+      } else if (!data.ok) {
+        showToast('清空截图失败：' + (data.error || '悬浮窗助手没有返回结果'), { type: 'danger', duration: 8000 });
+      } else if (deleted > 0) {
+        showToast(`已清空 ${deleted} 张游戏截图，释放约 ${formatByteSize(freed)}。`, { type: 'success', duration: 6500 });
+      } else {
+        showToast('游戏截图目录里没有可清空的截图。', { duration: 5000 });
+      }
+    } catch (err) {
+      showToast('清空截图失败：' + err.message, { type: 'danger', duration: 8000 });
+    } finally {
+      ui.screenshotBusy = false;
+      updateHelperUI();
+      refreshHelperStatus();
+    }
+  }
+  async function helperLock() {
+    if (!helperAvailable()) return;
+    const hkText = helperHotkeyText();
+    if (ui.helper.hotkeyOk === false) { showToast(hkText + ' 热键被占用，锁定按钮已禁用；请在档案设置里更换快捷键，或用托盘菜单手动锁定/解锁', { type: 'danger', duration: 5200 }); return; }
+    try {
+      const res = await fetch('/api/lock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json();
+      if (data && data.ok) {
+        ui.helper.locked = true;
+        updateHelperUI();
+        showToast('已锁定鼠标穿透，按 ' + hkText + ' 解锁', { type: 'success', duration: 3600 });
+      } else {
+        showToast('锁定失败：' + ((data && data.error) || '未找到任务板窗口'), { type: 'danger' });
+      }
+    } catch (err) { showToast('桌面悬浮窗助手没有响应', { type: 'danger' }); }
+  }
+  async function helperToggleSync() {
+    if (!helperAvailable()) return;
+    const next = !ui.helper.readLogs;
+    try {
+      const res = await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ readLogs: next }) });
+      const data = await res.json();
+      if (data && data.ok) {
+        ui.helper.readLogs = next;
+        updateHelperUI();
+        if (next) pullHelperLogs();
+        showToast(next ? '已开启游戏日志自动同步' : '已关闭游戏日志自动同步', { type: next ? 'success' : undefined });
+      } else {
+        showToast('设置同步开关失败', { type: 'danger' });
+      }
+    } catch (err) { showToast('桌面悬浮窗助手没有响应', { type: 'danger' }); }
+  }
+  async function pullHelperLogs() {
+    if (!helperAvailable() || !ui.helper.readLogs || ui.helperLogBusy) return;
+    ui.helperLogBusy = true;
+    try {
+      const res = await fetch('/api/log-progress', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const events = Array.isArray(data && data.events) ? data.events : [];
+      let applied = 0, changed = false, modeSwitched = false;
+      if (!hadSavedState && data && (data.lastMode === 'pvp' || data.lastMode === 'pve')) {
+        if (data.lastMode !== state.mode) {
+          state.mode = data.lastMode;
+          modeSwitched = true;
+        }
+        hadSavedState = true;
+      }
+      events.forEach(ev => {
+        if (!ev || !ev.id || state.synced[ev.id]) return;
+        state.synced[ev.id] = true; changed = true;
+        const mode = ev.mode === 'pvp' || ev.mode === 'pve' ? ev.mode : null;
+        if (!mode) return;
+        const tasks = DATA.tasks[mode];
+        if (!tasks || !tasks[ev.task]) return;
+        if (!state.done[mode][ev.task]) {
+          state.done[mode][ev.task] = true;
+          delete state.tracked[mode][ev.task];
+          delete state.failed[mode][ev.task];
+          applied++;
+        }
+      });
+      if (data && (data.logPath !== undefined || data.logError !== undefined)) {
+        ui.helper.logPath = data.logPath || '';
+        ui.helper.logError = data.logError || '';
+        updateHelperUI();
+      }
+      if (changed || modeSwitched) {
+        saveState();
+        if (applied || modeSwitched) {
+          recompute(); renderAll();
+        }
+        if (applied) showToast(`已根据游戏日志自动标记 ${applied} 个任务为已完成`, { type: 'success', duration: 5200 });
+      }
+    } catch (err) { /* helper may be restarting */ }
+    finally { ui.helperLogBusy = false; }
+  }
+  async function detectHelper() {
+    if (!/^https?:$/.test(location.protocol)) return;
+    if (!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+    try {
+      const res = await fetch('/api/status', { cache: 'no-store' });
+      if (!res.ok) return;
+      const st = await res.json();
+      if (!st || !st.helper) return;
+      ui.helper = st;
+      if (!hadSavedState && (st.lastMode === 'pvp' || st.lastMode === 'pve')) {
+        if (st.lastMode !== state.mode) {
+          state.mode = st.lastMode;
+          saveState(); recompute(); renderAll();
+        }
+        hadSavedState = true;
+      }
+      document.title = '塔科夫工具';
+      document.body.classList.add('helper-mode');
+      updateHelperUI();
+      handleLiveMapStatus(st.liveMap);
+      try {
+        if (!sessionStorage.getItem('tqo-helper-hint')) {
+          sessionStorage.setItem('tqo-helper-hint', '1');
+          showToast('桌面悬浮窗已连接。游戏请用无边框窗口模式；' + helperHotkeyText() + ' 锁定 / 解锁鼠标', { type: 'success', duration: 6500 });
+        }
+      } catch (err) {}
+      if (!ui.helperStatusTimer) {
+        ui.helperStatusTimer = setInterval(refreshHelperStatus, 900);
+        ui.helperLogTimer = setInterval(pullHelperLogs, 2600);
+      }
+      if (!ui.updateCheckStarted) {
+        ui.updateCheckStarted = true;
+        setTimeout(function () { checkForUpdates(false); }, 1000);
+      }
+      pullHelperLogs();
+    } catch (err) { /* ordinary file:// or standalone HTTP page */ }
+  }
+
+  /* ------------------------------------------------------------------------
+     Drawer (task details)
+     ------------------------------------------------------------------------ */
+  function openTask(id, fromDrawer = false) {
+    if (!currentTasks()[id]) {
+      showToast('这个任务不在当前模式的清单中', { type: 'danger' });
+      return;
+    }
+    if (fromDrawer && ui.drawerId && ui.drawerId !== id) ui.drawerStack.push(ui.drawerId);
+    if (!fromDrawer) ui.drawerStack = [];
+    ui.drawerId = id;
+    ui.drawerScroll = 0;
+    renderDrawer();
+    const close = $('.drawer .drawer-close'); if (close) close.focus({ preventScroll: true });
+  }
+  function closeDrawer() {
+    ui.drawerId = null; ui.drawerStack = []; ui.drawerScroll = 0;
+    renderDrawer();
+    if (ui.lastFocus && document.contains(ui.lastFocus)) ui.lastFocus.focus({ preventScroll: true });
+    ui.lastFocus = null;
+  }
+  function backDrawer() {
+    if (!ui.drawerStack.length) return;
+    ui.drawerId = ui.drawerStack.pop();
+    ui.drawerScroll = 0;
+    renderDrawer();
+  }
+  function keyListForTask(t) {
+    const ids = [];
+    (t.keys || []).forEach(k => { if (k.id && !ids.includes(k.id)) ids.push(k.id); });
+    Object.values(t.km || {}).forEach(arr => (arr || []).forEach(id => { if (id && !ids.includes(id)) ids.push(id); }));
+    return ids;
+  }
+  function keyMapsFor(t, id) {
+    const maps = [];
+    Object.keys(t.km || {}).forEach(mk => { if ((t.km[mk] || []).includes(id) && !maps.includes(mk)) maps.push(mk); });
+    return maps;
+  }
+  function reqRowHTML(info, t, key) {
+    const missing = info.missing;
+    const linkName = missing ? esc(info.name) : (info.pt ? esc(info.pt.name) : esc(info.name));
+    const nameHTML = missing ? `<b>${linkName}</b>` : `<button type="button" class="req-link" data-open-task="${esc(info.pt.id)}"><b>${linkName}</b></button>`;
+    return `<div class="req-row">
+      <span class="req-icon ${info.stateClass}" aria-hidden="true">${missing ? icon('info') : (info.ok ? icon('check') : icon('x'))}</span>
+      <div class="req-copy">${nameHTML} <span class="muted">· 前置任务</span>${missing ? '<small>当前模式的任务数据里没有这一条，判断门槛时已忽略；请以游戏内为准。</small>' : (info.reason ? `<small>${esc(info.reason)}</small>` : '')}</div>
+      <span class="req-state ${info.stateClass}">${esc(info.state)}</span>
+    </div>`;
+  }
+  function renderDrawer() {
+    const root = $('#drawer-root');
+    if (!root) return;
+    if (!ui.drawerId) {
+      root.innerHTML = '';
+      if (!ui.modal) document.body.classList.remove('drawer-open');
+      return;
+    }
+    const t = currentTasks()[ui.drawerId];
+    if (!t) { ui.drawerId = null; root.innerHTML = ''; return; }
+    const st = statusOf(t.id);
+    const gate = gateOf(t.id);
+    const tracked = isTracked(t.id);
+    const p = currentProfile();
+    const mapKey = currentMap();
+    const mapApplies = taskAppliesToMap(t, mapKey);
+    const nonraid = isNonRaidTask(t);
+    const canTrack = st !== 'done' && st !== 'failed';
+    const hasBack = ui.drawerStack.length > 0;
+    const s = { state: st, gate };
+
+    const gateIcon = st === 'done' ? 'check' : st === 'failed' ? 'x' : (st === 'ready' ? 'check' : st === 'tracked' ? 'pin' : 'lock');
+    let gateTitle = '', gateDesc = '';
+    if (st === 'done') { gateTitle = '已完成'; gateDesc = '这个任务已经从未完成列表移除。需要时可以在下方撤销完成标记。'; }
+    else if (st === 'failed') { gateTitle = '已标记为失败'; gateDesc = '失败状态会用于判断“需要前置失败”的任务。你可以在下方撤销这个标记。'; }
+    else if (st === 'tracked') { gateTitle = gate.ok ? '已接取，进行中' : '已手动追踪，但门槛尚未满足'; gateDesc = '它已被你加入本趟准备；下面列出完整的目标、钥匙和携带物。'; }
+    else if (st === 'ready') { gateTitle = '当前可接取'; gateDesc = '等级、阵营、商人等级与前置任务条件均已满足。接取后可以在当前地图推进。'; }
+    else { gateTitle = '尚未满足接取条件'; gateDesc = '先补齐下面的门槛；如果已经接取，也可以手动追踪，让它出现在下图准备中。'; }
+    const mapNote = nonraid
+      ? '战局外任务：交付、改装或出售在仓库 / 商人处完成，不需要进入地图。'
+      : (mapKey === 'all'
+        ? (mapApplies ? '该任务至少在一张地图上可推进；到“全地图总览”选择具体地图查看。' : '该任务当前没有可进入战局推进的目标。')
+        : (mapApplies ? `当前地图【${mapName(mapKey)}】有可推进目标。` : `当前地图【${mapName(mapKey)}】暂时没有可推进目标。`));
+    const reasons = (!gate.ok) ? gate.reasons : [];
+    const warnings = gate.warnings || [];
+
+    // Requirements: direct conditions
+    const reqRows = [];
+    const lvOk = p.level >= t.lv;
+    reqRows.push(`<div class="req-row"><span class="req-icon ${lvOk ? 'ok' : 'no'}">${lvOk ? icon('check') : icon('x')}</span><div class="req-copy"><b>角色等级 ≥ ${t.lv}</b><small>当前 Lv.${p.level}</small></div><span class="req-state ${lvOk ? 'ok' : 'no'}">${lvOk ? '已满足' : '未满足'}</span></div>`);
+    if (t.fac) {
+      const facOk = p.faction === t.fac;
+      reqRows.push(`<div class="req-row"><span class="req-icon ${facOk ? 'ok' : 'no'}">${facOk ? icon('check') : icon('x')}</span><div class="req-copy"><b>仅限 ${esc(t.fac)} 阵营</b><small>当前 ${esc(p.faction)}</small></div><span class="req-state ${facOk ? 'ok' : 'no'}">${facOk ? '已满足' : '不符合'}</span></div>`);
+    }
+    const ownLL = p.ll[t.tr] == null ? 1 : p.ll[t.tr];
+    const llOk = ownLL >= t.ll;
+    reqRows.push(`<div class="req-row"><span class="req-icon ${llOk ? 'ok' : 'no'}">${llOk ? icon('check') : icon('x')}</span><div class="req-copy"><b>${esc(traderName(t.tr))} 忠诚度 ≥ LL${t.ll}</b><small>当前 LL${ownLL}</small></div><span class="req-state ${llOk ? 'ok' : 'no'}">${llOk ? '已满足' : '未满足'}</span></div>`);
+    (t.otherLL || []).forEach(x => {
+      const cur = p.ll[x.tr] == null ? 1 : p.ll[x.tr];
+      const ok = cur >= Number(x.v);
+      reqRows.push(`<div class="req-row"><span class="req-icon ${ok ? 'ok' : 'no'}">${ok ? icon('check') : icon('x')}</span><div class="req-copy"><b>${esc(traderName(x.tr))} 忠诚度 ≥ LL${x.v}</b><small>当前 LL${cur}</small></div><span class="req-state ${ok ? 'ok' : 'no'}">${ok ? '已满足' : '未满足'}</span></div>`);
+    });
+    (t.rep || []).forEach(x => {
+      if (x.tr === FENCE_ID) {
+        const ok = compareRep(p.fenceRep, x.cmp || '>=', Number(x.v));
+        reqRows.push(`<div class="req-row"><span class="req-icon ${ok ? 'ok' : 'no'}">${ok ? icon('check') : icon('x')}</span><div class="req-copy"><b>Fence 声望 ${esc(x.cmp || '>=')} ${repText(x.v)}</b><small>当前声望 ${repText(p.fenceRep)}（可在行动档案中修改）</small></div><span class="req-state ${ok ? 'ok' : 'no'}">${ok ? '已满足' : '未满足'}</span></div>`);
+      }
+    });
+    let missingReqWarnings = [];
+    (t.req || []).forEach(r => {
+      const info = reqInfo(r, derived);
+      if (info.missing) missingReqWarnings.push(info.name);
+      reqRows.push(reqRowHTML(info, t, r.id));
+    });
+
+    const keyIds = keyListForTask(t);
+    const keyRows = keyIds.map(id => {
+      const provided = isProvidedItem(t, id);
+      const maps = keyMapsFor(t, id);
+      const tags = [];
+      if (provided) tags.push('<span class="tag green">接取后邮件领取</span>');
+      if (maps.length) tags.push(`<span class="tag">${esc(maps.map(mapName).join('、'))}</span>`);
+      tags.push(`<span class="tag">钥匙</span>`);
+      return `<div class="item-row">${itemIconHTML(id)}<div class="item-copy"><div class="item-name">${esc(itemName(id))}</div><div class="item-tags">${tags.join('')}</div></div></div>`;
+    });
+    const bringRows = [];
+    const seenBring = new Set();
+    bringGroupsOf(t).forEach(g => {
+      const key = (g.ids || []).slice().sort().join('+') + (g.any ? ':any' : '');
+      if (seenBring.has(key)) return; seenBring.add(key);
+      // Items handed out on acceptance belong in "接取即送", not in the bring list.
+      if ((g.ids || []).length && g.ids.every(id => isProvidedItem(t, id))) return;
+      const names = (g.ids || []).map(itemName).join(' / ');
+      const tags = [];
+      if (g.any) tags.push('<span class="tag amber">任选其一</span>');
+      tags.push(`<span class="tag">${esc(mapListText(g.maps))}</span>`);
+      bringRows.push(`<div class="item-row">${itemIconHTML(g.ids[0])}<div class="item-copy"><div class="item-name">${esc(names)} <span class="item-count">×${g.c || 1}</span></div><div class="item-tags">${tags.join('')}</div></div></div>`);
+    });
+    const collectRows = (t.cols || []).map(c => {
+      const tags = [];
+      if (c.fir) tags.push('<span class="tag amber">需战局中找到</span>');
+      (c.tags || []).forEach(tag => { if (tag) tags.push(`<span class="tag">${esc(tag)}</span>`); });
+      const note = c.id ? '' : '';
+      return `<div class="item-row">${itemIconHTML(c.id)}<div class="item-copy"><div class="item-name">${esc(itemName(c.id))} <span class="item-count">×${c.c || 1}</span></div><div class="item-tags">${tags.join('')}</div></div></div>`;
+    });
+    const startRows = (t.start || []).map(sItem => `<div class="item-row">${itemIconHTML(sItem.id)}<div class="item-copy"><div class="item-name">${esc(itemName(sItem.id))} <span class="item-count">×${sItem.c || 1}</span></div><div class="item-tags"><span class="tag green">接取后邮件领取</span></div></div></div>`);
+    const useRows = (t.use || []).map(u => `<div class="item-row">${itemIconHTML(u.id)}<div class="item-copy"><div class="item-name">${esc(itemName(u.id))}</div><div class="item-tags">${(u.tags || []).slice(0, 4).map(tag => `<span class="tag">${esc(tag)}</span>`).join('')}</div></div></div>`);
+
+    const rewardCards = [];
+    if (t.rw && t.rw.exp) rewardCards.push(`<div class="reward-card"><div class="reward-label">${icon('target')}经验值</div><div class="reward-value">+${numberFormat(t.rw.exp)} EXP</div></div>`);
+    ((t.rw && t.rw.standing) || []).forEach(x => rewardCards.push(`<div class="reward-card"><div class="reward-label">${icon('flag')}商人好感</div><div class="reward-value">${esc(traderName(x.tr))} ${x.v >= 0 ? '+' : ''}${x.v}</div></div>`));
+    const rewardItems = ((t.rw && t.rw.items) || []).map(x => `<div class="reward-line">${icon('gift')}<span>${esc(itemName(x.id))} <span class="item-count">×${x.c || 1}</span></span></div>`).join('');
+    const rewardUnlocks = ((t.rw && t.rw.unlocks) || []).map(x => `<div class="reward-line">${icon('unlock')}<span>${esc(traderName(x.tr))} LL${x.lvl} 解锁 ${x.id ? esc(itemName(x.id)) : ''}${x.c > 1 ? ' ×' + x.c : ''}</span></div>`).join('');
+    const rewardLines = ((t.rw && t.rw.lines) || []).map(x => `<div class="reward-line">${icon('gift')}<span>${esc(x)}</span></div>`).join('');
+    const rewardHTML = (rewardCards.length || rewardItems || rewardUnlocks || rewardLines) ? `<div class="reward-grid">${rewardCards.join('')}</div>${(rewardItems || rewardUnlocks || rewardLines) ? `<div class="reward-list">${rewardItems}${rewardUnlocks}${rewardLines}</div>` : ''}` : `<div class="pack-empty">${icon('gift')}Wiki 条目未提供奖励详情，可以点底部链接查看原页。</div>`;
+
+    const failRows = (t.fails || []).map(f => {
+      const ft = currentTasks()[f.id];
+      const nm = ft ? ft.name : (f.name || '未知任务');
+      const states = (f.st || ['complete']).map(x => x === 'complete' ? '已完成' : x === 'failed' ? '失败' : x === 'active' ? '进行中' : x).join(' / ');
+      return `<div class="fail-note">${icon('alert')}<span>若 <b>${esc(nm)}</b> 处于「${esc(states)}」状态，本任务可能会失败或关闭。</span></div>`;
+    }).join('');
+
+    const warningsHTML = warnings.length ? warnings.map(w => `<div class="gate-warning">${icon('info')}<span>${esc(w)}</span></div>`).join('') : '';
+    const objectivesHTML = (t.wobj || []).length ? `<ol class="objective-numbered">${t.wobj.map((txt, i) => `<li><span class="obj-num">${i + 1}</span><span>${esc(txt)}</span></li>`).join('')}</ol>` : '<div class="pack-empty">Wiki 条目暂时没有目标文本。</div>';
+
+    root.innerHTML = `<div class="drawer-backdrop" data-close-drawer></div>
+      <aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(t.name)} 任务详情">
+        <header class="drawer-head">
+          <div class="drawer-topline">
+            <div class="drawer-topline-left">
+              ${hasBack ? `<button type="button" class="drawer-back" data-drawer-back>${icon('arrowLeft')}返回</button>` : ''}
+              <span class="eyebrow">TASK DOSSIER · ${MODE_LABELS[state.mode]}</span>
+            </div>
+            <div class="drawer-topline-right">
+              <button type="button" class="drawer-close drawer-close-x" data-close-drawer aria-label="关闭任务详情">${icon('x')}</button>
+            </div>
+          </div>
+          <div class="drawer-title-row">
+            ${traderAvatar(t.tr, 'avatar-lg')}
+            <div class="drawer-title-copy">
+              <div class="drawer-title-line"><h2>${esc(t.name)}</h2>${tagsHTML(t)}</div>
+              ${t.en ? `<div class="drawer-title-en">${esc(t.en)}</div>` : ''}
+              <div class="drawer-meta">
+                <span class="trader-inline">${esc(traderName(t.tr))}</span>
+                <span class="meta-item">${icon('target')}等级 ${t.lv}+</span>
+                <span class="meta-item">${icon('shield')}LL${t.ll}</span>
+                <span class="meta-item">${icon('map')}${esc(mapLabelOf(t))}</span>
+                ${t.upd ? `<span class="meta-item">${icon('clock')}更新于 ${esc(t.upd)}</span>` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="drawer-action-row">
+            <button type="button" class="drawer-done-btn ${st === 'done' ? 'is-done' : ''} ${st === 'failed' ? 'is-failed' : ''}" data-drawer-done ${st === 'failed' ? 'disabled' : ''} aria-pressed="${st === 'done'}">${icon(st === 'done' ? 'check' : 'target')}${st === 'done' ? '已完成 · 点击撤销' : '标记完成'}</button>
+            <button type="button" class="track-btn ${tracked ? 'is-on' : ''}" data-track-id="${esc(t.id)}" aria-pressed="${tracked}" ${!canTrack ? 'disabled' : ''}>${icon('pin')}<span>${tracked ? '已接取' : '接取并追踪'}</span></button>
+            <button type="button" class="ghost-btn" data-drawer-fail>${st === 'failed' ? '撤销失败标记' : '标记失败'}</button>
+          </div>
+        </header>
+        <div class="drawer-scroll" id="drawer-scroll">
+          <div class="gate-card ${st}">
+            <div class="gate-icon">${icon(gateIcon)}</div>
+            <div class="gate-copy">
+              <p class="gate-title">${esc(gateTitle)}</p>
+              <div class="gate-desc">${esc(gateDesc)}</div>
+              ${reasons.length ? `<div class="gate-reasons">${reasons.map(r => `<span class="gate-reason">${icon('lock')}${esc(r.text)}</span>`).join('')}</div>` : ''}
+              ${warningsHTML}
+              <div class="gate-map-note">${icon(nonraid ? 'box' : 'map')}${esc(mapNote)}</div>
+            </div>
+          </div>
+
+          ${(t.intro || '').trim() ? `<details class="brief-more" open><summary>任务简报 ${icon('chevron', 'chevron')}</summary><div class="brief-text">${esc(t.intro.trim())}</div></details>` : ''}
+
+          <section class="drawer-section">
+            <h3 class="drawer-section-title">${icon('target')}任务目标 <span class="count">${(t.wobj || []).length}</span><span class="section-kicker">Wiki 原文</span></h3>
+            ${objectivesHTML}
+          </section>
+
+          <section class="drawer-section">
+            <h3 class="drawer-section-title">${icon('lock')}接取条件 <span class="section-kicker">按当前档案判断</span></h3>
+            <div class="req-block">${reqRows.join('')}</div>
+            ${(missingReqWarnings.length || warnings.length) ? `<div class="gate-warning" style="margin-top:7px">${icon('info')}<span>${esc([...missingReqWarnings.map(n => `前置「${n}」缺失数据`), ...warnings].join('；'))}</span></div>` : ''}
+          </section>
+
+          <section class="drawer-section">
+            <h3 class="drawer-section-title">${icon('key')}钥匙与物品 <span class="section-kicker">Wiki 物品清单 + 结构化需求</span></h3>
+            ${keyRows.length ? `<h4 class="drawer-section-title" style="font-size:12px;margin-top:4px">钥匙需求 <span class="count">${keyRows.length}</span></h4><div class="item-grid">${keyRows.join('')}</div>` : ''}
+            ${bringRows.length ? `<h4 class="drawer-section-title" style="font-size:12px;margin-top:14px">带入战局 <span class="count">${bringRows.length}</span></h4><div class="item-grid">${bringRows.join('')}</div>` : ''}
+            ${collectRows.length ? `<h4 class="drawer-section-title" style="font-size:12px;margin-top:14px">找到并带出 / 上交 <span class="count">${collectRows.length}</span></h4><div class="item-grid">${collectRows.join('')}</div>` : ''}
+            ${startRows.length ? `<h4 class="drawer-section-title" style="font-size:12px;margin-top:14px">接取即送 <span class="count">${startRows.length}</span></h4><div class="item-grid">${startRows.join('')}</div>` : ''}
+            ${!keyRows.length && !bringRows.length && !collectRows.length && !startRows.length ? `<div class="pack-empty">${icon('box')}这个任务没有额外的钥匙或物品需求。</div>` : ''}
+            ${useRows.length ? `<details class="more-box" style="margin-top:12px" ${useRows.length <= 6 ? 'open' : ''}><summary>${icon('list')}适用 / 需要物品 <span class="tag">${useRows.length} 项</span>${icon('chevron', 'chevron')}</summary><div class="more-box-inner"><div class="item-grid">${useRows.join('')}</div></div></details>` : ''}
+          </section>
+
+          <section class="drawer-section">
+            <h3 class="drawer-section-title">${icon('gift')}任务奖励</h3>
+            ${rewardHTML}
+          </section>
+
+          ${failRows ? `<section class="drawer-section"><h3 class="drawer-section-title">${icon('alert')}潜在冲突 / 失败条件</h3>${failRows}</section>` : ''}
+
+          ${(t.quote || '').trim() ? `<details class="more-box" style="margin-bottom:18px"><summary>${icon('list')}任务完成对话${icon('chevron', 'chevron')}</summary><div class="more-box-inner"><div class="brief-text">${esc(t.quote.trim())}</div></div></details>` : ''}
+
+          ${t.img ? `<details class="more-box" style="margin-bottom:18px"><summary>${icon('map')}Wiki 攻略图 / 配图${icon('chevron', 'chevron')}</summary><div class="more-box-inner"><img class="guide-image" src="${esc(t.img)}" alt="${esc(t.name)} 的 Wiki 配图" loading="lazy" onerror="this.remove()"></div></details>` : ''}
+
+          <div class="wiki-panel">
+            ${icon('external')}
+            <div class="wiki-panel-copy"><strong>查看完整 Wiki 攻略</strong><span>包含地图点位、任务攻略图与玩家评论，详情以 Wiki 原页为准。</span></div>
+            <a class="secondary-btn" href="${esc(t.wiki)}" target="_blank" rel="noopener noreferrer">打开 Wiki ${icon('external')}</a>
+          </div>
+          <p class="drawer-foot-note">任务名称、目标、对话与 Wiki 物品清单来自 eftarkov.com。前置、门槛、失败条件与地图级目标由 Tarkov.dev 社区数据库补全。数据会随游戏版本变动，请以游戏内任务日志为准。</p>
+        </div>
+      </aside>`;
+    const scroller = $('#drawer-scroll');
+    if (scroller) scroller.scrollTop = ui.drawerScroll || 0;
+    document.body.classList.add('drawer-open');
+  }
+
+  /* ------------------------------------------------------------------------
+     Toasts, Profile modal, import / export
+     ------------------------------------------------------------------------ */
+  function showToast(message, opts = {}) {
+    const root = $('#toast-root');
+    if (!root) return;
+    const el = document.createElement('div');
+    el.className = 'toast ' + (opts.type ? 'is-' + opts.type : '');
+    el.innerHTML = `${opts.icon ? icon(opts.icon) : ''}<span class="toast-msg">${esc(message)}</span>${opts.actionLabel ? `<button type="button" class="toast-action" data-toast-action>${esc(opts.actionLabel)}</button>` : ''}<button type="button" class="toast-close" aria-label="关闭提示">${icon('x')}</button>`;
+    while (root.children.length >= 3) root.firstElementChild.remove();
+    root.appendChild(el);
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; el.classList.add('leaving'); setTimeout(() => el.remove(), 190); };
+    el.querySelector('.toast-close').addEventListener('click', close);
+    const action = el.querySelector('[data-toast-action]');
+    if (action && opts.onAction) action.addEventListener('click', () => { opts.onAction(); close(); });
+    if (opts.duration !== 0) setTimeout(close, opts.duration || 4500);
+  }
+
+  const UPDATE_DISMISS_KEY = 'tarkov-tool-update-dismissed-v1';
+  function updateVersionLabel(version) {
+    const v = String(version || '').trim();
+    return v ? 'v' + v.replace(/^v/i, '') : '';
+  }
+  function stopUpdatePolling() {
+    if (ui.updatePollTimer) { clearInterval(ui.updatePollTimer); ui.updatePollTimer = null; }
+  }
+  function hideUpdateNotice() {
+    const notice = $('#update-notice');
+    if (notice) notice.hidden = true;
+    stopUpdatePolling();
+  }
+  function showUpdateNotice(info) {
+    const notice = $('#update-notice');
+    if (!notice || !info) return;
+    ui.updateInfo = info;
+    ui.updateInstalling = false;
+    const latest = $('#update-latest-version');
+    if (latest) latest.textContent = updateVersionLabel(info.latestVersion);
+    const current = $('#update-current-version');
+    if (current) current.textContent = updateVersionLabel(info.currentVersion || (ui.helper && ui.helper.version));
+    const published = $('#update-published');
+    if (published) {
+      const dt = info.publishedAt ? new Date(info.publishedAt) : null;
+      published.textContent = dt && !Number.isNaN(dt.getTime()) ? '发布时间：' + dt.toLocaleString('zh-CN', { hour12: false }) : '';
+    }
+    const notes = $('#update-notes');
+    if (notes) notes.textContent = String(info.releaseNotes || '').trim() || '这次更新没有填写更新说明。';
+    const link = $('#update-release-link');
+    if (link) {
+      link.hidden = !info.releaseUrl;
+      if (info.releaseUrl) link.href = info.releaseUrl;
+    }
+    const install = $('#update-install-btn');
+    if (install) {
+      install.disabled = false;
+      install.textContent = info.canInstall ? '立即更新' : '前往发布页下载';
+    }
+    document.querySelectorAll('[data-update-dismiss]').forEach(b => { b.disabled = false; });
+    const progress = $('#update-progress'); if (progress) progress.hidden = true;
+    const bar = $('#update-progress-bar'); if (bar) bar.style.width = '0%';
+    const error = $('#update-error'); if (error) { error.hidden = true; error.textContent = ''; }
+    notice.hidden = false;
+  }
+  function dismissUpdateNotice() {
+    if (ui.updateInstalling) return;
+    if (ui.updateInfo && ui.updateInfo.latestVersion) {
+      try { localStorage.setItem(UPDATE_DISMISS_KEY, String(ui.updateInfo.latestVersion)); } catch (err) {}
+    }
+    const label = updateVersionLabel(ui.updateInfo && ui.updateInfo.latestVersion);
+    hideUpdateNotice();
+    const result = $('[data-update-check-result]');
+    if (result) { result.hidden = false; result.textContent = '已关闭 ' + label + ' 的更新通知（此版本不再自动提醒）。'; }
+  }
+  async function checkForUpdates(manual) {
+    if (ui.updateChecking) return;
+    ui.updateChecking = true;
+    const result = manual ? $('[data-update-check-result]') : null;
+    if (result) { result.hidden = false; result.textContent = '正在检查 GitHub Releases…'; }
+    try {
+      const res = await fetch('/api/update/check', { cache: 'no-store' });
+      const data = await res.json();
+      if (!data || !data.ok) {
+        if (result) result.textContent = '检查更新失败：' + ((data && data.error) || '无法连接 GitHub');
+        return;
+      }
+      ui.updateInfo = data;
+      if (data.updateAvailable) {
+        if (result) result.textContent = '发现新版本 ' + updateVersionLabel(data.latestVersion) + '。';
+        if (manual) { showUpdateNotice(data); return; }
+        let dismissed = '';
+        try { dismissed = localStorage.getItem(UPDATE_DISMISS_KEY) || ''; } catch (err) {}
+        if (String(dismissed) !== String(data.latestVersion)) showUpdateNotice(data);
+      } else if (result) {
+        result.textContent = '已是最新版本 ' + updateVersionLabel(data.currentVersion) + '。';
+      }
+    } catch (err) {
+      if (result) result.textContent = '检查更新失败：' + (err && err.message ? err.message : '网络错误');
+    } finally {
+      ui.updateChecking = false;
+    }
+  }
+  function finishUpdateError(message) {
+    stopUpdatePolling();
+    ui.updateInstalling = false;
+    const install = $('#update-install-btn');
+    if (install) { install.disabled = false; install.textContent = '重试更新'; }
+    document.querySelectorAll('[data-update-dismiss]').forEach(b => { b.disabled = false; });
+    const progress = $('#update-progress'); if (progress) progress.hidden = true;
+    const error = $('#update-error');
+    if (error) { error.textContent = message || '更新失败，请稍后重试。'; error.hidden = false; }
+  }
+  function updateInstallProgress(data) {
+    const state = String(data && data.state || '');
+    if (state === 'error') { finishUpdateError(data && data.error); return; }
+    const progress = $('#update-progress'), bar = $('#update-progress-bar'), text = $('#update-progress-text'), install = $('#update-install-btn');
+    if (!progress || !bar || !text) return;
+    if (state !== 'downloading' && state !== 'ready' && state !== 'restarting') return;
+    progress.hidden = false;
+    const total = Number(data.totalBytes) || Number(data.assetSize) || 0;
+    const received = Math.max(0, Number(data.receivedBytes) || 0);
+    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(received * 100 / total))) : 0;
+    bar.style.width = pct + '%';
+    if (state === 'downloading') {
+      text.textContent = '正在下载更新… ' + pct + '%' + (total > 0 ? '（' + formatByteSize(received) + ' / ' + formatByteSize(total) + '）' : '');
+      if (install) install.textContent = '下载中…';
+    } else if (state === 'ready') {
+      text.textContent = '更新已下载并通过校验，正在重启…';
+      if (install) install.textContent = '正在重启…';
+    } else {
+      text.textContent = '正在重启更新…';
+      if (install) install.textContent = '正在重启…';
+    }
+  }
+  function startUpdatePolling() {
+    stopUpdatePolling();
+    ui.updatePollTimer = setInterval(async function () {
+      try {
+        const res = await fetch('/api/update/status', { cache: 'no-store' });
+        const data = await res.json();
+        updateInstallProgress(data);
+        if (data.state === 'error') stopUpdatePolling();
+      } catch (err) {
+        // The old helper exits and closes its window after launching the updater.
+        stopUpdatePolling();
+        const text = $('#update-progress-text'); if (text) text.textContent = '正在重启更新…';
+        const install = $('#update-install-btn'); if (install) install.textContent = '正在重启…';
+      }
+    }, 500);
+  }
+  async function startUpdateInstall() {
+    if (ui.updateInstalling) return;
+    const info = ui.updateInfo;
+    if (!info) return;
+    if (!info.canInstall) {
+      if (info.releaseUrl) window.open(info.releaseUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    ui.updateInstalling = true;
+    document.querySelectorAll('[data-update-dismiss]').forEach(b => { b.disabled = true; });
+    const install = $('#update-install-btn'); if (install) install.disabled = true;
+    const error = $('#update-error'); if (error) error.hidden = true;
+    try {
+      const res = await fetch('/api/update/install', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
+      const data = await res.json();
+      if (!data || !data.ok) throw new Error((data && data.error) || '无法开始更新');
+      updateInstallProgress(data);
+      if (data.state === 'error') return;
+      startUpdatePolling();
+    } catch (err) {
+      finishUpdateError('更新失败：' + (err && err.message ? err.message : err));
+    }
+  }
+
+  function openProfileModal(prefill) {
+    ui.lastFocus = document.activeElement;
+    ui.profilePrefill = prefill || null;
+    ui.modal = 'profile';
+    renderModal();
+    const first = $('.modal-card .modal-close'); if (first) first.focus({ preventScroll: true });
+  }
+  function closeModal() {
+    ui.profilePrefill = null;
+    ui.modal = null;
+    renderModal();
+    if (ui.lastFocus && document.contains(ui.lastFocus)) ui.lastFocus.focus({ preventScroll: true });
+    ui.lastFocus = null;
+  }
+  function renderHotkeyBindingHtml(action) {
+    const binding = HOTKEY_BINDINGS[action];
+    const hkMods = ui.helper && Number.isFinite(Number(ui.helper[binding.modsKey])) ? Number(ui.helper[binding.modsKey]) : binding.defaultMods;
+    const hkVk = ui.helper && Number.isFinite(Number(ui.helper[binding.keyKey])) ? Number(ui.helper[binding.keyKey]) : binding.defaultVk;
+    const options = HOTKEY_KEY_CHOICES.map(k => `<option value="${k.vk}"${k.vk === hkVk ? ' selected' : ''}>${esc(k.label)}</option>`).join('');
+    const modifiers = [[2, 'Ctrl'], [1, 'Alt'], [4, 'Shift'], [8, 'Win']].map(item => `<label class="hotkey-mod"><input type="checkbox" data-hotkey-mod value="${item[0]}" ${hkMods & item[0] ? 'checked' : ''}><span>${item[1]}</span></label>`).join('');
+    const warning = ui.helper && ui.helper[binding.okKey] === false ? '<span class="hotkey-bad">当前未注册</span>' : '';
+    return `<div class="hotkey-binding" data-hotkey-binding="${action}">
+      <div class="hotkey-binding-head"><span class="hotkey-binding-name">${esc(binding.label)}</span><kbd data-hotkey-current>${esc(hotkeyTextFor(action))}</kbd>${warning}</div>
+      <p class="hotkey-desc">${esc(binding.description)}</p>
+      <div class="hotkey-mod-row">${modifiers}</div>
+      <div class="hotkey-key-row">
+        <label class="hotkey-key-label">主键 <select data-hotkey-key-select>${options}</select></label>
+        <button type="button" class="secondary-btn hotkey-save-btn" data-hotkey-save>保存快捷键</button>
+        <button type="button" class="ghost-btn hotkey-default-btn" data-hotkey-default>恢复默认</button>
+      </div>
+      <p class="hotkey-error" data-hotkey-error role="alert" hidden></p>
+    </div>`;
+  }
+
+  function renderHotkeySettingsHtml() {
+    return `<details class="hotkey-settings" data-hotkey-settings>
+      <summary>${icon('clock')}<span>快捷键设置</span><span class="hotkey-edit-hint">修改</span></summary>
+      <div class="hotkey-settings-body">
+        ${renderHotkeyBindingHtml('lock')}
+        <p class="field-hint">全局快捷键：至少选 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。保存后立即生效。窗口大小随进入 / 退出战局自动切换，不占用快捷键。</p>
+      </div>
+    </details>`;
+  }
+
+  function renderUpdateSettingsHtml() {
+    const version = updateVersionLabel(ui.helper && ui.helper.version) || '未知';
+    return `<div class="update-settings">
+      <div class="update-settings-head">
+        <div><strong>版本更新</strong> · <span>当前版本 ${esc(version)}</span></div>
+        <button type="button" class="secondary-btn" data-update-check>检查更新</button>
+      </div>
+      <p class="field-hint">启动时自动检查 GitHub Releases；发现新版本会提醒你选择立即更新或关闭通知。更新包会校验 SHA-256，下载完成后自动重启。</p>
+      <p class="update-check-result" data-update-check-result hidden></p>
+    </div>`;
+  }
+
+  async function saveHotkeyFromForm(useDefault, action) {
+    const bindingName = HOTKEY_BINDINGS[action] ? action : 'lock';
+    const binding = HOTKEY_BINDINGS[bindingName];
+    const settings = $('[data-hotkey-settings]');
+    const block = settings && settings.querySelector('[data-hotkey-binding="' + bindingName + '"]');
+    if (!block) return;
+    const errEl = block.querySelector('[data-hotkey-error]');
+    const select = block.querySelector('[data-hotkey-key-select]');
+    let modifiers = binding.defaultMods;
+    let vk = binding.defaultVk;
+    if (!useDefault) {
+      modifiers = 0;
+      Array.from(block.querySelectorAll('[data-hotkey-mod]')).forEach(el => { if (el.checked) modifiers |= Number(el.value); });
+      vk = Number(select && select.value);
+    }
+    const strongModifier = (modifiers & (1 | 2 | 8)) !== 0;
+    const isFunctionKey = vk >= 112 && vk <= 123;
+    if (!Number.isFinite(vk) || vk <= 0 || (!strongModifier && !isFunctionKey)) {
+      const msg = '请至少勾选 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。';
+      if (errEl) { errEl.hidden = false; errEl.textContent = msg; }
+      showToast(msg, { type: 'danger', duration: 5500 });
+      return;
+    }
+    if (!helperAvailable()) { showToast('桌面悬浮窗助手没有连接，无法保存快捷键。', { type: 'danger', duration: 5500 }); return; }
+    const buttons = Array.from(block.querySelectorAll('[data-hotkey-save],[data-hotkey-default]'));
+    buttons.forEach(btn => { btn.disabled = true; });
+    if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+    try {
+      const res = await fetch('/api/hotkey', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: bindingName, modifiers: modifiers, vk: vk })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data || !data.ok) {
+        const msg = (data && data.error) || '快捷键保存失败。';
+        if (errEl) { errEl.hidden = false; errEl.textContent = msg; }
+        showToast(msg, { type: 'danger', duration: 7000 });
+        return;
+      }
+      if (ui.helper) {
+        Object.keys(HOTKEY_BINDINGS).forEach(name => {
+          const b = HOTKEY_BINDINGS[name];
+          if (data[b.textKey] != null) ui.helper[b.textKey] = data[b.textKey];
+          if (data[b.modsKey] != null) ui.helper[b.modsKey] = Number(data[b.modsKey]);
+          if (data[b.keyKey] != null) ui.helper[b.keyKey] = Number(data[b.keyKey]);
+          if (data[b.okKey] != null) ui.helper[b.okKey] = data[b.okKey] !== false;
+        });
+      }
+      if (useDefault) {
+        Array.from(block.querySelectorAll('[data-hotkey-mod]')).forEach(el => { el.checked = (modifiers & Number(el.value)) !== 0; });
+        if (select) select.value = String(vk);
+      }
+      const currentEl = block.querySelector('[data-hotkey-current]');
+      if (currentEl) currentEl.textContent = hotkeyTextFor(bindingName);
+      const badEl = block.querySelector('.hotkey-bad');
+      if (badEl) badEl.remove();
+      updateHelperUI();
+      showToast('“' + binding.label + '”快捷键已改为 ' + hotkeyTextFor(bindingName) + '，立即生效。', { type: 'success', duration: 4800 });
+      refreshHelperStatus();
+    } catch (err) {
+      const msg = '快捷键保存失败：' + err.message;
+      if (errEl) { errEl.hidden = false; errEl.textContent = msg; }
+      showToast(msg, { type: 'danger', duration: 7000 });
+    } finally {
+      buttons.forEach(btn => { btn.disabled = false; });
+    }
+  }
+
+  function renderShotBatchesModal(root) {
+    const shotBatches = ui.helper && Array.isArray(ui.helper.shotBatches) ? ui.helper.shotBatches : [];
+    const rows = shotBatches.map((b, i) => {
+      const count = Math.max(0, Number(b.count) || 0);
+      const ordinal = i === 0 ? '最新' : ('第 ' + (i + 1) + ' 批');
+      return `<button type="button" class="shot-batch-row${i === 0 ? ' is-latest' : ''}" data-reread-batch="${esc(b.id)}" title="重新识别这一批 ${count} 张截图">
+        <span class="shot-batch-badge">${ordinal}</span>
+        <span class="shot-batch-main"><strong>${esc(b.at || '')}</strong><small>${count} 张截图 · 只读取，不删除或移动</small></span>
+        <span class="shot-batch-action">重读 ${icon('refresh')}</span>
+      </button>`;
+    }).join('');
+    root.innerHTML = `<div class="modal-backdrop">
+      <div class="modal-card shot-batch-modal" role="dialog" aria-modal="true" aria-label="重读截图批次">
+        <div class="modal-head">
+          <div>
+            <p class="eyebrow">SCREENSHOT BATCHES</p>
+            <h2>重读截图批次</h2>
+            <p>保留最近 3 次“开始截图 → 停止截图”产生的截图。选择一批只会重新识别，不会自动保存到档案。</p>
+          </div>
+          <button type="button" class="modal-close" data-close-modal aria-label="关闭截图批次窗口">${icon('x')}</button>
+        </div>
+        <div class="modal-body">
+          ${rows ? `<div class="shot-batch-list">${rows}</div>` : `<div class="modal-note">${icon('info')}<span>还没有保留的截图批次。</span></div>`}
+          <div class="modal-note">${icon('info')}<span>重读后会再次弹出“行动档案与数据”确认窗口；确认无误后请点“保存档案”，写入档案前不会生效。</span></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="ghost-btn" data-close-modal>取消</button>
+        </div>
+      </div>
+    </div>`;
+    document.body.classList.add('modal-open');
+  }
+  function renderModal() {
+    const root = $('#modal-root');
+    if (!root) return;
+    if (!ui.modal) {
+      root.innerHTML = '';
+      if (!ui.drawerId) document.body.classList.remove('modal-open');
+      return;
+    }
+    if (ui.modal === 'shotBatches') { renderShotBatchesModal(root); return; }
+    const p = currentProfile();
+    const mode = currentMode();
+    const prefill = ui.profilePrefill;
+    const shownLevel = prefill && prefill.level != null ? prefill.level : p.level;
+    const shownFaction = prefill && (prefill.faction === 'USEC' || prefill.faction === 'BEAR') ? prefill.faction : p.faction;
+    const prefillLL = prefill && prefill.ll && typeof prefill.ll === 'object' ? prefill.ll : {};
+    const profileFields = DATA.traders.map(t => {
+      const rawLL = prefillLL[t.id] != null ? Number(prefillLL[t.id]) : Number(p.ll[t.id]);
+      const curLL = clamp(Math.round(Number.isFinite(rawLL) && rawLL > 0 ? rawLL : 1), 1, 4);
+      return `<div class="ll-item">${traderAvatar(t.id, 'avatar-sm')}<span class="ll-item-name">${esc(t.n)}</span><select id="ll-${esc(t.id)}" data-ll-input aria-label="${esc(t.n)} 忠诚度"><option value="1" ${curLL === 1 ? 'selected' : ''}>LL1</option><option value="2" ${curLL === 2 ? 'selected' : ''}>LL2</option><option value="3" ${curLL === 3 ? 'selected' : ''}>LL3</option><option value="4" ${curLL === 4 ? 'selected' : ''}>LL4</option></select></div>`;
+    }).join('');
+    const taskActions = prefill && Array.isArray(prefill.taskActions) ? prefill.taskActions : [];
+    const taskActionGroups = [
+      { key: 'done', title: '截图识别为已完成', hint: '确认后标记为已完成，并清除进行中 / 失败标记。' },
+      { key: 'in_progress', title: '截图识别为进行中', hint: '确认后标记为已接取 / 进行中，并清除失败标记；不会覆盖已完成。' }
+    ].map(g => {
+      const items = taskActions.filter(t => t && t.status === g.key);
+      if (!items.length) return '';
+      return `<div class="shot-task-group">
+        <div class="shot-task-group-title">${g.title}（${items.length}）</div>
+        <p>${g.hint}</p>
+        <div class="shot-task-list">${items.map(t => `<label class="shot-task"><input type="checkbox" data-shot-task="${esc(t.id)}" data-shot-status="${esc(t.status)}" checked><span>${esc(t.name)}</span></label>`).join('')}</div>
+      </div>`;
+    }).join('');
+    const shotTasksNote = taskActions.length ? `<div class="modal-note shot-tasks-note">
+      ${icon('target')}
+      <div class="ocr-note-copy">
+        <strong>截图识别到的任务状态（只列出会改变当前档案的项目）</strong><br>
+        勾选后按截图状态更新；取消勾选则保持档案原状。日志同步仍会继续更新已完成任务。
+        ${taskActionGroups}
+      </div>
+    </div>` : '';
+    const ocrNote = prefill ? `<div class="modal-note ocr-note">
+      ${icon('camera')}
+      <div class="ocr-note-copy">
+        <strong>游戏截图识别结果（需要你确认）</strong><br>本次读取了 ${Number(prefill.shotCount) || 0} 张游戏截图：${esc(prefill.notice || '未识别到可用字段')}。只读取本地截图，不会向游戏发送按键或点击；截图识别出的任务状态和商人等级需你确认，保存后生效。日志会继续自动同步已完成任务，Fence 声望仍需手动确认。
+        ${prefill.rawText ? `<details><summary>查看本次识别原文</summary><pre>${esc(prefill.rawText)}</pre></details>` : ''}
+      </div>
+    </div>` : '';
+    const hotkeySettingsHtml = renderHotkeySettingsHtml();
+    const updateSettingsHtml = renderUpdateSettingsHtml();
+    root.innerHTML = `<div class="modal-backdrop">
+      <div class="modal-card profile-modal" role="dialog" aria-modal="true" aria-label="行动档案与数据">
+        <div class="modal-head">
+          <div>
+            <p class="eyebrow">OPERATOR PROFILE</p>
+            <h2>行动档案与数据</h2>
+            <p>档案按模式分开保存。当前编辑：${MODE_LABELS[mode]} · 共 ${DATA.meta.modes[mode]} 个任务</p>
+          </div>
+          <button type="button" class="modal-close" data-close-modal aria-label="关闭档案窗口">${icon('x')}</button>
+        </div>
+        <form id="profile-form" novalidate>
+          <div class="modal-body">
+            ${hotkeySettingsHtml}
+            ${updateSettingsHtml}
+            ${ocrNote}
+            ${shotTasksNote}
+            <div class="modal-note">${icon('info')}<span>“可接取”是本地判断：等级、阵营、当前商人 LL 与已完成前置。没有联网同步游戏账号，填得越准，判断越准。</span></div>
+            <div class="form-grid">
+              <div class="form-field"><label for="profile-level">角色等级</label><input id="profile-level" type="number" min="1" max="99" step="1" value="${shownLevel}" inputmode="numeric" required><p class="field-hint">影响标有“等级 N+”的任务</p></div>
+              <div class="form-field"><label for="profile-faction">阵营</label><select id="profile-faction"><option value="USEC" ${shownFaction === 'USEC' ? 'selected' : ''}>USEC</option><option value="BEAR" ${shownFaction === 'BEAR' ? 'selected' : ''}>BEAR</option></select><p class="field-hint">影响阵营专属任务</p></div>
+              <div class="form-field"><label for="profile-fence-rep">Fence 声望</label><input id="profile-fence-rep" type="number" min="-10" max="10" step="0.1" value="${p.fenceRep}" inputmode="decimal"><p class="field-hint">只用于判断 Fence 声望门槛</p></div>
+            </div>
+            <div class="ll-head">
+              <div><h3>商人忠诚度</h3><p>影响接取任务所需的 LL 等级，也会影响部分可做判断</p></div>
+              <div class="ll-quick">全部设为<button type="button" data-ll-all="1">LL1</button><button type="button" data-ll-all="2">LL2</button><button type="button" data-ll-all="3">LL3</button><button type="button" data-ll-all="4">LL4</button></div>
+            </div>
+            <div class="ll-grid">${profileFields}</div>
+            <div class="modal-divider"></div>
+            <h3 class="modal-section-title">${icon('download')}进度备份与迁移</h3>
+            <div class="backup-row">
+              <button type="button" class="secondary-btn" data-export>${icon('download')}导出进度</button>
+              <button type="button" class="secondary-btn" data-import>${icon('upload')}导入进度</button>
+              <input type="file" id="import-file" accept="application/json,.json" class="sr-only" tabindex="-1">
+              <button type="button" class="secondary-btn danger-btn" data-reset-mode>${icon('trash')}清除当前模式进度</button>
+            </div>
+            <p class="field-hint" style="margin-top:7px">导出文件包含 PVP / PVE 两份进度与档案，可用来备份或在另一台电脑恢复。</p>
+            <div class="source-box">
+              <b>数据说明：</b>任务名称、目标、文本与 Wiki 物品需求来自 <a href="https://www.eftarkov.com/" target="_blank" rel="noopener noreferrer">逃离塔科夫中文 Wiki</a>；前置、等级 / 商人门槛、失败条件与地图级目标由 <a href="https://tarkov.dev/" target="_blank" rel="noopener noreferrer">Tarkov.dev 社区数据库</a>补全。<br>
+              页面生成于 ${esc(DATA.meta.generatedAt.slice(0, 10))}，PVP / PVE 各 ${DATA.meta.modes.pvp} / ${DATA.meta.modes.pve} 个任务。
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="ghost-btn" data-close-modal>取消</button>
+            <button type="submit" class="primary-btn" data-save-profile>${icon('check')}保存档案</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+    document.body.classList.add('modal-open');
+  }
+
+  function saveProfileFromForm() {
+    const levelEl = $('#profile-level'), factionEl = $('#profile-faction'), fenceEl = $('#profile-fence-rep');
+    const level = clamp(Math.round(Number(levelEl?.value) || 1), 1, 99);
+    const faction = factionEl?.value === 'BEAR' ? 'BEAR' : 'USEC';
+    const fenceRep = Number.isFinite(Number(fenceEl?.value)) ? Number(fenceEl.value) : 0;
+    const ll = {};
+    $$('[data-ll-input]').forEach(sel => { ll[sel.id.replace(/^ll-/, '')] = clamp(Math.round(Number(sel.value) || 1), 1, 4); });
+    state.profiles[state.mode] = { level, faction, fenceRep, ll, configured: true };
+    const selectedTaskChanges = $$('[data-shot-task]').filter(el => el.checked).map(el => ({ id: el.dataset.shotTask, status: el.dataset.shotStatus }));
+    let markedDone = 0;
+    let markedTracked = 0;
+    selectedTaskChanges.forEach(change => {
+      const id = change.id;
+      if (!currentTasks()[id]) return;
+      const done = state.done[state.mode], tracked = state.tracked[state.mode], failed = state.failed[state.mode];
+      if (change.status === 'done') {
+        if (!done[id]) markedDone++;
+        done[id] = true; delete tracked[id]; delete failed[id];
+      } else if (change.status === 'in_progress') {
+        if (done[id]) return;
+        if (!tracked[id] || failed[id]) markedTracked++;
+        tracked[id] = true; delete failed[id];
+      }
+    });
+    saveState(); recompute(); renderAll(); closeModal();
+    const changedParts = [];
+    if (markedDone) changedParts.push(markedDone + ' 个已完成');
+    if (markedTracked) changedParts.push(markedTracked + ' 个进行中');
+    showToast(changedParts.length ? '行动档案已更新：' + changedParts.join('、') : '行动档案已更新，可做任务已重新计算', { type: 'success' });
+  }
+
+  function exportProgress() {
+    const payload = { app: 'tarkov-quest-ops', version: 1, exportedAt: new Date().toISOString(), data: exportableState() };
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const d = new Date();
+      a.href = url; a.download = `tarkov-quest-progress-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast('进度文件已导出', { type: 'success' });
+    } catch (err) { showToast('导出失败：' + err.message, { type: 'danger' }); }
+  }
+  function handleImportFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const valid = parsed && (parsed.app === 'tarkov-quest-ops' || (parsed.data && typeof parsed.data === 'object') || (parsed.profiles && parsed.done));
+        if (!valid) throw new Error('不是本工具导出的进度文件');
+        if (!window.confirm('导入会覆盖当前浏览器里保存的全部进度与档案，确定继续吗？')) return;
+        const next = normalizeSavedState(parsed);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(exportableState(next)));
+        window.location.reload();
+      } catch (err) {
+        showToast('导入失败：' + err.message, { type: 'danger', duration: 6000 });
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+  function resetCurrentMode() {
+    const label = MODE_LABELS[state.mode];
+    if (!window.confirm(`确定清除 ${label} 的全部完成 / 已接取 / 失败标记和携行勾选吗？档案不会动。`)) return;
+    state.done[state.mode] = {};
+    state.tracked[state.mode] = {};
+    state.failed[state.mode] = {};
+    state.pack[state.mode] = {};
+    saveState(); recompute(); closeModal(); renderAll();
+    showToast(`${label} 的任务进度已清除`, { type: 'success' });
+  }
+
+  /* ------------------------------------------------------------------------
+     State mutations
+     ------------------------------------------------------------------------ */
+  function afterMutation(keepDrawerScroll = true) {
+    if (ui.drawerId) {
+      const sc = $('.drawer-scroll');
+      if (sc) ui.drawerScroll = sc.scrollTop;
+    }
+    saveState(); recompute(); renderAll();
+  }
+  function toggleDone(id, forced) {
+    if (!currentTasks()[id]) return;
+    const was = { done: isDone(id), tracked: isTracked(id), failed: isFailed(id) };
+    const next = typeof forced === 'boolean' ? forced : !was.done;
+    const btnState = { failed: was.failed, tracked: was.tracked };
+    if (next) {
+      state.done[state.mode][id] = true;
+      delete state.tracked[state.mode][id];
+      delete state.failed[state.mode][id];
+    } else {
+      delete state.done[state.mode][id];
+    }
+    afterMutation();
+    const t = currentTasks()[id];
+    showToast(next ? `已完成：${t.name}` : `已恢复为未完成：${t.name}`, {
+      type: next ? 'success' : undefined, actionLabel: '撤销',
+      onAction: () => {
+        if (next) { delete state.done[state.mode][id]; if (btnState.tracked) state.tracked[state.mode][id] = true; if (btnState.failed) state.failed[state.mode][id] = true; }
+        else state.done[state.mode][id] = true;
+        afterMutation();
+      }
+    });
+  }
+  function toggleTracked(id) {
+    if (!currentTasks()[id]) return;
+    const st = statusOf(id);
+    if (st === 'done' || st === 'failed') { showToast('已完成或已失败的任务不能加入本趟清单', { type: 'danger' }); return; }
+    if (isTracked(id)) {
+      delete state.tracked[state.mode][id];
+      showToast(`已移出本趟：${currentTasks()[id].name}`);
+    } else {
+      state.tracked[state.mode][id] = true;
+      showToast(`已加入本趟：${currentTasks()[id].name}`, { type: 'success' });
+    }
+    afterMutation();
+  }
+  function toggleFailed(id) {
+    if (!currentTasks()[id]) return;
+    const was = { done: isDone(id), tracked: isTracked(id), failed: isFailed(id) };
+    if (was.failed) {
+      delete state.failed[state.mode][id];
+    } else {
+      state.failed[state.mode][id] = true;
+      delete state.done[state.mode][id];
+      delete state.tracked[state.mode][id];
+    }
+    afterMutation();
+    showToast(was.failed ? `已撤销失败标记：${currentTasks()[id].name}` : `已标记失败：${currentTasks()[id].name}`, {
+      actionLabel: '撤销',
+      onAction: () => {
+        if (was.failed) { state.failed[state.mode][id] = true; }
+        else { delete state.failed[state.mode][id]; if (was.done) state.done[state.mode][id] = true; if (was.tracked) state.tracked[state.mode][id] = true; }
+        afterMutation();
+      }
+    });
+  }
+  function togglePackCheck(packKey, checked) {
+    const mapKey = currentMap();
+    const pm = ensurePackMap(mapKey, true);
+    if (checked) pm[packKey] = true; else delete pm[packKey];
+    saveState();
+    updatePackUIOnly();
+  }
+  function setPackSectionAll(sectionKey) {
+    const mapKey = currentMap();
+    const focus = getFocusTasks(mapKey);
+    const model = buildPackModel(focus, mapKey);
+    const rows = sectionKey === 'keys' ? model.keyRows : sectionKey === 'brings' ? model.bringRows : sectionKey === 'collects' ? model.collectRows : [];
+    const pm = ensurePackMap(mapKey, true);
+    rows.forEach(r => { pm[r.key] = true; });
+    saveState(); updatePackUIOnly();
+  }
+  function setAllPack(checked) {
+    const mapKey = currentMap();
+    const focus = getFocusTasks(mapKey);
+    const model = buildPackModel(focus, mapKey);
+    const pm = ensurePackMap(mapKey, true);
+    if (checked) {
+      [...model.keyRows, ...model.bringRows, ...model.collectRows].forEach(r => { pm[r.key] = true; });
+    } else {
+      Object.keys(pm).forEach(k => delete pm[k]);
+    }
+    saveState(); updatePackUIOnly();
+  }
+  function resetFilters() {
+    ui.filters = { status: 'all', trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false };
+    ui.limit = 40;
+    syncFilterControls();
+    renderTaskList();
+  }
+  function syncFilterControls() {
+    const f = ui.filters;
+    const setVal = (sel, value) => { const el = $(sel); if (el) el.value = value; };
+    setVal('#status-select', f.status); setVal('#trader-select', f.trader); setVal('#sort-select', f.sort); setVal('#search-input', f.search);
+    const setChk = (sel, value) => { const el = $(sel); if (el) el.checked = !!value; };
+    setChk('#filter-core', f.core); setChk('#filter-kappa', f.kappa); setChk('#filter-keys', f.keys); setChk('#filter-items', f.items); setChk('#filter-map', f.mapOnly);
+  }
+
+  /* ------------------------------------------------------------------------
+     Wiki interactive maps
+     ------------------------------------------------------------------------ */
+  function defaultWikiMapId() {
+    const byTaskMap = EFT_MAPS.maps.find(m => m.k && m.k === currentMap());
+    const preferred = byTaskMap || EFT_MAPS.maps.find(m => m.k === 'customs') || EFT_MAPS.maps[0];
+    return preferred ? preferred.id : '';
+  }
+  function ensureMapView() {
+    if (!ui.mapView || !WIKI_MAP_BY_ID[ui.mapView.mapId]) {
+      ui.mapView = { mapId: defaultWikiMapId(), floorKey: '', query: '', selectedId: null, scale: 1, panX: 0, panY: 0, autoFit: true, fitScale: 1 };
+    }
+    const map = WIKI_MAP_BY_ID[ui.mapView.mapId];
+    if (map && map.floors.length && !map.floors.some(f => f.key === ui.mapView.floorKey)) {
+      const first = map.floors.find(f => f.key === '1') || map.floors[0];
+      ui.mapView.floorKey = first.key;
+    }
+    if (map) {
+      const allCategories = mapCategoryRows(map).map(row => row.name);
+      if (!Array.isArray(ui.mapView.categories)) ui.mapView.categories = allCategories;
+      else ui.mapView.categories = ui.mapView.categories.filter(name => allCategories.includes(name));
+    }
+    return ui.mapView;
+  }
+  function loadMapLabelSelections() {
+    const out = {};
+    try {
+      const raw = JSON.parse(localStorage.getItem(MAP_LABEL_STORAGE_KEY) || '{}');
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+      Object.keys(raw).forEach(mapId => {
+        const map = WIKI_MAP_BY_ID[mapId];
+        const chosen = raw[mapId];
+        if (!map || !chosen || typeof chosen !== 'object' || Array.isArray(chosen)) return;
+        const validIds = new Set(map.markers.map(m => String(m.id)));
+        const kept = {};
+        Object.keys(chosen).forEach(id => { if (chosen[id] && validIds.has(id)) kept[id] = true; });
+        if (Object.keys(kept).length) out[mapId] = kept;
+      });
+    } catch (err) {}
+    return out;
+  }
+  function saveMapLabelSelections() {
+    try { localStorage.setItem(MAP_LABEL_STORAGE_KEY, JSON.stringify(ui.mapLabelSelections || {})); }
+    catch (err) { console.warn('保存地图标签选择失败', err); }
+  }
+  function mapLabelChoiceSet(mapId) {
+    if (!ui.mapLabelSelections[mapId]) ui.mapLabelSelections[mapId] = {};
+    return ui.mapLabelSelections[mapId];
+  }
+  function isMapLabelChosen(mapId, markerId) {
+    const chosen = ui.mapLabelSelections[mapId];
+    return !!(chosen && chosen[String(markerId)]);
+  }
+  function mapViewMarkers(map, mv) {
+    const floor = map.floors.find(f => f.key === mv.floorKey) || map.floors[0];
+    const floorMarkers = map.markers.filter(m => m.f === floor.key);
+    const q = mv.query.trim().toLowerCase();
+    const selectedCategories = Array.isArray(mv.categories) ? mv.categories : [];
+    const markers = floorMarkers.filter(m => {
+      if (!selectedCategories.includes(mapTopCategory(m.c))) return false;
+      if (!q) return true;
+      return ((m.t || '') + ' ' + (m.d || '') + ' ' + (m.c || '')).toLowerCase().includes(q);
+    });
+    return { floor: floor, floorMarkers: floorMarkers, markers: markers };
+  }
+  function mapTopCategory(path) {
+    const value = String(path || '').trim();
+    return value ? value.split(' - ')[0] : '其他';
+  }
+  function mapColor(value, fallback = '#e0a53e') {
+    return /^#[0-9a-f]{3,8}$/i.test(String(value || '')) ? String(value) : fallback;
+  }
+  function mapCategoryRows(map) {
+    const counts = new Map();
+    map.markers.forEach(m => { const cat = mapTopCategory(m.c); counts.set(cat, (counts.get(cat) || 0) + 1); });
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
+      .map(row => ({ name: row[0], count: row[1] }));
+  }
+  function mapCategoryMenuHtml(map, mv) {
+    const rows = mapCategoryRows(map);
+    const chosen = Array.isArray(mv.categories) ? mv.categories : [];
+    const chosenCount = rows.filter(row => chosen.includes(row.name)).length;
+    const all = rows.length > 0 && chosenCount === rows.length;
+    return `<label class="map-category-item is-all" title="勾选 / 取消全部标注类型">
+        <input type="checkbox" id="map-categories-all" ${all ? 'checked' : ''}>
+        <span>全部标注</span><span class="map-category-count">${map.markers.length}</span>
+      </label>
+      <div class="map-category-sep"></div>` +
+      rows.map(row => `<label class="map-category-item">
+        <input type="checkbox" data-map-category="${esc(row.name)}" ${chosen.includes(row.name) ? 'checked' : ''}>
+        <span>${esc(row.name)}</span><span class="map-category-count">${row.count}</span>
+      </label>`).join('');
+  }
+  function updateMapCategoryControls(map, mv) {
+    const rows = mapCategoryRows(map);
+    const chosen = Array.isArray(mv.categories) ? mv.categories : [];
+    const chosenCount = rows.filter(row => chosen.includes(row.name)).length;
+    document.querySelectorAll('input[data-map-category]').forEach(box => {
+      box.checked = chosen.includes(box.dataset.mapCategory);
+    });
+    const allBox = $('#map-categories-all');
+    if (allBox) {
+      allBox.checked = rows.length > 0 && chosenCount === rows.length;
+      allBox.indeterminate = chosenCount > 0 && chosenCount < rows.length;
+    }
+    const summary = $('#map-category-summary');
+    if (summary) {
+      if (rows.length > 0 && chosenCount === rows.length) summary.textContent = `全部标注（${map.markers.length}）`;
+      else if (chosenCount === 0) summary.textContent = '未选标注类型';
+      else summary.textContent = `已选 ${chosenCount} / ${rows.length} 类`;
+    }
+  }
+  function mapLabelMarkers(map, mv) {
+    // Evacuation-point names are merged into the “撤离点” category checkbox:
+    // checking that category shows both the markers and their names.
+    return mapViewMarkers(map, mv).markers.filter(m => m.lbl && mapTopCategory(m.c) !== '撤离点');
+  }
+  function updateMapLabelPanelState(map, mv) {
+    const labels = mapLabelMarkers(map, mv);
+    const chosen = ui.mapLabelSelections[mv.mapId] || {};
+    let chosenCount = 0;
+    labels.forEach(m => { if (chosen[String(m.id)]) chosenCount++; });
+    const summary = $('#map-label-summary');
+    if (summary) summary.textContent = `已勾选 ${chosenCount}/${labels.length}`;
+    const master = $('#map-labels-toggle');
+    if (master) {
+      master.checked = labels.length > 0 && chosenCount === labels.length;
+      master.indeterminate = chosenCount > 0 && chosenCount < labels.length;
+      master.disabled = labels.length === 0;
+    }
+  }
+  function renderMapLabelList() {
+    const mv = ensureMapView();
+    const map = WIKI_MAP_BY_ID[mv.mapId];
+    const list = $('#map-label-list');
+    if (!list || !map) return;
+    const labels = mapLabelMarkers(map, mv).slice().sort((a, b) => {
+      return String(a.t || '').localeCompare(String(b.t || ''), 'zh-Hans-CN')
+        || String(a.c || '').localeCompare(String(b.c || ''), 'zh-Hans-CN');
+    });
+    if (!labels.length) {
+      list.innerHTML = '<div class="map-label-empty">当前筛选下没有可单独勾选的标签。撤离点名称已合并到“标注类型 → 撤离点”：勾选撤离点会同时显示位置和名称。</div>';
+    } else {
+      const chosen = ui.mapLabelSelections[mv.mapId] || {};
+      list.innerHTML = labels.map(m => {
+        const checked = !!chosen[String(m.id)];
+        const cat = mapTopCategory(m.c) || '其他';
+        return `<label class="map-label-item${checked ? ' is-checked' : ''}" title="${esc(m.t || '未命名标签')} · ${esc(cat)}">
+          <input type="checkbox" data-map-label-id="${esc(m.id)}" ${checked ? 'checked' : ''}>
+          <span class="map-label-item-text">${esc(m.t || '未命名标签')}</span>
+          <small>${esc(cat)}</small>
+        </label>`;
+      }).join('');
+    }
+    updateMapLabelPanelState(map, mv);
+  }
+  function cancelFocusListCollapse(key) {
+    const timer = ui.listCollapseTimers[key];
+    if (timer) {
+      clearTimeout(timer);
+      delete ui.listCollapseTimers[key];
+    }
+  }
+  function scheduleFocusListCollapse(key, callback) {
+    cancelFocusListCollapse(key);
+    ui.listCollapseTimers[key] = setTimeout(function () {
+      delete ui.listCollapseTimers[key];
+      if (!document.body.classList.contains('raid-focus')) return;
+      callback();
+    }, FOCUS_LIST_AUTO_COLLAPSE_MS);
+  }
+  function clearFocusListCollapseTimers() {
+    Object.keys(ui.listCollapseTimers).forEach(cancelFocusListCollapse);
+  }
+  function setMapLabelListOpen(open) {
+    open = !!open;
+    cancelFocusListCollapse('label');
+    ui.mapLabelListOpen = open;
+    const toggle = $('[data-map-label-list-toggle]');
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', String(open));
+      const chevron = toggle.querySelector('.map-label-chevron');
+      if (chevron) chevron.innerHTML = icon(open ? 'chevron' : 'chevronRight');
+    }
+    const list = $('#map-label-list');
+    if (!list) return;
+    list.hidden = !open;
+    if (open) renderMapLabelList();
+  }
+  function mapMarkerHtml(m, selected, mv) {
+    const ty = m.ty || 'point';
+    const icon = m.ic && EFT_MAPS.icons ? EFT_MAPS.icons[m.ic] : '';
+    const label = m.lbl && (mapTopCategory(m.c) === '撤离点' || isMapLabelChosen(mv.mapId, m.id))
+      ? `<span class="map-marker-name">${esc(m.t)}</span>` : '';
+    return `<button type="button" class="map-marker map-marker-${esc(ty)}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}" style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(m.t)}" aria-label="${esc(m.t)}">${icon ? `<img class="map-marker-icon" src="${esc(icon)}" alt="">` : '<span class="map-marker-dot"></span>'}${label}</button>`;
+  }
+  function mapMarkerDetailHtml(map, floor, marker) {
+    if (!marker) {
+      return `<div class="map-marker-empty">${icon('target')}<span>点击地图上的标记，查看类型、说明和 Wiki 链接。</span></div>`;
+    }
+    const links = [];
+    if (marker.tid) links.push(`<a href="https://www.eftarkov.com/task/${esc(marker.tid)}" target="_blank" rel="noopener noreferrer">任务攻略 ${icon('external')}</a>`);
+    if (marker.kid) links.push(`<a href="https://www.eftarkov.com/item/${esc(marker.kid)}" target="_blank" rel="noopener noreferrer">关联钥匙 ${icon('external')}</a>`);
+    links.push(`<a href="${esc(map.page)}?marker=${encodeURIComponent(marker.id)}" target="_blank" rel="noopener noreferrer">Wiki 定位 ${icon('external')}</a>`);
+    return `<div class="map-detail-kicker">${esc(marker.c || '地图标注')} · ${esc(floor.name)}</div>
+      <h3>${esc(marker.t || '未命名标注')}</h3>
+      ${marker.d ? `<p>${esc(marker.d)}</p>` : ''}
+      <div class="map-detail-links">${links.join('')}</div>`;
+  }
+  function mapLocatorWorldPoint(locator, gx, gz) {
+    if (!locator) return null;
+    const ax = Number.isFinite(Number(locator.xFromX)) ? Number(locator.xFromX) : Number(locator.scaleX || 0);
+    const az = Number.isFinite(Number(locator.xFromZ)) ? Number(locator.xFromZ) : 0;
+    const bx = Number.isFinite(Number(locator.yFromX)) ? Number(locator.yFromX) : 0;
+    const bz = Number.isFinite(Number(locator.yFromZ)) ? Number(locator.yFromZ) : Number(locator.scaleZ || 0);
+    let cx = 0, cy = 0;
+    const points = Array.isArray(locator.correctionPoints) ? locator.correctionPoints : [];
+    if (points.length) {
+      const power = Math.max(1, Number(locator.correctionPower || 2));
+      const radiusRaw = Number(locator.correctionRadius);
+      const radius = Number.isFinite(radiusRaw) && radiusRaw > 0 ? radiusRaw : Infinity;
+      let total = 0, sx = 0, sy = 0, exact = false;
+      for (const point of points) {
+        const px = Number(point.x), pz = Number(point.z), dx = Number(point.dx || 0), dy = Number(point.dy || 0);
+        if (![px, pz, dx, dy].every(Number.isFinite)) continue;
+        const distance = Math.hypot(gx - px, gz - pz);
+        if (distance < 0.05) { cx = dx; cy = dy; exact = true; break; }
+        if (distance > radius) continue;
+        const weight = 1 / Math.pow(Math.max(distance, 0.05), power);
+        total += weight; sx += dx * weight; sy += dy * weight;
+      }
+      if (!exact && total > 0) { cx = sx / total; cy = sy / total; }
+    }
+    return {
+      x: Number(locator.originX || 0) + gx * ax + gz * az + cx,
+      y: Number(locator.originY || 0) + gx * bx + gz * bz + cy
+    };
+  }
+  function mapFloorFromHeight(locator, map, gameY, gameX, gameZ) {
+    const floorKeys = new Set(map.floors.map(f => String(f.key)));
+    const gx = Number(gameX), gz = Number(gameZ), gy = Number(gameY);
+    const matchesFloorZone = (zone) => {
+      let inXZ = true;
+      if (Array.isArray(zone.points) && zone.points.length >= 3) {
+        let inside = false, onBoundary = false;
+        const boundaryEpsilon = Math.max(0.01, Number(zone.boundaryEpsilon || 0.35));
+        for (let i = 0, j = zone.points.length - 1; i < zone.points.length; j = i++) {
+          const xi = Number(zone.points[i][0]), zi = Number(zone.points[i][1]);
+          const xj = Number(zone.points[j][0]), zj = Number(zone.points[j][1]);
+          const vx = xi - xj, vz = zi - zj, wx = gx - xj, wz = gz - zj;
+          const len2 = vx * vx + vz * vz;
+          let t = len2 > 0 ? (wx * vx + wz * vz) / len2 : 0;
+          t = Math.max(0, Math.min(1, t));
+          const px = xj + t * vx, pz = zj + t * vz;
+          if (Math.hypot(gx - px, gz - pz) <= boundaryEpsilon) { onBoundary = true; break; }
+          const crosses = ((zi > gz) !== (zj > gz)) && (gx < (xj - xi) * (gz - zi) / ((zj - zi) || Number.EPSILON) + xi);
+          if (crosses) inside = !inside;
+        }
+        inXZ = onBoundary || inside;
+      } else {
+        const inX = (zone.minX == null || gx >= Number(zone.minX)) && (zone.maxX == null || gx <= Number(zone.maxX));
+        const inZ = (zone.minZ == null || gz >= Number(zone.minZ)) && (zone.maxZ == null || gz <= Number(zone.maxZ));
+        inXZ = inX && inZ;
+      }
+      let inY = (zone.minY == null || gy >= Number(zone.minY)) && (zone.maxY == null || gy <= Number(zone.maxY));
+      if (inY && zone.planeY && typeof zone.planeY === 'object') {
+        const px = Number(zone.planeY.x || 0), pz = Number(zone.planeY.z || 0), pc = Number(zone.planeY.c || 0);
+        const tolerance = Math.max(0, Number(zone.planeY.tolerance || 1));
+        const expectedY = px * gx + pz * gz + pc;
+        inY = Number.isFinite(expectedY) && Math.abs(gy - expectedY) <= tolerance;
+      }
+      return inXZ && inY && floorKeys.has(String(zone.floor));
+    };
+    for (const zone of (Array.isArray(locator.floorPriorityZones) ? locator.floorPriorityZones : [])) {
+      if (matchesFloorZone(zone)) return String(zone.floor);
+    }
+    const samples = Array.isArray(locator.floorSamples) ? locator.floorSamples : [];
+    const sampleRadius = Number(locator.floorSampleRadius || 0);
+    const sampleYRadius = Number(locator.floorSampleYRadius || Infinity);
+    if (samples.length && sampleRadius > 0) {
+      let bestSample = null, bestScore = Infinity;
+      for (const sample of samples) {
+        const dx = gx - Number(sample.x), dz = gz - Number(sample.z), dy = Math.abs(gy - Number(sample.y));
+        const horizontal = Math.hypot(dx, dz);
+        if (horizontal > sampleRadius || dy > sampleYRadius || !floorKeys.has(String(sample.floor))) continue;
+        const score = horizontal + dy * 5;
+        if (score < bestScore) { bestScore = score; bestSample = sample; }
+      }
+      if (bestSample) return String(bestSample.floor);
+    }
+    for (const zone of (Array.isArray(locator.floorZones) ? locator.floorZones : [])) {
+      if (matchesFloorZone(zone)) return String(zone.floor);
+    }
+    for (const band of (Array.isArray(locator.floorBands) ? locator.floorBands : [])) {
+      if (gy <= Number(band.maxY) && floorKeys.has(String(band.floor))) return String(band.floor);
+    }
+    const fallback = String(locator.fallbackFloor || locator.floor || '1');
+    return floorKeys.has(fallback) ? fallback : (String(map.floors[0]?.key || '1'));
+  }
+  function locateLiveMapFix(live) {
+    const map = WIKI_MAP_BY_ID[live.mapId];
+    if (!map) return { error: '没有找到这张截图对应的地图。' };
+    if (!map.locator) return { map, error: '逃离塔科夫中文Wiki 暂时还没有「' + map.name + '」的截图坐标校准数据，所以只能切到地图，无法标出具体位置。', floorKey: null };
+    const gx = Number(live.x), gy = Number(live.y), gz = Number(live.z);
+    if (![gx, gy, gz].every(Number.isFinite)) return { map, error: '这张截图没有可用的坐标。', floorKey: null };
+    const floorKey = mapFloorFromHeight(map.locator, map, gy, gx, gz);
+    const floor = map.floors.find(f => f.key === floorKey) || map.floors[0];
+    const point = mapLocatorWorldPoint(map.locator, gx, gz);
+    if (!point || !floor) return { map, error: '坐标转换失败。', floorKey: floorKey };
+    if (point.x < 0 || point.y < 0 || point.x > Number(floor.w) || point.y > Number(floor.h)) {
+      return { map, floorKey: floorKey, error: '坐标已识别，但位置超出了「' + map.name + '」此楼层的 Wiki 地图范围。' };
+    }
+    const headingOffset = Number.isFinite(Number(map.locator.headingOffset)) ? Number(map.locator.headingOffset) : 0;
+    return { map, floorKey, floor, x: point.x, y: point.y, heading: Number(live.heading || 0) + headingOffset };
+  }
+  function mapPlayerMarkerHtml(fix) {
+    return `<div class="map-player" data-map-player style="left:${Number(fix.x) || 0}px;top:${Number(fix.y) || 0}px;--player-heading:${Number(fix.heading) || 0}deg" title="我的位置">
+      <span class="map-player-pulse" aria-hidden="true"></span>
+      <span class="map-player-direction" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 29 L8 16 L13 17 L13 7 L19 7 L19 17 L24 16 Z"/></svg></span>
+      <span class="map-player-dot" aria-hidden="true"></span>
+      <span class="map-player-label">我</span>
+    </div>`;
+  }
+  function playerFixOnCurrentView(mv) {
+    return !!(ui.playerFix && mv && ui.playerFix.mapId === mv.mapId && ui.playerFix.floorKey === mv.floorKey);
+  }
+  function renderMapPlayerStatus(map, floor) {
+    const host = $('#map-player-status');
+    if (!host) return;
+    if (!playerFixOnCurrentView(ui.mapView)) { host.hidden = true; host.innerHTML = ''; return; }
+    const fix = ui.playerFix;
+    host.hidden = false;
+    host.innerHTML = `<span class="map-player-live-dot" aria-hidden="true"></span><strong>当前位置：${esc(map.name)} · ${esc(floor.name)}</strong>${fix.capturedAt ? `<span class="map-player-status-meta">${esc(fix.capturedAt)}</span>` : ''}<span class="map-player-status-legend">绿色箭头 = 朝向</span><button type="button" class="ghost-btn map-locate-self-btn" data-map-locate-self>回到我的位置</button>`;
+  }
+  function focusMapOnPlayer() {
+    const vp = $('#map-viewport'), mv = ensureMapView(), fix = ui.playerFix;
+    if (!vp || !fix || fix.mapId !== mv.mapId || fix.floorKey !== mv.floorKey || !mv.fitScale) return;
+    const target = Math.max(mv.fitScale, Math.min(0.9, Math.max(0.45, mv.fitScale * 2.1)));
+    mv.scale = target;
+    mv.panX = vp.clientWidth / 2 - fix.x * target;
+    mv.panY = vp.clientHeight / 2 - fix.y * target;
+    mv.autoFit = false;
+    applyMapTransform();
+  }
+
+  function renderMapView(force = false) {
+    const root = $('#maps-content');
+    if (!root) return;
+    if (state.tab !== 'maps') { ui.mapRenderedKey = ''; return; }
+    if (!EFT_MAPS.maps.length) {
+      root.innerHTML = `<div class="empty-state"><h3>地图数据没有加载</h3><p>请确认 maps.js 与页面在一起，或重新下载完整发布包。</p></div>`;
+      return;
+    }
+    const mv = ensureMapView();
+    const map = WIKI_MAP_BY_ID[mv.mapId];
+    const floor = map.floors.find(f => f.key === mv.floorKey) || map.floors[0];
+    const renderKey = map.id + '|' + floor.key;
+    if (!force && ui.mapRenderedKey === renderKey && root.querySelector('#map-viewport')) return;
+    ui.mapRenderedKey = renderKey;
+
+    const mapOptions = EFT_MAPS.maps.map(m => `<option value="${esc(m.id)}"${m.id === map.id ? ' selected' : ''}>${esc(m.name)}</option>`).join('');
+    const thumbButtons = EFT_MAPS.maps.map(m => {
+      const thumb = EFT_MAPS.thumbs && EFT_MAPS.thumbs[m.id];
+      return `<button type="button" class="wiki-map-thumb${m.id === map.id ? ' is-active' : ''}" data-map-pick="${esc(m.id)}" title="${esc(m.name)}：${esc(m.time)}" aria-label="${esc(m.name)}">
+        ${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : `<span class="wiki-map-thumb-fallback">${esc(m.name.slice(0, 1))}</span>`}
+        <span>${esc(m.name)}</span>
+      </button>`;
+    }).join('');
+    const floorTabs = map.floors.map(f => `<button type="button" class="map-floor-tab${f.key === floor.key ? ' is-active' : ''}" data-map-floor="${esc(f.key)}" role="tab" aria-selected="${f.key === floor.key}">${esc(f.name)}</button>`).join('');
+    const sourceUrl = map.page || (EFT_MAPS.sourceBase + '/map/' + map.id);
+    root.innerHTML = `<div class="map-page-head">
+      <div class="map-page-title">
+        <p class="eyebrow">WIKI INTERACTIVE MAPS</p>
+        <h1>全地图</h1>
+        <p class="lede">来自逃离塔科夫中文 Wiki 的底图、出生点、撤离点和任务标注。拖动平移，滚轮缩放，点击标记查看详情。</p>
+      </div>
+    </div>
+    <div class="map-live-hint">${icon('camera')}<span>战局内按 F12 截图后，会自动识别当前地图，并显示人物位置与朝向。需要游戏截图文件名带坐标（原图不要改名）。</span></div>
+    <div class="wiki-map-picker">
+      <label for="map-view-select">选择地图</label>
+      <select id="map-view-select">${mapOptions}</select>
+      <span class="wiki-map-picker-count">${EFT_MAPS.maps.length} 张地图</span>
+    </div>
+    <div class="wiki-map-thumbrail" aria-label="全部地图缩略图">${thumbButtons}</div>
+    <div class="map-meta-row">
+      <strong>${esc(map.name)}</strong>
+      ${map.time ? `<span>${esc(map.time)}</span>` : ''}
+      ${map.players ? `<span>${esc(map.players)}</span>` : ''}
+      <span>${map.floors.length} 层</span>
+      <span>${map.markers.length} 个标注</span>
+    </div>
+    <div class="map-toolbar">
+      <div class="map-floor-tabs" role="tablist" aria-label="楼层">${floorTabs}</div>
+      <div class="map-toolbar-actions">
+        <button type="button" class="icon-btn map-zoom-btn" data-map-zoom="out" title="缩小" aria-label="缩小">−</button>
+        <span class="map-zoom-label" data-map-zoom-label>100%</span>
+        <button type="button" class="icon-btn map-zoom-btn" data-map-zoom="in" title="放大" aria-label="放大">＋</button>
+        <button type="button" class="ghost-btn map-fit-btn" data-map-fit title="重新适配窗口大小">复位</button>
+      </div>
+    </div>
+    <div class="map-tools-shell" id="map-tools-shell">
+    <div class="map-filter-row" id="map-filter-row">
+      <input id="map-search-input" type="search" placeholder="搜索标注：任务、撤离点、钥匙…" value="${esc(mv.query)}" autocomplete="off" spellcheck="false" aria-label="搜索地图标注">
+      <details class="map-category-filter" id="map-category-filter">
+        <summary class="map-category-filter-toggle" aria-label="按标注类型筛选">
+          <span id="map-category-summary">标注类型</span><span class="map-category-chevron">${icon('chevron')}</span>
+        </summary>
+        <div class="map-category-menu" id="map-category-menu" role="group" aria-label="标注类型">${mapCategoryMenuHtml(map, mv)}</div>
+      </details>
+    </div>
+    <div class="map-label-panel" id="map-label-panel">
+      <div class="map-label-panel-head">
+        <button type="button" class="map-label-panel-toggle" data-map-label-list-toggle aria-expanded="${ui.mapLabelListOpen ? 'true' : 'false'}" aria-controls="map-label-list">
+          ${icon('list')}<span>选择要显示的标签</span><span class="map-label-summary" id="map-label-summary"></span><span class="map-label-chevron">${icon(ui.mapLabelListOpen ? 'chevron' : 'chevronRight')}</span>
+        </button>
+        <label class="map-label-check"><input type="checkbox" id="map-labels-toggle"><span>全选当前筛选</span></label>
+      </div>
+      <div id="map-label-list" class="map-label-list" ${ui.mapLabelListOpen ? '' : 'hidden'}></div>
+    </div>
+    </div>
+    <aside id="raid-task-sidebar" class="raid-task-sidebar" hidden></aside>
+    <div class="map-viewport" id="map-viewport" aria-label="${esc(map.name)}互动地图">
+      <div class="map-stage" id="map-stage" style="width:${floor.w}px;height:${floor.h}px">
+        <img id="map-floor-img" class="map-floor-img" width="${floor.w}" height="${floor.h}" alt="${esc(map.name)} ${esc(floor.name)} 地图" draggable="false">
+        <svg id="map-areas" class="map-areas" viewBox="0 0 ${floor.w} ${floor.h}" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div id="map-markers" class="map-markers"></div>
+      </div>
+      <div class="map-loading" id="map-loading">地图加载中…</div>
+      <div class="map-viewport-hint">拖动平移 · 滚轮缩放</div>
+      <div class="raid-map-actions" aria-label="定位模式地图操作">
+        <button type="button" data-map-zoom="in" title="放大地图" aria-label="放大地图">＋</button>
+        <button type="button" data-map-zoom="out" title="缩小地图" aria-label="缩小地图">−</button>
+        <button type="button" data-map-locate-self title="回到我的位置" aria-label="回到我的位置">${icon('target')}</button>
+      </div>
+    </div>
+    <div class="map-view-foot">
+      <span id="map-marker-count" class="map-marker-count"></span>
+      <a class="map-wiki-link" href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Wiki 原页 ${icon('external')}</a>
+    </div>
+    <div id="map-player-status" class="map-player-status" hidden></div>
+    <div id="map-marker-detail" class="map-marker-detail"></div>
+    <details class="map-desc-box"><summary>${icon('map')}地图简介</summary><p>${esc(map.desc || 'Wiki 暂无地图简介。')}</p></details>
+    <div class="map-source-note">${icon('info')}<span>底图、图标与标注来自 <a href="${esc(EFT_MAPS.sourceIndex || 'https://www.eftarkov.com/map')}" target="_blank" rel="noopener noreferrer">${esc(EFT_MAPS.sourceName || '逃离塔科夫中文Wiki')}</a>（抓取日期：${esc(EFT_MAPS.generatedAt || '未记录')}）。游戏更新后请以 Wiki 原页为准。</span></div>`;
+
+    const activeThumb = root.querySelector('.wiki-map-thumb.is-active');
+    const thumbRail = root.querySelector('.wiki-map-thumbrail');
+    if (activeThumb && thumbRail) thumbRail.scrollLeft = Math.max(0, activeThumb.offsetLeft - 24);
+    renderMapOverlays();
+    requestAnimationFrame(() => { if (ui.mapRenderedKey === renderKey) fitMapToViewport(); });
+    hydrateMapFloorImage(map, floor);
+  }
+  function renderMapOverlays(keepLabelList) {
+    const mv = ensureMapView();
+    const map = WIKI_MAP_BY_ID[mv.mapId];
+    if (!map) return;
+    const viewMarkers = mapViewMarkers(map, mv);
+    const floor = viewMarkers.floor;
+    const floorMarkers = viewMarkers.floorMarkers;
+    const markers = viewMarkers.markers;
+    if (mv.selectedId && !markers.some(m => m.id === mv.selectedId)) mv.selectedId = null;
+    const selected = mv.selectedId ? markers.find(m => m.id === mv.selectedId) : null;
+    const areas = markers.filter(m => Array.isArray(m.pts) && m.pts.length >= 3);
+    const areasEl = $('#map-areas');
+    if (areasEl) {
+      areasEl.innerHTML = areas.map(m => {
+        const color = mapColor(m.col);
+        const pts = m.pts.map(p => `${p[0]},${p[1]}`).join(' ');
+        return `<polygon points="${pts}" data-map-marker="${esc(m.id)}" fill="${esc(color)}" stroke="${esc(color)}" style="fill-opacity:.15;stroke-opacity:.82" />`;
+      }).join('');
+    }
+    const markersEl = $('#map-markers');
+    if (markersEl) {
+      const playerHtml = playerFixOnCurrentView(mv) ? mapPlayerMarkerHtml(ui.playerFix) : '';
+      markersEl.innerHTML = markers.map(m => mapMarkerHtml(m, m.id === mv.selectedId, mv)).join('') + playerHtml;
+    }
+    const countEl = $('#map-marker-count');
+    if (countEl) countEl.textContent = `${markers.length} / ${floorMarkers.length} 个标注`;
+    renderMapPlayerStatus(map, floor);
+    const detail = $('#map-marker-detail');
+    if (detail) detail.innerHTML = mapMarkerDetailHtml(map, floor, selected);
+    applyMapTransform();
+    updateMapCategoryControls(map, mv);
+    if (keepLabelList) updateMapLabelPanelState(map, mv);
+    else renderMapLabelList();
+  }
+  function applyMapTransform() {
+    const mv = ui.mapView;
+    const stage = $('#map-stage');
+    if (!mv || !stage) return;
+    stage.style.transform = `translate(${mv.panX}px, ${mv.panY}px) scale(${mv.scale})`;
+    stage.style.setProperty('--map-inv', String(1 / (mv.scale || 1)));
+    const label = $('[data-map-zoom-label]');
+    if (label) label.textContent = (mv.fitScale ? Math.round(mv.scale / mv.fitScale * 100) : 100) + '%';
+  }
+  function fitMapToViewport() {
+    const mv = ensureMapView();
+    const map = WIKI_MAP_BY_ID[mv.mapId];
+    const vp = $('#map-viewport');
+    if (!map || !vp) return;
+    const floor = map.floors.find(f => f.key === mv.floorKey) || map.floors[0];
+    const vw = vp.clientWidth, vh = vp.clientHeight;
+    if (!vw || !vh) return;
+    const scale = Math.min(vw / floor.w, vh / floor.h) * 0.97;
+    mv.scale = scale; mv.fitScale = scale;
+    mv.panX = (vw - floor.w * scale) / 2; mv.panY = (vh - floor.h * scale) / 2;
+    mv.autoFit = true;
+    applyMapTransform();
+  }
+  function zoomMapAt(clientX, clientY, factor) {
+    const mv = ui.mapView, vp = $('#map-viewport');
+    if (!mv || !vp || !mv.fitScale) return;
+    const next = clamp(mv.scale * factor, mv.fitScale * 0.6, mv.fitScale * 12);
+    if (Math.abs(next - mv.scale) < 0.0001) return;
+    const rect = vp.getBoundingClientRect();
+    const px = clientX - rect.left, py = clientY - rect.top;
+    mv.panX = px - (px - mv.panX) * (next / mv.scale);
+    mv.panY = py - (py - mv.panY) * (next / mv.scale);
+    mv.scale = next; mv.autoFit = false;
+    applyMapTransform();
+  }
+  function zoomMapByButton(direction) {
+    const vp = $('#map-viewport'); if (!vp) return;
+    const rect = vp.getBoundingClientRect();
+    zoomMapAt(rect.left + rect.width / 2, rect.top + rect.height / 2, direction === 'in' ? 1.25 : 0.8);
+  }
+  async function hydrateMapFloorImage(map, floor) {
+    const seq = ++ui.mapImageSeq;
+    const key = map.id + '/' + floor.key;
+    try {
+      let url = mapSvgUrlCache.get(key);
+      if (!url) {
+        const b64 = EFT_MAPS.assets && EFT_MAPS.assets[key];
+        if (!b64) throw new Error('缺少地图底图');
+        if (typeof DecompressionStream === 'undefined') throw new Error('当前 Edge 版本不支持地图解压');
+        const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+        const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+        url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml;charset=utf-8' }));
+        mapSvgUrlCache.set(key, url);
+      }
+      if (seq !== ui.mapImageSeq || !ui.mapView || ui.mapView.mapId !== map.id || ui.mapView.floorKey !== floor.key) return;
+      const img = $('#map-floor-img'); if (!img) return;
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error('地图图片加载失败'));
+        img.src = url;
+        if (img.complete && img.naturalWidth > 0) resolve();
+      });
+      if (seq !== ui.mapImageSeq) return;
+      const vp = $('#map-viewport'); if (vp) vp.classList.add('is-ready');
+    } catch (err) {
+      if (seq !== ui.mapImageSeq) return;
+      const vp = $('#map-viewport'); if (vp) vp.classList.add('is-error');
+      const loading = $('#map-loading'); if (loading) loading.textContent = '地图底图加载失败。请打开 Wiki 原页查看。';
+    }
+  }
+  function switchWikiMap(mapId) {
+    if (!WIKI_MAP_BY_ID[mapId]) return;
+    ui.mapView = { mapId: mapId, floorKey: '', query: '', selectedId: null, scale: 1, panX: 0, panY: 0, autoFit: true, fitScale: 1 };
+    ensureMapView();
+    renderMapView(true);
+  }
+  function selectWikiMapMarker(id) {
+    const mv = ensureMapView();
+    mv.selectedId = mv.selectedId === id ? null : id;
+    renderMapOverlays();
+  }
+  function clearPlayerFix() {
+    if (!ui.playerFix) return;
+    ui.playerFix = null;
+    if (state.tab === 'maps') renderMapOverlays();
+  }
+  function setRaidFocusForMap(mapKey, resetSnapshot = false) {
+    if (resetSnapshot || !ui.raidFocus || ui.raidFocusMapKey !== mapKey || !Array.isArray(ui.raidFocusTaskIds)) {
+      ui.raidFocus = true;
+      ui.raidFocusMapKey = mapKey;
+      ui.raidFocusTaskIds = getFocusTasks(mapKey).filter(t => isTracked(t.id)).map(t => t.id);
+      ui.raidExpandedTaskIds = [];
+      // Entering / resuming positioning mode starts with the task list folded
+      // into its left-edge tab. Click the tab to open it.
+      ui.raidSidebarCollapsed = true;
+      clearFocusListCollapseTimers();
+      setBgOpacityDockOpen(false);
+    }
+  }
+  function enterRaidFocusFromStart(live) {
+    const map = WIKI_MAP_BY_ID[live.mapId];
+    if (!map) return false;
+    const mapKey = map.k && MAP_BY_KEY[map.k] ? map.k : currentMap();
+    if (MAP_BY_KEY[mapKey]) state.maps[state.mode] = mapKey;
+    recompute();
+    ui.playerFix = null;
+    setRaidFocusForMap(mapKey, true);
+    state.tab = 'maps'; saveState();
+    const keepFloor = !!(ui.mapView && ui.mapView.mapId === map.id && map.floors.some(f => f.key === ui.mapView.floorKey));
+    const floorKey = keepFloor ? ui.mapView.floorKey : ((map.floors.find(f => f.key === '1') || map.floors[0] || {}).key || '');
+    ui.mapView = { mapId: map.id, floorKey: floorKey, query: '', selectedId: null, scale: 1, panX: 0, panY: 0, autoFit: true, fitScale: 1 };
+    ui.mapRenderedKey = '';
+    renderAll();
+    window.scrollTo(0, 0);
+    const targetMapId = map.id;
+    requestAnimationFrame(() => {
+      if (state.tab === 'maps' && ui.mapView && ui.mapView.mapId === targetMapId && !ui.playerFix) fitMapToViewport();
+    });
+    showToast('已进入战局 · ' + map.name + '；按 F12 截图显示人物位置', { type: 'success', icon: 'map', duration: 3800 });
+    return true;
+  }
+  function handleLiveMapStatus(live) {
+    if (!live) return;
+    const session = String(live.session || '');
+    const sessionChanged = !!session && session !== ui.liveMapSession;
+    if (sessionChanged) {
+      ui.liveMapSession = session;
+      ui.liveMapHandledSeq = 0;
+    }
+    const seq = Number(live.sequence) || 0;
+    if (seq <= ui.liveMapHandledSeq) {
+      // The helper restarts with an empty snapshot (sequence 0). Do not leave
+      // the page stuck in positioning mode with a dead link state.
+      if (sessionChanged && ui.raidFocus && !live.hasFix && live.reason !== 'raid-started') exitRaidFocus();
+      return;
+    }
+    ui.liveMapHandledSeq = seq;
+    if (!live.hasFix) {
+      if (live.reason === 'raid-started' && live.mapId && enterRaidFocusFromStart(live)) return;
+      const wasFocus = ui.raidFocus;
+      clearPlayerFix();
+      if (live.reason === 'raid-ended') {
+        if (ui.raidFocus) exitRaidFocus();
+        if (wasFocus) showToast('战局已结束，已恢复完整界面', { type: 'success', duration: 3600 });
+      } else if (live.reason === 'no-coordinates') {
+        if (ui.raidFocus) exitRaidFocus();
+      } else if (live.reason === 'no-map') {
+        showToast(live.error || '已读取截图坐标，但没能识别当前地图。', { type: 'danger', duration: 7200 });
+      }
+      return;
+    }
+    const located = locateLiveMapFix(live);
+    if (located.error) {
+      clearPlayerFix();
+      if (located.map) {
+        const errMapKey = located.map.k && MAP_BY_KEY[located.map.k] ? located.map.k : currentMap();
+        if (MAP_BY_KEY[errMapKey]) state.maps[state.mode] = errMapKey;
+        recompute();
+        if (ui.raidFocus) setRaidFocusForMap(errMapKey);
+        state.tab = 'maps'; saveState();
+        ui.mapView = { mapId: located.map.id, floorKey: located.floorKey || '', query: '', selectedId: null, scale: 1, panX: 0, panY: 0, autoFit: true, fitScale: 1 };
+        ensureMapView();
+        ui.mapRenderedKey = '';
+        renderAll();
+        window.scrollTo(0, 0);
+        requestAnimationFrame(() => { if (state.tab === 'maps') fitMapToViewport(); });
+      }
+      showToast(located.error, { type: 'danger', duration: 7200 });
+      return;
+    }
+    const mapKey = located.map.k && MAP_BY_KEY[located.map.k] ? located.map.k : currentMap();
+    if (MAP_BY_KEY[mapKey]) state.maps[state.mode] = mapKey;
+    recompute();
+    setRaidFocusForMap(mapKey);
+    ui.playerFix = {
+      mapId: located.map.id, floorKey: located.floorKey, x: located.x, y: located.y, heading: located.heading,
+      file: live.file || '', capturedAt: live.capturedAt || '', receivedAt: Date.now()
+    };
+    state.tab = 'maps'; saveState();
+    ui.mapView = { mapId: located.map.id, floorKey: located.floorKey, query: '', selectedId: null, scale: 1, panX: 0, panY: 0, autoFit: true, fitScale: 1 };
+    ui.mapRenderedKey = '';
+    renderAll();
+    window.scrollTo(0, 0);
+    const targetMapId = located.map.id;
+    requestAnimationFrame(() => {
+      if (state.tab !== 'maps' || !ui.mapView || ui.mapView.mapId !== targetMapId) return;
+      fitMapToViewport();
+      focusMapOnPlayer();
+    });
+    showToast('已按截图定位 · ' + located.map.name + ' · ' + located.floor.name, { type: 'success', icon: 'target', duration: 4200 });
+  }
+
+  function raidTaskObjectiveText(t, mapKey) {
+    const out = [];
+    if (t.fobj || !t.obj || !t.obj.length) {
+      (t.wobj || []).forEach(line => { if (line) out.push(String(line)); });
+    } else {
+      applicableObjectives(t, mapKey).forEach(o => { if (o.t) out.push(o.t + (o.n ? ' ×' + o.n : '')); });
+    }
+    return out.filter(Boolean).join('；') || '当前地图没有可直接推进的目标说明';
+  }
+  function raidTaskHTML(t, mapKey) {
+    const done = isDone(t.id);
+    const expanded = Array.isArray(ui.raidExpandedTaskIds) && ui.raidExpandedTaskIds.includes(t.id);
+    const objText = raidTaskObjectiveText(t, mapKey);
+    const chips = prepChipsForTask(t, mapKey);
+    const chipHtml = chips.length ? `<div class="raid-task-items">${chips.map(ch => `<span class="raid-task-item" title="${esc(ch.text)}">${icon(ch.kind === 'key' ? 'key' : ch.kind === 'bring' ? 'backpack' : ch.kind === 'use' ? 'list' : 'box')}${esc(ch.text)}</span>`).join('')}</div>` : '';
+    const wikiUrl = t.wiki || ('https://www.eftarkov.com/task/' + t.id);
+    const detailId = 'raid-task-detail-' + esc(t.id);
+    return `<article class="raid-task ${done ? 'is-done' : ''} ${expanded ? 'is-expanded' : ''}" data-raid-task="${esc(t.id)}">
+      <label class="raid-task-check" title="${done ? '取消完成标记' : '完成后勾选，写入玩家档案'}">
+        <input type="checkbox" data-done-toggle="${esc(t.id)}" ${done ? 'checked' : ''} aria-label="标记 ${esc(t.name)} 为已完成">
+        <span class="raid-task-box" aria-hidden="true">${icon('check')}</span>
+      </label>
+      <div class="raid-task-main">
+        <div class="raid-task-titleline">
+          <a class="raid-task-name" href="${esc(wikiUrl)}" target="_blank" rel="noopener noreferrer" title="在默认浏览器打开 Wiki：${esc(t.name)}">${esc(t.name)}</a>
+          <button type="button" class="raid-task-detail-toggle" data-raid-task-toggle="${esc(t.id)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-label="${expanded ? '收起' : '展开'} ${esc(t.name)} 的描述与需求" title="${expanded ? '收起任务详情' : '展开任务描述与需求'}">${icon(expanded ? 'chevron' : 'chevronRight')}</button>
+        </div>
+        <div class="raid-task-trader">${traderAvatar(t.tr, 'avatar-sm')}<span class="raid-task-trader-name">${esc(traderName(t.tr))}</span></div>
+        <div class="raid-task-detail" id="${detailId}" ${expanded ? '' : 'hidden'}>
+          <div class="raid-task-obj" title="${esc(objText)}">${esc(objText)}</div>
+          ${chipHtml}
+        </div>
+      </div>
+    </article>`;
+  }
+  function renderRaidFocusSidebar() {
+    const host = $('#raid-task-sidebar');
+    if (!host) return;
+    host.onpointerleave = function () {
+      if (!ui.raidFocus || ui.raidSidebarCollapsed) return;
+      // Leaving the whole “任务列表” sidebar starts a short grace period. If the
+      // pointer comes back within it the timer is cancelled; otherwise the
+      // whole list folds into its narrow left-edge tab.
+      scheduleFocusListCollapse('raidSidebar', function () {
+        if (!ui.raidFocus || ui.raidSidebarCollapsed) return;
+        ui.raidExpandedTaskIds = [];
+        toggleRaidSidebar();
+      });
+    };
+    if (!ui.raidFocus) { host.hidden = true; host.innerHTML = ''; return; }
+    host.hidden = false;
+    if (ui.raidSidebarCollapsed) {
+      host.innerHTML = `<button type="button" class="raid-task-expand" data-toggle-raid-sidebar title="展开任务列表" aria-label="展开任务列表" aria-expanded="false">${icon('chevronRight')}<span>任务列表</span></button>`;
+      return;
+    }
+    const mapKey = ui.raidFocusMapKey || currentMap();
+    const ids = Array.isArray(ui.raidFocusTaskIds) ? ui.raidFocusTaskIds : [];
+    const tasks = ids.map(id => currentTasks()[id]).filter(Boolean);
+    const doneCount = tasks.filter(t => isDone(t.id)).length;
+    const map = ui.mapView ? WIKI_MAP_BY_ID[ui.mapView.mapId] : null;
+    const floor = map && ui.mapView ? map.floors.find(f => f.key === ui.mapView.floorKey) : null;
+    const allFocusCount = getFocusTasks(mapKey).length;
+    const listHtml = tasks.length
+      ? tasks.map(t => raidTaskHTML(t, mapKey)).join('')
+      : `<div class="raid-task-empty">${icon('pin')}<span>本趟还没有重点任务。${allFocusCount ? `本图有 ${allFocusCount} 个可推进任务，` : ''}退出后在任务清单点开任务，在详情里“接取并追踪”即可加入本趟。</span></div>`;
+    host.innerHTML = `<div class="raid-task-head">
+        <div class="raid-task-head-copy">
+          <strong>任务列表</strong>
+          <span class="raid-task-map">${esc(map ? map.name : mapName(mapKey))}${floor ? ' · ' + esc(floor.name) : ''} · 完成 ${doneCount}/${tasks.length}</span>
+        </div>
+        <button type="button" class="raid-task-collapse" data-toggle-raid-sidebar title="收起任务列表" aria-label="收起任务列表" aria-expanded="true">${icon('arrowLeft')}</button>
+        <button type="button" class="raid-task-exit" data-exit-raid-focus title="退出定位模式，显示完整界面" aria-label="退出定位模式">${icon('x')}</button>
+      </div>
+      <div class="raid-task-list">${listHtml}</div>
+      <div class="raid-task-foot">点击任务框展开 · 勾选即保存</div>`;
+  }
+  function toggleRaidSidebar() {
+    if (!ui.raidFocus) return;
+    cancelFocusListCollapse('raidSidebar');
+    ui.raidSidebarCollapsed = !ui.raidSidebarCollapsed;
+    if (ui.raidSidebarCollapsed) ui.raidExpandedTaskIds = [];
+    renderAll();
+    requestAnimationFrame(() => {
+      if (state.tab === 'maps' && ui.mapView) {
+        fitMapToViewport();
+        if (playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
+      }
+    });
+  }
+  function toggleRaidTaskDetail(id) {
+    if (!ui.raidFocus || !id) return;
+    const list = $('.raid-task-list');
+    const scrollTop = list ? list.scrollTop : 0;
+    const wasExpanded = Array.isArray(ui.raidExpandedTaskIds) && ui.raidExpandedTaskIds.includes(id);
+    // Accordion: expanding a task closes any other expanded task in this raid sidebar.
+    ui.raidExpandedTaskIds = wasExpanded ? [] : [id];
+    renderRaidFocusSidebar();
+    const nextList = $('.raid-task-list');
+    if (nextList) nextList.scrollTop = scrollTop;
+  }
+  function exitRaidFocus() {
+    if (!ui.raidFocus) return;
+    ui.raidFocus = false;
+    ui.raidFocusMapKey = '';
+    ui.raidFocusTaskIds = [];
+    ui.raidExpandedTaskIds = [];
+    clearFocusListCollapseTimers();
+    setBgOpacityDockOpen(false);
+    renderAll();
+    requestAnimationFrame(() => {
+      if (state.tab === 'maps' && ui.mapView) {
+        fitMapToViewport();
+        if (playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
+      }
+    });
+  }
+
+  function renderAll() {
+    renderTop();
+    renderMapRail();
+    renderQuestView();
+    renderPrepView();
+    renderMapView();
+    renderRaidFocusSidebar();
+    renderDrawer();
+    syncBackgroundOpacityControls();
+    syncFocusWindowOpacity();
+  }
+
+  /* ------------------------------------------------------------------------
+     Event handling
+     ------------------------------------------------------------------------ */
+  function bindStaticEvents() {
+    // header / tabs / map
+    document.addEventListener('click', e => {
+      if (e.target.closest && e.target.closest('[data-update-check]')) { checkForUpdates(true); return; }
+      if (e.target.closest && e.target.closest('[data-update-dismiss]')) { dismissUpdateNotice(); return; }
+      if (e.target.closest && e.target.closest('#update-install-btn')) { startUpdateInstall(); return; }
+    });
+    document.addEventListener('click', e => {
+      if (e.target.closest && e.target.closest('#bg-opacity-arrow')) {
+        setBgOpacityDockOpen(!ui.bgOpacityDockOpen);
+        return;
+      }
+      if (e.target.closest && e.target.closest('[data-bg-opacity-close]')) {
+        setBgOpacityDockOpen(false);
+        return;
+      }
+    });
+    const bgOpacityDock = $('#bg-opacity-dock');
+    if (bgOpacityDock) {
+      bgOpacityDock.addEventListener('pointerenter', cancelBgOpacityDockClose);
+      bgOpacityDock.addEventListener('pointerleave', scheduleBgOpacityDockClose);
+    }
+    document.addEventListener('click', e => {
+      const closeDrawerBtn = e.target.closest('[data-close-drawer]');
+      if (closeDrawerBtn) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; closeDrawer(); return; }
+      if (e.target.closest('[data-drawer-back]')) { backDrawer(); return; }
+      if (e.target.classList.contains('modal-backdrop')) { closeModal(); return; }
+      if (e.target.closest('[data-close-modal]')) { closeModal(); return; }
+      const externalWikiLink = e.target.closest('a[href][target="_blank"]');
+      if (externalWikiLink) {
+        let wikiUrl = '';
+        try {
+          const parsed = new URL(externalWikiLink.getAttribute('href'), location.href);
+          if (parsed.protocol === 'https:' && parsed.hostname.toLowerCase() === 'www.eftarkov.com') wikiUrl = parsed.href;
+        } catch (err) {}
+        if (wikiUrl) { e.preventDefault(); openWikiInBrowser(wikiUrl); return; }
+      }
+      const hotkeySaveBtn = e.target.closest('[data-hotkey-save]');
+      if (hotkeySaveBtn) { saveHotkeyFromForm(false, hotkeySaveBtn.closest('[data-hotkey-binding]')?.dataset.hotkeyBinding || 'lock'); return; }
+      const hotkeyDefaultBtn = e.target.closest('[data-hotkey-default]');
+      if (hotkeyDefaultBtn) { saveHotkeyFromForm(true, hotkeyDefaultBtn.closest('[data-hotkey-binding]')?.dataset.hotkeyBinding || 'lock'); return; }
+
+      const mapPick = e.target.closest('[data-map-pick]');
+      if (mapPick) { switchWikiMap(mapPick.dataset.mapPick); return; }
+      const mapLabelListToggle = e.target.closest('[data-map-label-list-toggle]');
+      if (mapLabelListToggle) {
+        setMapLabelListOpen(!ui.mapLabelListOpen);
+        return;
+      }
+      const mapFloorBtn = e.target.closest('[data-map-floor]');
+      if (mapFloorBtn) {
+        const mv = ensureMapView();
+        mv.floorKey = mapFloorBtn.dataset.mapFloor; mv.selectedId = null; mv.autoFit = true;
+        renderMapView(true);
+        return;
+      }
+      const mapZoomBtn = e.target.closest('[data-map-zoom]');
+      if (mapZoomBtn) { zoomMapByButton(mapZoomBtn.dataset.mapZoom); return; }
+      if (e.target.closest('[data-map-fit]')) { fitMapToViewport(); return; }
+      if (e.target.closest('[data-map-locate-self]')) { focusMapOnPlayer(); return; }
+      if (e.target.closest('[data-toggle-raid-sidebar]')) { toggleRaidSidebar(); return; }
+      const raidTaskToggle = e.target.closest('[data-raid-task-toggle]');
+      if (raidTaskToggle) { toggleRaidTaskDetail(raidTaskToggle.dataset.raidTaskToggle); return; }
+      const raidTaskBox = e.target.closest('.raid-task[data-raid-task]');
+      if (raidTaskBox && !e.target.closest('a,button,input,label')) { toggleRaidTaskDetail(raidTaskBox.dataset.raidTask); return; }
+      if (e.target.closest('[data-exit-raid-focus]')) { exitRaidFocus(); return; }
+      const mapMarkerEl = e.target.closest('[data-map-marker]');
+      if (mapMarkerEl) { if (!ui.raidFocus) selectWikiMapMarker(mapMarkerEl.dataset.mapMarker); return; }
+
+      const openProfile = e.target.closest('[data-open-profile]'); if (openProfile) { openProfileModal(); return; }
+      if (e.target.closest('#profile-btn')) { openProfileModal(); return; }
+      if (e.target.closest('#helper-shot-start-btn')) { helperStartScreenshots(); return; }
+      if (e.target.closest('#helper-shot-stop-btn')) { helperStopScreenshots(); return; }
+      if (e.target.closest('#helper-shot-reread-btn')) { helperRereadScreenshots(); return; }
+      if (e.target.closest('#helper-shot-batches-btn')) { helperOpenShotBatches(); return; }
+      if (e.target.closest('#helper-shot-clear-btn')) { helperClearScreenshots(); return; }
+      const batchRow = e.target.closest('[data-reread-batch]');
+      if (batchRow) { helperRereadBatch(batchRow.dataset.rereadBatch); return; }
+      if (e.target.closest('#helper-lock-btn')) { helperLock(); return; }
+      if (e.target.closest('#helper-sync-btn')) { helperToggleSync(); return; }
+      const openTaskEl = e.target.closest('[data-open-task]');
+      if (openTaskEl) {
+        const fromDrawer = !!openTaskEl.closest('.drawer');
+        if (fromDrawer) ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0;
+        openTask(openTaskEl.dataset.openTask, fromDrawer);
+        return;
+      }
+      const trackEl = e.target.closest('[data-track-id]');
+      if (trackEl) { toggleTracked(trackEl.dataset.trackId); return; }
+      if (e.target.closest('[data-drawer-done]')) { const id = ui.drawerId; if (id) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; toggleDone(id); } return; }
+      if (e.target.closest('[data-drawer-fail]')) { const id = ui.drawerId; if (id) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; toggleFailed(id); } return; }
+      if (e.target.closest('[data-drawer-fail]')) { return; }
+      const llBtn = e.target.closest('[data-ll-all]');
+      if (llBtn) { const v = llBtn.dataset.llAll; $$('[data-ll-input]').forEach(sel => { sel.value = v; }); return; }
+      if (e.target.closest('[data-save-profile]')) { return; } // handled by form submit
+      if (e.target.closest('[data-export]')) { exportProgress(); return; }
+      if (e.target.closest('[data-import]')) { const f = $('#import-file'); if (f) f.click(); return; }
+      if (e.target.closest('[data-reset-mode]')) { resetCurrentMode(); return; }
+      if (e.target.closest('[data-copy-list]')) { copyPackList(); return; }
+      const packItemToggle = e.target.closest('[data-pack-item-toggle]');
+      if (packItemToggle) { togglePackItem(packItemToggle.dataset.packItemToggle); return; }
+      if (e.target.closest('[data-pack-all]')) { setAllPack(true); return; }
+      if (e.target.closest('[data-pack-clear]')) { setAllPack(false); return; }
+      const secAll = e.target.closest('[data-pack-section-all]'); if (secAll) { setPackSectionAll(secAll.dataset.packSectionAll); return; }
+
+      const modeBtn = e.target.closest('[data-mode]');
+      if (modeBtn && modeBtn.closest('#mode-switch')) {
+        if (state.mode !== modeBtn.dataset.mode) {
+          state.mode = modeBtn.dataset.mode; ui.limit = 40; ui.drawerId = null; ui.drawerStack = []; ui.drawerHidden = false;
+          saveState(); recompute(); renderAll();
+        }
+        return;
+      }
+      const tabBtn = e.target.closest('[data-tab]');
+      if (tabBtn) {
+        state.tab = tabBtn.dataset.tab; saveState(); renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const mapBtn = e.target.closest('[data-map]');
+      if (mapBtn) {
+        const key = mapBtn.dataset.map;
+        if (key === 'all' || MAP_BY_KEY[key]) { state.maps[state.mode] = key; saveState(); recompute(); renderAll(); }
+        return;
+      }
+      if (e.target.closest('#brand-link')) { e.preventDefault(); state.tab = 'quests'; saveState(); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      if (e.target.closest('#empty-clear-btn')) { resetFilters(); return; }
+      if (e.target.closest('#clear-filters-btn')) { resetFilters(); return; }
+      const mobileFilterBtn = e.target.closest('#mobile-filter-btn');
+      if (mobileFilterBtn) { openFiltersOnMobile(); return; }
+      if (e.target.closest('#load-more-btn')) { ui.limit += 40; renderTaskList(); return; }
+      if (e.target.closest('#filters-toggle')) { toggleFiltersMobile(); return; }
+    });
+
+    document.addEventListener('change', e => {
+      if (e.target.id === 'map-view-select') { switchWikiMap(e.target.value); return; }
+      if (e.target.id === 'map-categories-all') {
+        const mv = ensureMapView();
+        const map = WIKI_MAP_BY_ID[mv.mapId];
+        if (!map) return;
+        mv.categories = e.target.checked ? mapCategoryRows(map).map(row => row.name) : [];
+        mv.selectedId = null;
+        renderMapOverlays();
+        return;
+      }
+      const mapCategoryChk = e.target.closest('[data-map-category]');
+      if (mapCategoryChk) {
+        const mv = ensureMapView();
+        const map = WIKI_MAP_BY_ID[mv.mapId];
+        if (!map) return;
+        const categories = new Set(Array.isArray(mv.categories) ? mv.categories : []);
+        if (mapCategoryChk.checked) categories.add(mapCategoryChk.dataset.mapCategory);
+        else categories.delete(mapCategoryChk.dataset.mapCategory);
+        mv.categories = mapCategoryRows(map).map(row => row.name).filter(name => categories.has(name));
+        mv.selectedId = null;
+        renderMapOverlays();
+        return;
+      }
+      const mapLabelChk = e.target.closest('[data-map-label-id]');
+      if (mapLabelChk) {
+        const mv = ensureMapView();
+        const chosen = mapLabelChoiceSet(mv.mapId);
+        const labelId = String(mapLabelChk.dataset.mapLabelId);
+        if (mapLabelChk.checked) chosen[labelId] = true; else delete chosen[labelId];
+        saveMapLabelSelections();
+        const item = mapLabelChk.closest('.map-label-item');
+        if (item) item.classList.toggle('is-checked', mapLabelChk.checked);
+        renderMapOverlays(true);
+        return;
+      }
+      if (e.target.id === 'map-labels-toggle') {
+        const mv = ensureMapView();
+        const map = WIKI_MAP_BY_ID[mv.mapId];
+        if (!map) return;
+        const chosen = mapLabelChoiceSet(mv.mapId);
+        mapLabelMarkers(map, mv).forEach(m => {
+          const labelId = String(m.id);
+          if (e.target.checked) chosen[labelId] = true; else delete chosen[labelId];
+        });
+        saveMapLabelSelections();
+        renderMapOverlays();
+        return;
+      }
+      const doneChk = e.target.closest('[data-done-toggle]');
+      if (doneChk) { toggleDone(doneChk.dataset.doneToggle, doneChk.checked); return; }
+      const packChk = e.target.closest('[data-pack-check]');
+      if (packChk) { togglePackCheck(packChk.dataset.packCheck, packChk.checked); return; }
+      const importFile = e.target.closest('#import-file');
+      if (importFile) { handleImportFile(importFile.files && importFile.files[0]); importFile.value = ''; return; }
+      if (e.target.id === 'filter-core') { ui.filters.core = e.target.checked; ui.limit = 40; renderTaskList(); return; }
+      if (e.target.id === 'filter-kappa') { ui.filters.kappa = e.target.checked; ui.limit = 40; renderTaskList(); return; }
+      if (e.target.id === 'filter-keys') { ui.filters.keys = e.target.checked; ui.limit = 40; renderTaskList(); return; }
+      if (e.target.id === 'filter-items') { ui.filters.items = e.target.checked; ui.limit = 40; renderTaskList(); return; }
+      if (e.target.id === 'filter-map') {
+        ui.filters.mapOnly = e.target.checked;
+        if (ui.filters.mapOnly && !['all', 'incomplete', 'ready', 'tracked'].includes(ui.filters.status)) {
+          ui.filters.status = 'incomplete';
+          const stSel = $('#status-select'); if (stSel) stSel.value = 'incomplete';
+        }
+        ui.limit = 40; renderTaskList(); return;
+      }
+      if (e.target.id === 'status-select') { ui.filters.status = e.target.value; ui.limit = 40; renderTaskList(); return; }
+      if (e.target.id === 'trader-select') { ui.filters.trader = e.target.value; ui.limit = 40; renderTaskList(); return; }
+      if (e.target.id === 'sort-select') { ui.filters.sort = e.target.value; ui.limit = 40; renderTaskList(); return; }
+    });
+
+    const searchEl = $('#search-input');
+    if (searchEl) searchEl.addEventListener('input', () => { ui.filters.search = searchEl.value; ui.limit = 40; renderTaskList(); });
+
+    document.addEventListener('input', e => {
+      if (e.target && e.target.matches && e.target.matches('[data-bg-opacity-range]')) {
+        setBackgroundOpacityFromSlider(e.target.value);
+        return;
+      }
+      if (e.target && e.target.id === 'map-search-input') {
+        const mv = ensureMapView(); mv.query = e.target.value; mv.selectedId = null;
+        renderMapOverlays();
+      }
+    });
+
+    document.addEventListener('click', e => {
+      const categoryFilter = $('#map-category-filter');
+      if (categoryFilter && categoryFilter.open && !e.target.closest('#map-category-filter')) categoryFilter.open = false;
+    });
+    document.addEventListener('pointerout', e => {
+      // In positioning mode every open list behaves like the raid task detail:
+      // leaving the panel starts a 3 second grace timer. Re-entering within
+      // that time cancels the timer; otherwise the list folds.
+      if (!document.body.classList.contains('raid-focus') || !(e.target instanceof Element)) return;
+      const to = e.relatedTarget instanceof Node ? e.relatedTarget : null;
+      const categoryFilter = e.target.closest('#map-category-filter');
+      if (categoryFilter && categoryFilter.open && !(to && categoryFilter.contains(to))) {
+        scheduleFocusListCollapse('category', function () {
+          if (categoryFilter.isConnected && categoryFilter.open) categoryFilter.open = false;
+        });
+      }
+      const labelPanel = e.target.closest('#map-label-panel');
+      if (labelPanel && ui.mapLabelListOpen && !(to && labelPanel.contains(to))) {
+        scheduleFocusListCollapse('label', function () {
+          if (labelPanel.isConnected && labelPanel === $('#map-label-panel') && ui.mapLabelListOpen) setMapLabelListOpen(false);
+        });
+      }
+    });
+    document.addEventListener('pointerover', e => {
+      if (!document.body.classList.contains('raid-focus') || !(e.target instanceof Element)) return;
+      if (e.target.closest('#map-category-filter')) cancelFocusListCollapse('category');
+      if (e.target.closest('#map-label-panel')) cancelFocusListCollapse('label');
+      if (e.target.closest('#raid-task-sidebar')) cancelFocusListCollapse('raidSidebar');
+    });
+
+    document.addEventListener('wheel', e => {
+      if (state.tab !== 'maps' || !ui.mapView) return;
+      if (!e.target.closest || !e.target.closest('#map-viewport')) return;
+      e.preventDefault();
+      zoomMapAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+    }, { passive: false });
+
+    document.addEventListener('pointerdown', e => {
+      if (state.tab !== 'maps' || e.button !== 0 || !ui.mapView) return;
+      const vp = e.target.closest && e.target.closest('#map-viewport');
+      if (!vp) return;
+      if (e.target.closest('button, a, input, select, textarea, [data-map-marker]')) return;
+      const mv = ensureMapView();
+      ui.mapDrag = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, panX: mv.panX, panY: mv.panY, vp: vp };
+      try { vp.setPointerCapture(e.pointerId); } catch (err) {}
+      vp.classList.add('is-dragging');
+    });
+    document.addEventListener('pointermove', e => {
+      const drag = ui.mapDrag;
+      if (!drag || e.pointerId !== drag.pointerId || !ui.mapView) return;
+      ui.mapView.panX = drag.panX + (e.clientX - drag.startX);
+      ui.mapView.panY = drag.panY + (e.clientY - drag.startY);
+      ui.mapView.autoFit = false;
+      applyMapTransform();
+    });
+    const endMapDrag = e => {
+      const drag = ui.mapDrag;
+      if (!drag || (e && e.pointerId !== drag.pointerId)) return;
+      ui.mapDrag = null;
+      try { drag.vp.releasePointerCapture(drag.pointerId); } catch (err) {}
+      drag.vp.classList.remove('is-dragging');
+    };
+    document.addEventListener('pointerup', endMapDrag);
+    document.addEventListener('pointercancel', endMapDrag);
+
+    window.addEventListener('resize', () => {
+      if (state.tab !== 'maps' || !ui.mapView) return;
+      clearTimeout(ui.mapResizeTimer);
+      ui.mapResizeTimer = setTimeout(() => {
+        if (state.tab === 'maps' && ui.mapView) {
+          fitMapToViewport();
+          if (playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
+        }
+      }, 140);
+    });
+
+    document.addEventListener('submit', e => {
+      if (e.target && e.target.id === 'profile-form') { e.preventDefault(); saveProfileFromForm(); }
+    });
+
+    document.addEventListener('toggle', e => {
+      const details = e.target;
+      if (details && details.classList && details.classList.contains('pack-extra-details')) ui.packExtraOpen = details.open;
+    }, true);
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (ui.modal) { closeModal(); return; }
+        if (ui.drawerId) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; closeDrawer(); return; }
+        if (ui.raidFocus) { e.preventDefault(); exitRaidFocus(); return; }
+        return;
+      }
+      if (e.key === 'Tab') { trapFocus(e); return; }
+      const roleBtn = e.target.closest('[role="button"][data-open-task]');
+      if (roleBtn && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault(); const fromDrawer = !!roleBtn.closest('.drawer'); if (fromDrawer) ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0;
+        openTask(roleBtn.dataset.openTask, fromDrawer);
+      }
+    });
+  }
+  function trapFocus(e) {
+    const scope = ui.modal ? $('.modal-card') : (ui.drawerId ? $('.drawer') : null);
+    if (!scope) return;
+    const nodes = Array.from(scope.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea, [tabindex]:not([tabindex="-1"])')).filter(el => el.getClientRects().length > 0);
+    if (!nodes.length) return;
+    const first = nodes[0], last = nodes[nodes.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+  function initFilterControls() {
+    const sel = $('#trader-select');
+    if (sel) {
+      sel.innerHTML = '<option value="">全部商人</option>' + DATA.traders.map(t => `<option value="${esc(t.id)}">${esc(t.n)}</option>`).join('');
+    }
+    syncFilterControls();
+    $('#results-map-hint')?.replaceChildren();
+  }
+  function toggleFiltersMobile() {
+    const box = $('#filters'), btn = $('#filters-toggle');
+    if (!box) return;
+    const open = box.classList.toggle('is-open');
+    if (btn) btn.setAttribute('aria-expanded', String(open));
+  }
+  function openFiltersOnMobile() {
+    const box = $('#filters'), btn = $('#filters-toggle');
+    if (!box) return;
+    box.classList.add('is-open');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* ------------------------------------------------------------------------
+     Boot
+     ------------------------------------------------------------------------ */
+  function init() {
+    initFilterControls();
+    bindStaticEvents();
+    recompute();
+    renderAll();
+    detectHelper();
+  }
+  init();
+})();
