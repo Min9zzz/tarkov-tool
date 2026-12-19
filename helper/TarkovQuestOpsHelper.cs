@@ -3065,10 +3065,10 @@ namespace TarkovQuestOpsHelper
             ExitThread();
         }
 
-        public bool BeginUpdateInstall(out string error)
+        public bool BeginUpdateInstall(string channel, out string error)
         {
             if (_exiting) { error = "助手正在退出。"; return false; }
-            return UpdateService.BeginInstall(out error);
+            return UpdateService.BeginInstall(channel, out error);
         }
 
         private void OnUpdateInstallReady()
@@ -4082,7 +4082,19 @@ namespace TarkovQuestOpsHelper
                     {
                         if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
                         string installError;
-                        bool installOk = _ctx.BeginUpdateInstall(out installError);
+                        string installChannel = "auto";
+                        try
+                        {
+                            string bodyText = Encoding.UTF8.GetString(body ?? new byte[0]);
+                            if (!string.IsNullOrEmpty(bodyText))
+                            {
+                                Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
+                                object rawChannel;
+                                if (data != null && data.TryGetValue("channel", out rawChannel) && rawChannel != null) installChannel = Convert.ToString(rawChannel);
+                            }
+                        }
+                        catch { }
+                        bool installOk = _ctx.BeginUpdateInstall(installChannel, out installError);
                         Dictionary<string, object> installStatus = UpdateService.GetStatus();
                         installStatus["ok"] = installOk;
                         if (!string.IsNullOrEmpty(installError)) installStatus["error"] = installError;

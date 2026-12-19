@@ -2156,11 +2156,10 @@
       link.hidden = !info.releaseUrl;
       if (info.releaseUrl) link.href = info.releaseUrl;
     }
-    const install = $('#update-install-btn');
-    if (install) {
-      install.disabled = false;
-      install.textContent = info.canInstall ? '立即更新' : '前往发布页下载';
-    }
+    document.querySelectorAll('[data-update-install]').forEach(b => {
+      b.hidden = !info.canInstall;
+      b.disabled = !info.canInstall;
+    });
     document.querySelectorAll('[data-update-dismiss]').forEach(b => { b.disabled = false; });
     const progress = $('#update-progress'); if (progress) progress.hidden = true;
     const bar = $('#update-progress-bar'); if (bar) bar.style.width = '0%';
@@ -2208,8 +2207,7 @@
   function finishUpdateError(message) {
     stopUpdatePolling();
     ui.updateInstalling = false;
-    const install = $('#update-install-btn');
-    if (install) { install.disabled = false; install.textContent = '重试更新'; }
+    document.querySelectorAll('[data-update-install]').forEach(b => { b.disabled = false; });
     document.querySelectorAll('[data-update-dismiss]').forEach(b => { b.disabled = false; });
     const progress = $('#update-progress'); if (progress) progress.hidden = true;
     const error = $('#update-error');
@@ -2218,7 +2216,7 @@
   function updateInstallProgress(data) {
     const state = String(data && data.state || '');
     if (state === 'error') { finishUpdateError(data && data.error); return; }
-    const progress = $('#update-progress'), bar = $('#update-progress-bar'), text = $('#update-progress-text'), install = $('#update-install-btn');
+    const progress = $('#update-progress'), bar = $('#update-progress-bar'), text = $('#update-progress-text');
     if (!progress || !bar || !text) return;
     if (state !== 'downloading' && state !== 'ready' && state !== 'restarting') return;
     progress.hidden = false;
@@ -2227,14 +2225,13 @@
     const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(received * 100 / total))) : 0;
     bar.style.width = pct + '%';
     if (state === 'downloading') {
-      text.textContent = '正在下载更新… ' + pct + '%' + (total > 0 ? '（' + formatByteSize(received) + ' / ' + formatByteSize(total) + '）' : '');
-      if (install) install.textContent = '下载中…';
+      const channel = String(data.installChannel || ui.updateInstallChannel || '');
+      const routeText = channel === 'direct' ? '正在通过 GitHub 直接下载更新… ' : '正在通过镜像下载更新（无需科学上网）… ';
+      text.textContent = routeText + pct + '%' + (total > 0 ? '（' + formatByteSize(received) + ' / ' + formatByteSize(total) + '）' : '');
     } else if (state === 'ready') {
       text.textContent = '更新已下载并通过校验，正在重启…';
-      if (install) install.textContent = '正在重启…';
     } else {
       text.textContent = '正在重启更新…';
-      if (install) install.textContent = '正在重启…';
     }
   }
   function startUpdatePolling() {
@@ -2249,11 +2246,10 @@
         // The old helper exits and closes its window after launching the updater.
         stopUpdatePolling();
         const text = $('#update-progress-text'); if (text) text.textContent = '正在重启更新…';
-        const install = $('#update-install-btn'); if (install) install.textContent = '正在重启…';
       }
     }, 500);
   }
-  async function startUpdateInstall() {
+  async function startUpdateInstall(channel) {
     if (ui.updateInstalling) return;
     const info = ui.updateInfo;
     if (!info) return;
@@ -2261,15 +2257,17 @@
       if (info.releaseUrl) window.open(info.releaseUrl, '_blank', 'noopener,noreferrer');
       return;
     }
+    const installChannel = channel === 'direct' ? 'direct' : 'mirror';
+    ui.updateInstallChannel = installChannel;
     ui.updateInstalling = true;
     document.querySelectorAll('[data-update-dismiss]').forEach(b => { b.disabled = true; });
-    const install = $('#update-install-btn'); if (install) install.disabled = true;
+    document.querySelectorAll('[data-update-install]').forEach(b => { b.disabled = true; });
     const error = $('#update-error'); if (error) error.hidden = true;
     try {
       const res = await fetch('/api/update/install', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}'
+        body: JSON.stringify({ channel: installChannel })
       });
       const data = await res.json();
       if (!data || !data.ok) throw new Error((data && data.error) || '无法开始更新');
@@ -3628,7 +3626,8 @@
     document.addEventListener('click', e => {
       if (e.target.closest && e.target.closest('[data-update-check]')) { checkForUpdates(true); return; }
       if (e.target.closest && e.target.closest('[data-update-dismiss]')) { dismissUpdateNotice(); return; }
-      if (e.target.closest && e.target.closest('#update-install-btn')) { startUpdateInstall(); return; }
+      const installChoice = e.target.closest && e.target.closest('[data-update-install]');
+      if (installChoice) { startUpdateInstall(installChoice.dataset.updateInstall); return; }
     });
     document.addEventListener('click', e => {
       if (e.target.closest && e.target.closest('#bg-opacity-arrow')) {

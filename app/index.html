@@ -247,6 +247,7 @@
     </div>
     <p id="update-published" class="update-notice-meta"></p>
     <div id="update-notes" class="update-notice-notes"></div>
+    <p class="update-channel-hint"><strong>GitHub 直接更新</strong>：GitHub 官方线路；<strong>镜像更新</strong>：jsDelivr / gh-proxy，适合无法访问 GitHub 的网络。两种方式都会校验 SHA-256。</p>
     <div id="update-progress" class="update-progress" hidden>
       <div class="update-progress-track"><div id="update-progress-bar" class="update-progress-bar"></div></div>
       <span id="update-progress-text"></span>
@@ -255,7 +256,8 @@
     <div class="update-notice-actions">
       <a id="update-release-link" class="ghost-btn update-release-link" target="_blank" rel="noopener noreferrer">GitHub 发布页</a>
       <button type="button" class="ghost-btn" data-update-dismiss>关闭通知</button>
-      <button type="button" class="primary-btn" id="update-install-btn">立即更新</button>
+      <button type="button" class="ghost-btn" id="update-install-btn" data-update-install="direct" title="只通过 GitHub 官方线路下载更新">GitHub 直接更新</button>
+      <button type="button" class="primary-btn" id="update-install-mirror-btn" data-update-install="mirror" title="通过 jsDelivr 或 gh-proxy 镜像下载，不需要科学上网">镜像更新（无需科学上网）</button>
     </div>
   </div>
 </div>

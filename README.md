@@ -8,7 +8,7 @@
 
 - 最新版（单文件 exe）：[Releases](https://github.com/Min9zzz/tarkov-tool/releases/latest)
 - 使用说明：[使用说明.md](使用说明.md)
-- 当前版本：`1.2.1`
+- 当前版本：`1.3.0`
 
 程序是单个自包含 exe，页面、任务数据、图标和价格物品表都内嵌在 exe 内。运行时需要系统安装 Microsoft Edge（找不到时尝试 Chrome）以及 Windows 10/11 自带的 OCR。
 
@@ -23,13 +23,34 @@
 - **定时自动清理截图**：在“清空截图”旁可开启定时清理，周期支持每 1 小时、每 6 小时、每 1 天或每 3 天；默认关闭，也可随时关闭。
 - **透明度**：定位模式下从左下角箭头的滑条调整窗口透明度，不影响常规模式。
 - **鼠标锁定**：`Ctrl+Alt+L` 切换置顶穿透。
-- **自动更新**：启动时检查 GitHub Releases；有新版本时弹出提示，由用户选择立即更新或关闭通知。
+- **自动更新**：启动时检查 GitHub Releases；有新版本时弹出提示，可选择 **GitHub 直接更新**、**镜像更新（无需科学上网）** 或关闭通知。
+
+## 国内网络与镜像下载
+
+自动检查更新时会同时尝试 GitHub 官方 API 与多个国内可达的镜像入口，并自动使用响应较快的入口。更新弹窗提供两种明确的下载方式：
+
+- **GitHub 直接更新**：只走 GitHub 官方 API / Release 下载，适合可以直连 GitHub 的网络。
+- **镜像更新（无需科学上网）**：只走 jsDelivr 的 Gcore / CDN 节点和 gh-proxy 系列镜像，适合无法访问 GitHub 的网络。
+
+- GitHub 官方 API / Release
+- [gh-proxy](https://gh-proxy.com/) 的 API 与文件镜像（`gh-proxy.com`、`edgeone.gh-proxy.org`、`cdn.gh-proxy.org`）
+- [jsDelivr](https://www.jsdelivr.com/) 的 Gcore / CDN 节点（同一版本 exe 也会提交到仓库 `dist/` 目录）
+
+选定方式后会先在所选通道内自动测速；每条线路下载的更新包都必须通过 GitHub Release 提供的 SHA-256 校验。当前线路失败时会自动切换所选通道内的下一条；如果该通道全部失败，会保留旧版本并提示，此时可以重新选择另一种更新方式。
+
+最新版的免代理手动下载地址：
+
+- [jsDelivr Gcore 镜像](https://gcore.jsdelivr.net/gh/Min9zzz/tarkov-tool@v1.3.0/dist/TarkovTool.exe)
+- [jsDelivr CDN 镜像](https://cdn.jsdelivr.net/gh/Min9zzz/tarkov-tool@v1.3.0/dist/TarkovTool.exe)
+- [gh-proxy 镜像](https://gh-proxy.com/https://github.com/Min9zzz/tarkov-tool/releases/download/v1.3.0/TarkovTool.exe)
+
+注意：`v1.2.1` 及更早版本的更新器还没有镜像线路，如果无法访问 GitHub，请手动下载一次 `v1.3.0`；从 `v1.3.0` 开始后续自动更新无需科学上网。
 
 ## 自动更新
 
 - 启动后会向 [最新 Release](https://github.com/Min9zzz/tarkov-tool/releases/latest) 检查版本。
 - 有新版本时，页面会显示更新说明、当前版本与最新版本。
-- **立即更新**：下载 `塔科夫工具.exe`，校验 SHA-256，校验通过后自动替换并重启。更新失败会恢复旧版本。
+- **GitHub 直接更新 / 镜像更新（无需科学上网）**：按所选通道下载 `塔科夫工具.exe`，校验 SHA-256，校验通过后自动替换并重启。更新失败会恢复旧版本，并可改选另一条通道。
 - **关闭通知**：本版本不再自动提醒；可在“档案 → 版本更新 → 检查更新”里手动再次检查。
 - 发布新版本时，在 GitHub Releases 上传一个 exe 资产（GitHub 当前不接受中文资产名，因此当前 Release 使用 `TarkovTool.exe`）和 `SHA256SUMS.txt`；GitHub 会自动为资产提供 `sha256:` 摘要。更新器只接受带 SHA-256 校验值的 exe 资产。
 

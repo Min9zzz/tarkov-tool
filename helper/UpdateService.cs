@@ -9,9 +9,9 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.2.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.1.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.2.1")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.3.0")]
 
 namespace TarkovQuestOpsHelper
 {
@@ -20,7 +20,22 @@ namespace TarkovQuestOpsHelper
         // Filled with the real public repository before the first release build.
         public const string RepositoryOwner = "Min9zzz";
         public const string RepositoryName = "tarkov-tool";
-        public const string CurrentVersion = "1.2.1";
+        public const string CurrentVersion = "1.3.0";
+
+        private static readonly string[] ApiSourceBases = new string[]
+        {
+            "https://api.github.com",
+            "https://gh-proxy.com/https://api.github.com",
+            "https://edgeone.gh-proxy.org/https://api.github.com",
+            "https://cdn.gh-proxy.org/https://api.github.com"
+        };
+
+        private static readonly string[] GitHubDownloadMirrors = new string[]
+        {
+            "https://gh-proxy.com/",
+            "https://edgeone.gh-proxy.org/",
+            "https://cdn.gh-proxy.org/"
+        };
 
         private static readonly object Sync = new object();
         private static readonly object CheckGate = new object();
@@ -31,6 +46,7 @@ namespace TarkovQuestOpsHelper
         private static long _receivedBytes;
         private static long _totalBytes;
         private static string _downloadedFile = "";
+        private static string _installChannel = "auto";
 
         public static event Action InstallReady;
 
@@ -45,7 +61,10 @@ namespace TarkovQuestOpsHelper
             public string PublishedAt = "";
             public string AssetName = "";
             public string AssetUrl = "";
+            public string BrowserUrl = "";
             public string Digest = "";
+            public string Tag = "";
+            public string Source = "";
             public long AssetSize;
         }
 
@@ -58,42 +77,8 @@ namespace TarkovQuestOpsHelper
                     if (RepositoryOwner == "REPLACE_OWNER")
                         throw new Exception("更新仓库尚未配置");
 
-                    string body = ApiGet("https://api.github.com/repos/" + RepositoryOwner + "/" + RepositoryName + "/releases/latest", 15000);
-                    Dictionary<string, object> root = Json.DeserializeObject(body) as Dictionary<string, object>;
-                    if (root == null) throw new Exception("GitHub 返回的数据格式无法识别");
-
-                    string tag = Value(root, "tag_name");
-                    string version = NormalizeVersion(tag);
-                    UpdateRelease release = new UpdateRelease();
-                    release.Version = version;
-                    release.Name = Value(root, "name");
-                    release.Notes = Value(root, "body");
-                    release.Url = Value(root, "html_url");
-                    release.PublishedAt = Value(root, "published_at");
-                    release.Available = CompareVersions(version, CurrentVersion) > 0;
-
-                    object[] assets = root.ContainsKey("assets") ? root["assets"] as object[] : null;
-                    Dictionary<string, object> bestAsset = null;
-                    if (assets != null)
-                    {
-                        foreach (object obj in assets)
-                        {
-                            Dictionary<string, object> asset = obj as Dictionary<string, object>;
-                            if (asset == null) continue;
-                            string name = Value(asset, "name");
-                            if (name.Equals("塔科夫工具.exe", StringComparison.OrdinalIgnoreCase)) { bestAsset = asset; break; }
-                            if (bestAsset == null && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) bestAsset = asset;
-                        }
-                    }
-                    if (bestAsset != null)
-                    {
-                        release.AssetName = Value(bestAsset, "name");
-                        release.AssetUrl = Value(bestAsset, "url");
-                        release.Digest = Value(bestAsset, "digest");
-                        long size;
-                        if (bestAsset.ContainsKey("size") && long.TryParse(Convert.ToString(bestAsset["size"]), out size)) release.AssetSize = size;
-                        release.CanInstall = release.AssetUrl.Length > 0 && release.AssetSize > 0 && release.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase);
-                    }
+                    string source;
+                    UpdateRelease release = FetchLatestRelease(out source);
 
                     lock (Sync)
                     {
@@ -104,6 +89,7 @@ namespace TarkovQuestOpsHelper
                             _error = release.Available && !release.CanInstall ? "最新版本没有可校验的更新安装包。" : "";
                         }
                     }
+                    HelperLog.Write("Update check succeeded, source=" + source + ", latest=" + release.Version + ", installable=" + release.CanInstall);
                     return BuildStatus(true, "");
                 }
                 catch (Exception ex)
@@ -118,6 +104,107 @@ namespace TarkovQuestOpsHelper
             }
         }
 
+        private static UpdateRelease FetchLatestRelease(out string source)
+        {
+            string apiPath = "/repos/" + RepositoryOwner + "/" + RepositoryName + "/releases/latest";
+            List<UpdateRelease> releases = new List<UpdateRelease>();
+            string errorSummary = "";
+            object gate = new object();
+            int remaining = ApiSourceBases.Length;
+            ManualResetEvent any = new ManualResetEvent(false);
+            ManualResetEvent all = new ManualResetEvent(false);
+            for (int i = 0; i < ApiSourceBases.Length; i++)
+            {
+                string url = ApiSourceBases[i] + apiPath;
+                string name = SourceName(url);
+                Thread worker = new Thread(delegate()
+                {
+                    UpdateRelease parsed = null;
+                    string error = null;
+                    try
+                    {
+                        string body = ApiGet(url, 12000);
+                        parsed = ParseReleaseResponse(body);
+                        parsed.Source = name;
+                    }
+                    catch (Exception ex) { error = ex.Message; }
+                    lock (gate)
+                    {
+                        if (parsed != null) { releases.Add(parsed); any.Set(); }
+                        else { errorSummary += (errorSummary.Length > 0 ? "；" : "") + name + "：" + (error ?? "未知错误"); }
+                        if (Interlocked.Decrement(ref remaining) == 0) all.Set();
+                    }
+                });
+                worker.IsBackground = true;
+                worker.Start();
+            }
+
+            bool gotAny = any.WaitOne(12500);
+            if (gotAny) all.WaitOne(950); else all.WaitOne(400);
+            UpdateRelease best = null;
+            lock (gate)
+            {
+                foreach (UpdateRelease candidate in releases)
+                {
+                    if (best == null) { best = candidate; continue; }
+                    int cmp = CompareVersions(candidate.Version, best.Version);
+                    if (cmp > 0 || (cmp == 0 && candidate.Source == "api.github.com" && best.Source != "api.github.com")) best = candidate;
+                }
+            }
+            if (best == null) throw new Exception("无法从 GitHub 更新服务或镜像获取版本信息：" + errorSummary);
+            source = best.Source;
+            return best;
+        }
+
+        private static UpdateRelease ParseReleaseResponse(string body)
+        {
+            Dictionary<string, object> root = Json.DeserializeObject(body) as Dictionary<string, object>;
+            if (root == null) throw new Exception("GitHub 返回的数据格式无法识别");
+
+            string tag = Value(root, "tag_name");
+            string version = NormalizeVersion(tag);
+            UpdateRelease release = new UpdateRelease();
+            release.Tag = tag.Trim();
+            release.Version = version;
+            release.Name = Value(root, "name");
+            release.Notes = Value(root, "body");
+            release.Url = Value(root, "html_url");
+            release.PublishedAt = Value(root, "published_at");
+            release.Available = CompareVersions(version, CurrentVersion) > 0;
+
+            object[] assets = root.ContainsKey("assets") ? root["assets"] as object[] : null;
+            Dictionary<string, object> bestAsset = null;
+            if (assets != null)
+            {
+                foreach (object obj in assets)
+                {
+                    Dictionary<string, object> asset = obj as Dictionary<string, object>;
+                    if (asset == null) continue;
+                    string name = Value(asset, "name");
+                    if (name.Equals("塔科夫工具.exe", StringComparison.OrdinalIgnoreCase)) { bestAsset = asset; break; }
+                    if (bestAsset == null && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) bestAsset = asset;
+                }
+            }
+            if (bestAsset != null)
+            {
+                release.AssetName = Value(bestAsset, "name");
+                release.AssetUrl = Value(bestAsset, "url");
+                release.BrowserUrl = Value(bestAsset, "browser_download_url");
+                release.Digest = Value(bestAsset, "digest");
+                long size;
+                if (bestAsset.ContainsKey("size") && long.TryParse(Convert.ToString(bestAsset["size"]), out size)) release.AssetSize = size;
+                release.CanInstall = (release.AssetUrl.Length > 0 || release.BrowserUrl.Length > 0)
+                    && release.AssetSize > 0 && release.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase);
+            }
+            return release;
+        }
+
+        private static string SourceName(string url)
+        {
+            try { return new Uri(url).Host; }
+            catch { return "github"; }
+        }
+
         public static Dictionary<string, object> GetStatus()
         {
             return BuildStatus(true, "");
@@ -125,6 +212,12 @@ namespace TarkovQuestOpsHelper
 
         public static bool BeginInstall(out string error)
         {
+            return BeginInstall("auto", out error);
+        }
+
+        public static bool BeginInstall(string channel, out string error)
+        {
+            string installChannel = NormalizeInstallChannel(channel);
             UpdateRelease release;
             lock (Sync)
             {
@@ -149,10 +242,19 @@ namespace TarkovQuestOpsHelper
                 _receivedBytes = 0;
                 _totalBytes = release.AssetSize;
                 _downloadedFile = "";
+                _installChannel = installChannel;
             }
-            ThreadPool.QueueUserWorkItem(delegate { DownloadRelease(release); });
+            ThreadPool.QueueUserWorkItem(delegate { DownloadRelease(release, installChannel); });
             error = null;
             return true;
+        }
+
+        private static string NormalizeInstallChannel(string channel)
+        {
+            string value = (channel ?? "").Trim().ToLowerInvariant();
+            if (value == "direct" || value == "github") return "direct";
+            if (value == "mirror" || value == "mirrors") return "mirror";
+            return "auto";
         }
 
         public static void SetError(string message)
@@ -170,7 +272,7 @@ namespace TarkovQuestOpsHelper
             lock (Sync) { return _downloadedFile; }
         }
 
-        private static void DownloadRelease(UpdateRelease release)
+        private static void DownloadRelease(UpdateRelease release, string installChannel)
         {
             string destination = "";
             try
@@ -180,44 +282,48 @@ namespace TarkovQuestOpsHelper
                 destination = Path.Combine(dir, "TarkovTool-" + SafeVersion(release.Version) + ".exe");
                 if (File.Exists(destination)) File.Delete(destination);
 
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(release.AssetUrl);
-                request.Method = "GET";
-                request.Accept = "application/octet-stream";
-                request.UserAgent = "TarkovTool-UpdateChecker";
-                request.Timeout = 30000;
-                request.ReadWriteTimeout = 30000;
-                request.AllowAutoRedirect = true;
-                try { request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate; } catch { }
-                using (WebResponse response = request.GetResponse())
-                using (Stream input = response.GetResponseStream())
-                using (FileStream output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None))
+                List<string> candidates = BuildDownloadCandidates(release, installChannel);
+                if (candidates.Count == 0) throw new Exception("没有可用的更新下载线路");
+                candidates = RankDownloadCandidates(candidates);
+                string expected = release.Digest.Substring(release.Digest.IndexOf(':') + 1).Trim().ToLowerInvariant();
+                StringBuilder failures = new StringBuilder();
+                foreach (string url in candidates)
                 {
-                    byte[] buffer = new byte[65536];
-                    int read;
-                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    string host = SourceName(url);
+                    try
                     {
-                        output.Write(buffer, 0, read);
-                        lock (Sync) { _receivedBytes += read; }
+                        if (File.Exists(destination)) File.Delete(destination);
+                        lock (Sync) { _receivedBytes = 0; }
+                        HelperLog.Write("Update download trying, channel=" + installChannel + ", host=" + host);
+                        DownloadToFile(url, destination, release.AssetSize);
+
+                        long length = new FileInfo(destination).Length;
+                        if (release.AssetSize > 0 && length != release.AssetSize)
+                            throw new Exception("更新包大小不符（" + length + " / " + release.AssetSize + "）");
+                        string actual = Sha256File(destination);
+                        if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                            throw new Exception("更新包 SHA-256 校验失败");
+
+                        lock (Sync)
+                        {
+                            _downloadedFile = destination;
+                            _receivedBytes = length;
+                            _totalBytes = length;
+                            _state = "ready";
+                        }
+                        HelperLog.Write("Update download verified, host=" + host + ", bytes=" + length);
+                        Action handler = InstallReady;
+                        if (handler != null) handler();
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        if (failures.Length > 0) failures.Append("；");
+                        failures.Append(host).Append("：").Append(ex.Message);
+                        HelperLog.Write("Update download route failed, host=" + host + ", error=" + ex.Message);
                     }
                 }
-
-                long length = new FileInfo(destination).Length;
-                if (release.AssetSize > 0 && length != release.AssetSize)
-                    throw new Exception("更新包大小不符（" + length + " / " + release.AssetSize + "）");
-                string expected = release.Digest.Substring(release.Digest.IndexOf(':') + 1).Trim().ToLowerInvariant();
-                string actual = Sha256File(destination);
-                if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
-                    throw new Exception("更新包 SHA-256 校验失败");
-
-                lock (Sync)
-                {
-                    _downloadedFile = destination;
-                    _receivedBytes = length;
-                    _totalBytes = length;
-                    _state = "ready";
-                }
-                Action handler = InstallReady;
-                if (handler != null) handler();
+                throw new Exception("所有下载线路均失败：" + failures.ToString());
             }
             catch (Exception ex)
             {
@@ -226,6 +332,134 @@ namespace TarkovQuestOpsHelper
                 {
                     _state = "error";
                     _error = "更新下载失败：" + ex.Message;
+                }
+            }
+        }
+
+        private static List<string> BuildDownloadCandidates(UpdateRelease release, string installChannel)
+        {
+            List<string> raw = new List<string>();
+            bool allowDirect = installChannel != "mirror";
+            bool allowMirror = installChannel != "direct";
+            if (allowMirror && !string.IsNullOrEmpty(release.Tag) && release.AssetName.Equals("TarkovTool.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                string jsPath = "gh/" + RepositoryOwner + "/" + RepositoryName + "@" + Uri.EscapeDataString(release.Tag) + "/dist/TarkovTool.exe";
+                raw.Add("https://gcore.jsdelivr.net/" + jsPath);
+                raw.Add("https://cdn.jsdelivr.net/" + jsPath);
+            }
+            if (allowMirror && !string.IsNullOrEmpty(release.BrowserUrl))
+            {
+                foreach (string prefix in GitHubDownloadMirrors) raw.Add(prefix + release.BrowserUrl);
+                raw.Add("https://ghproxy.net/" + release.BrowserUrl);
+            }
+            if (allowDirect && !string.IsNullOrEmpty(release.BrowserUrl)) raw.Add(release.BrowserUrl);
+            if (allowDirect && !string.IsNullOrEmpty(release.AssetUrl)) raw.Add(release.AssetUrl);
+
+            List<string> unique = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string url in raw)
+            {
+                if (!string.IsNullOrEmpty(url) && seen.Add(url)) unique.Add(url);
+            }
+            return unique;
+        }
+
+        private static long ProbeDownloadUrl(string url)
+        {
+            Stopwatch watch = Stopwatch.StartNew();
+            try
+            {
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
+                request.Method = "GET";
+                request.Accept = "application/octet-stream";
+                request.UserAgent = "TarkovTool-UpdateChecker";
+                request.Timeout = 6000;
+                request.ReadWriteTimeout = 6000;
+                request.AllowAutoRedirect = true;
+                request.AddRange(0, 131071);
+                using (WebResponse response = request.GetResponse())
+                using (Stream input = response.GetResponseStream())
+                {
+                    byte[] head = new byte[2];
+                    int got = 0;
+                    while (got < head.Length)
+                    {
+                        int read = input.Read(head, got, head.Length - got);
+                        if (read <= 0) break;
+                        got += read;
+                    }
+                    if (got < 2 || head[0] != 0x4D || head[1] != 0x5A) return -1;
+                }
+                return watch.ElapsedMilliseconds;
+            }
+            catch { return -1; }
+        }
+
+        private static List<string> RankDownloadCandidates(List<string> candidates)
+        {
+            int count = candidates.Count;
+            long[] times = new long[count];
+            for (int i = 0; i < count; i++) times[i] = -1;
+            Thread[] workers = new Thread[count];
+            for (int i = 0; i < count; i++)
+            {
+                int index = i;
+                Thread worker = new Thread(delegate() { Interlocked.Exchange(ref times[index], ProbeDownloadUrl(candidates[index])); });
+                worker.IsBackground = true;
+                workers[i] = worker;
+                worker.Start();
+            }
+            Stopwatch waitWatch = Stopwatch.StartNew();
+            while (waitWatch.ElapsedMilliseconds < 8500)
+            {
+                bool alive = false;
+                for (int i = 0; i < count; i++) { if (workers[i].IsAlive) { alive = true; break; } }
+                if (!alive) break;
+                Thread.Sleep(40);
+            }
+
+            List<int> fast = new List<int>();
+            List<int> slowOrFailed = new List<int>();
+            for (int i = 0; i < count; i++)
+            {
+                long ms = Interlocked.Read(ref times[i]);
+                HelperLog.Write("Update route probe, host=" + SourceName(candidates[i]) + ", ms=" + ms);
+                if (ms >= 0) fast.Add(i); else slowOrFailed.Add(i);
+            }
+            fast.Sort(delegate(int a, int b)
+            {
+                int compare = Interlocked.Read(ref times[a]).CompareTo(Interlocked.Read(ref times[b]));
+                return compare != 0 ? compare : a.CompareTo(b);
+            });
+            List<string> ranked = new List<string>();
+            foreach (int i in fast) ranked.Add(candidates[i]);
+            foreach (int i in slowOrFailed) ranked.Add(candidates[i]);
+            return ranked;
+        }
+
+        private static void DownloadToFile(string url, string destination, long expectedSize)
+        {
+            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
+            request.Method = "GET";
+            request.Accept = "application/octet-stream";
+            request.UserAgent = "TarkovTool-UpdateChecker";
+            request.Timeout = 15000;
+            request.ReadWriteTimeout = 25000;
+            request.AllowAutoRedirect = true;
+            using (WebResponse response = request.GetResponse())
+            using (Stream input = response.GetResponseStream())
+            using (FileStream output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                byte[] buffer = new byte[65536];
+                int read;
+                long written = 0;
+                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    written += read;
+                    if (expectedSize > 0 && written > expectedSize + 1024)
+                        throw new Exception("更新包超出预期大小");
+                    output.Write(buffer, 0, read);
+                    lock (Sync) { _receivedBytes += read; }
                 }
             }
         }
@@ -374,6 +608,7 @@ namespace TarkovQuestOpsHelper
                 d["repository"] = RepositoryOwner + "/" + RepositoryName;
                 d["repositoryUrl"] = "https://github.com/" + RepositoryOwner + "/" + RepositoryName;
                 d["state"] = _state;
+                d["installChannel"] = _installChannel;
                 d["error"] = !string.IsNullOrEmpty(error) ? error : _error;
                 d["receivedBytes"] = _receivedBytes;
                 d["totalBytes"] = _totalBytes;
