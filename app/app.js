@@ -98,12 +98,12 @@
     {
       id: 'helper', nav: '日志同步与悬浮窗', icon: 'refresh',
       title: '日志自动同步与悬浮窗控制',
-      intro: '任务进度由本地游戏日志驱动：日志写入后，页面会在几秒内自动更新当前模式的任务状态。',
+      intro: '任务进度由本地游戏日志驱动：日志写入后，页面会在几秒内自动更新当前模式的任务状态；也可在常规模式底部点“手动同步”立即强制重读。',
       image: 'helper',
-      imageAlt: '页面底部工具栏的日志同步、锁定鼠标、定时清理和清空截图按钮',
-      caption: '① 日志同步　② 锁定鼠标　③ 定时清理　④ 清空截图',
+      imageAlt: '页面底部工具栏的日志同步、手动同步、锁定鼠标、定时清理和清空截图按钮',
+      caption: '① 日志同步 / 手动同步　② 锁定鼠标　③ 定时清理　④ 清空截图',
       steps: [
-        { title: '日志自动同步', text: '保持“日志同步：开”。助手读取 push-notifications 日志，自动标记已完成、已接取 / 进行中和已失败，并自动识别 PVP / PVE；通常几秒内就会生效，不需要截图或手动点击同步。' },
+        { title: '日志自动同步与手动同步', text: '保持“日志同步：开”。助手读取 push-notifications 日志，自动标记已完成、已接取 / 进行中和已失败，并自动识别 PVP / PVE；通常几秒内就会生效。若进度看起来没有更新，点底部的“手动同步”：它会立即强制重新读取当前日志并应用最新事件，自动同步关闭时也可用，不会清空已手动修改的任务标记。' },
         { title: '锁定鼠标', text: '点“锁定鼠标”后鼠标会穿透页面，不会误点；按全局快捷键解锁。默认是 Ctrl+Alt+L，可以在“设置与进度”里的快捷键设置中修改。' },
         { title: '定时清理截图', text: '“定时清理”可以设为关闭、每 1 小时、每 6 小时、每 1 天或每 3 天。默认关闭，只清理游戏截图，不影响任务进度。' },
         { title: '清空截图', text: '“清空截图”会永久删除游戏截图目录里的全部截图，请谨慎使用。截图只用于底图定位与价格查询，不再用于识别任务。' }
@@ -210,9 +210,18 @@
     }).join('');
     return `<span class="pack-icon ${multi ? 'multi' : ''} ${cls}">${imgs}${icon('box')}</span>`;
   }
+  function taskMapScope(t) {
+    const keys = new Set(Array.isArray(t.maps) ? t.maps : []);
+    (t.obj || []).forEach(o => {
+      if (!o || !Array.isArray(o.maps)) return;
+      o.maps.forEach(k => { if (k) keys.add(k); });
+    });
+    return Array.from(keys);
+  }
   function mapLabelOf(t) {
+    const scope = taskMapScope(t);
+    if (scope.length) return scope.map(mapName).join('、');
     if (t.mapLabel) return t.mapLabel;
-    if (t.maps && t.maps.length) return t.maps.map(mapName).join('、');
     return '不限制地图';
   }
   function statusText(status) {
@@ -306,6 +315,7 @@
     helperStatusTimer: null,
     helperLogTimer: null,
     helperLogBusy: false,
+    helperManualSyncing: false,
     bgOpacityTimer: null,
     bgOpacityApplySeq: 0,
     bgOpacityValue: 0,
@@ -364,6 +374,8 @@
       if (t.obj && t.obj.length) return t.obj.some(o => o.raid);
       return true;
     }
+    const scope = taskMapScope(t);
+    if (scope.length && !scope.includes(mapKey)) return false;
     if (t.obj && t.obj.length) return t.obj.some(o => objectiveApplies(o, mapKey));
     return !t.maps || t.maps.length === 0 || t.maps.includes(mapKey);
   }
@@ -1391,6 +1403,14 @@
       syncBtn.setAttribute('aria-pressed', String(readLogs));
       syncBtn.title = ui.helper.logPathProblem || ui.helper.logError || (found ? `读取：${ui.helper.logPath}` : '没有找到可用的 EFT 日志目录，可在设置里识别或更改路径');
     }
+    const manualSyncBtn = $('#helper-sync-now-btn');
+    if (manualSyncBtn) {
+      const syncing = !!ui.helperManualSyncing;
+      manualSyncBtn.disabled = syncing;
+      manualSyncBtn.setAttribute('aria-busy', String(syncing));
+      manualSyncBtn.innerHTML = `${icon('refresh')}<span>${syncing ? '同步中…' : '手动同步'}</span>`;
+      manualSyncBtn.title = '立即强制重新读取本地游戏日志并同步当前进度；自动同步关闭时也可用';
+    }
     const dot = $('#helper-dot');
     if (dot) dot.title = `桌面悬浮窗助手已连接${ui.helper.logError ? ' · ' + ui.helper.logError : ''}`;
   }
@@ -1929,15 +1949,33 @@
       }
     } catch (err) { showToast('桌面悬浮窗助手没有响应', { type: 'danger' }); }
   }
-  async function pullHelperLogs() {
-    if (!helperAvailable() || !ui.helper.readLogs || ui.helperLogBusy) return;
+  async function pullHelperLogs(manual = false) {
+    if (!helperAvailable()) {
+      if (manual) showToast('桌面悬浮窗助手未连接，无法手动同步日志。', { type: 'danger', duration: 5200 });
+      return;
+    }
+    if (!manual && !ui.helper.readLogs) return;
+    if (ui.helperLogBusy) {
+      if (manual) showToast('正在同步，请稍候…', { duration: 2600 });
+      return;
+    }
     ui.helperLogBusy = true;
+    if (manual) { ui.helperManualSyncing = true; updateHelperUI(); }
     try {
-      const res = await fetch('/api/log-progress', { cache: 'no-store' });
-      if (!res.ok) return;
+      const res = manual
+        ? await fetch('/api/log-progress/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        : await fetch('/api/log-progress', { cache: 'no-store' });
+      if (!res.ok) {
+        if (manual) showToast('手动同步失败：助手没有正确响应。', { type: 'danger', duration: 6000 });
+        return;
+      }
       const data = await res.json();
+      if (manual && data && data.ok === false) {
+        showToast('手动同步失败：' + ((data && data.error) || '无法读取游戏日志'), { type: 'danger', duration: 6500 });
+        return;
+      }
       const events = Array.isArray(data && data.events) ? data.events : [];
-      let applied = 0, completed = 0, trackedAdded = 0, failedAdded = 0, changed = false, modeSwitched = false;
+      let applied = 0, completed = 0, trackedAdded = 0, failedAdded = 0, changed = false, modeSwitched = false, syncNoticeShown = false;
       if (!hadSavedState && data && (data.lastMode === 'pvp' || data.lastMode === 'pve')) {
         if (data.lastMode !== state.mode) {
           state.mode = data.lastMode;
@@ -1985,10 +2023,20 @@
         if (trackedAdded) syncParts.push(`已接取 ${trackedAdded} 个`);
         if (completed) syncParts.push(`已完成 ${completed} 个`);
         if (failedAdded) syncParts.push(`失败 ${failedAdded} 个`);
-        if (syncParts.length) showToast(`已根据游戏日志同步任务：${syncParts.join(' · ')}`, { type: 'success', duration: 5200 });
+        if (syncParts.length) {
+          showToast(`${manual ? '手动同步完成：' : '已根据游戏日志同步任务：'}${syncParts.join(' · ')}`, { type: 'success', duration: 5200 });
+          syncNoticeShown = true;
+        }
       }
-    } catch (err) { /* helper may be restarting */ }
-    finally { ui.helperLogBusy = false; }
+      if (manual && !syncNoticeShown) {
+        showToast('手动同步完成：没有发现新的任务进度', { type: 'success', duration: 4200 });
+      }
+    } catch (err) {
+      if (manual) showToast('手动同步失败：助手没有响应。', { type: 'danger', duration: 6000 });
+    } finally {
+      ui.helperLogBusy = false;
+      if (manual) { ui.helperManualSyncing = false; updateHelperUI(); }
+    }
   }
   async function detectHelper() {
     if (!/^https?:$/.test(location.protocol)) return;
@@ -4011,6 +4059,7 @@
       if (e.target.closest('[data-reset-price-display]')) { savePriceDisplaySetting(1000); return; }
       if (e.target.closest('#helper-lock-btn')) { helperLock(); return; }
       if (e.target.closest('#helper-sync-btn')) { helperToggleSync(); return; }
+      if (e.target.closest('#helper-sync-now-btn')) { pullHelperLogs(true); return; }
       const openTaskEl = e.target.closest('[data-open-task]');
       if (openTaskEl) {
         const fromDrawer = !!openTaskEl.closest('.drawer');

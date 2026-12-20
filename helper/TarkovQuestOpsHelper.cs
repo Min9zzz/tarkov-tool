@@ -623,6 +623,7 @@ namespace TarkovQuestOpsHelper
     internal class LogWatcher : IDisposable
     {
         private readonly object _lock = new object();
+        private readonly object _scanSync = new object();
         private readonly Dictionary<string, PushCacheEntry> _cache = new Dictionary<string, PushCacheEntry>(StringComparer.OrdinalIgnoreCase);
         private Thread _thread;
         private volatile bool _stop;
@@ -791,6 +792,11 @@ namespace TarkovQuestOpsHelper
 
         private void Rescan()
         {
+            lock (_scanSync) { RescanCore(false); }
+        }
+
+        private void RescanCore(bool force)
+        {
             string root = _logsPath;
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
             string[] files;
@@ -815,7 +821,7 @@ namespace TarkovQuestOpsHelper
                     PushCacheEntry existing;
                     bool known = false;
                     lock (_lock) { known = _cache.TryGetValue(file, out existing); }
-                    if (known && existing.Stamp == stamp) continue;
+                    if (!force && known && existing.Stamp == stamp) continue;
                     List<LogEvent> parsed = ParsePushFile(file);
                     lock (_lock) { _cache[file] = new PushCacheEntry { Stamp = stamp, Events = parsed }; }
                     changed = true;
@@ -842,6 +848,33 @@ namespace TarkovQuestOpsHelper
                     _events = unique.Values.OrderBy(e => e.ts).ToList();
                 }
                 _logError = "";
+            }
+        }
+
+        public List<LogEvent> RefreshNow(out string error)
+        {
+            error = null;
+            string root = _logsPath;
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+            {
+                error = "未找到可用的游戏日志目录，请先在设置里识别或更改路径。";
+                lock (_lock) { _logError = error; }
+                return new List<LogEvent>();
+            }
+            try
+            {
+                lock (_scanSync) { RescanCore(true); }
+                lock (_lock)
+                {
+                    if (!string.IsNullOrEmpty(_logError)) { error = _logError; return new List<LogEvent>(); }
+                    return new List<LogEvent>(_events);
+                }
+            }
+            catch (Exception ex)
+            {
+                error = "重新读取日志失败：" + ex.Message;
+                lock (_lock) { _logError = error; }
+                return new List<LogEvent>();
             }
         }
 
@@ -1728,6 +1761,15 @@ namespace TarkovQuestOpsHelper
         public string LogsPath { get { return _watcher != null ? _watcher.LogsPath : ""; } }
         public string LogsError { get { return _watcher != null ? _watcher.LogError : ""; } }
         public List<LogEvent> EventsSnapshot { get { return _watcher != null ? _watcher.GetEventsSnapshot() : new List<LogEvent>(); } }
+        public List<LogEvent> RefreshLogEventsNow(out string error)
+        {
+            if (_watcher == null)
+            {
+                error = "日志读取器尚未启动。";
+                return new List<LogEvent>();
+            }
+            return _watcher.RefreshNow(out error);
+        }
         public int Port { get { return _server != null ? _server.Port : 0; } }
 
         private void TimerTick(object sender, EventArgs e)
@@ -3889,6 +3931,28 @@ namespace TarkovQuestOpsHelper
                         }
                         obj["lastMode"] = lastMode;
                         SendJson(stream, 200, obj);
+                        return;
+                    }
+                    if (path == "/api/log-progress/refresh" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string refreshError;
+                        List<LogEvent> refreshed = _ctx.RefreshLogEventsNow(out refreshError);
+                        string refreshLastMode = "";
+                        long refreshLastTs = -1;
+                        foreach (LogEvent lv in refreshed)
+                        {
+                            if (lv.ts >= refreshLastTs) { refreshLastTs = lv.ts; refreshLastMode = lv.mode; }
+                        }
+                        Dictionary<string, object> refreshResp = new Dictionary<string, object>();
+                        refreshResp["ok"] = string.IsNullOrEmpty(refreshError);
+                        refreshResp["error"] = refreshError ?? "";
+                        refreshResp["events"] = refreshed;
+                        refreshResp["logPath"] = _ctx.LogsPath;
+                        refreshResp["logError"] = _ctx.LogsError;
+                        refreshResp["readLogs"] = _ctx.ReadLogs;
+                        refreshResp["lastMode"] = refreshLastMode;
+                        SendJson(stream, 200, refreshResp);
                         return;
                     }
                     if (path == "/api/screenshot/start" && method == "POST")
