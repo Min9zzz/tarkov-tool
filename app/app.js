@@ -12,7 +12,6 @@
   const STORAGE_KEY = 'tarkov-quest-ops-v1';
   const MAP_LABEL_STORAGE_KEY = 'tarkov-quest-ops-map-labels-v1';
   const FOCUS_LIST_AUTO_COLLAPSE_MS = 3000;
-  const FENCE_ID = '579dc571d53a0658a154fbec';
   const MAP_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m]));
   const MAP_NAME_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m.n]));
   const TRADER_BY_ID = Object.fromEntries(DATA.traders.map(t => [t.id, t]));
@@ -41,15 +40,15 @@
       title: '第一次用，先记住这四个入口',
       intro: '这个工具围绕一趟行动展开：先选对模式和地图，任务状态由本地日志自动同步。',
       image: 'overview',
-      imageAlt: '塔科夫工具首页的任务清单、地图栏和顶部模式与档案入口',
+      imageAlt: '塔科夫工具首页的任务清单、地图栏和顶部模式与设置入口',
       caption: '① 模式　② 地图与任务　③ 日志同步 / 悬浮窗',
       steps: [
-        { title: '选择模式', text: '右上角“PVP / PVE”切换模式。两边的任务进度与档案分开保存，先确认没有选错。' },
-        { title: '开启日志自动同步', text: '页面底部“日志同步：开”会自动读取游戏日志，把已完成、已接取 / 进行中和已失败任务写入当前 PVP / PVE 档案。不再需要点开始截图或停止截图。' },
+        { title: '选择模式', text: '右上角“PVP / PVE”切换模式。两边的任务进度分开保存，先确认没有选错。' },
+        { title: '开启日志自动同步', text: '页面底部“日志同步：开”会自动读取游戏日志，把已完成、已接取 / 进行中和已失败任务写入当前 PVP / PVE 任务进度。不再需要点开始截图或停止截图。' },
         { title: '挑地图、看任务', text: '在上方地图栏选这趟要下的地图，或在“全地图”里比较。任务卡可以标记完成、接取追踪，也可以打开详情看目标和物品。' },
         { title: '需要时用游戏截图定位', text: '在游戏内用系统截图按键保存带坐标的截图，页面会自动识别地图并显示人物位置与朝向。截图只用于定位，不再用于识别任务。' }
       ],
-      tip: '所有进度只保存在本机浏览器里。换电脑前，在“档案与设置”底部导出进度备份。'
+      tip: '所有进度只保存在本机浏览器里。换电脑前，在“设置与进度”底部导出进度备份。'
     },
     {
       id: 'tasks', nav: '任务清单', icon: 'list',
@@ -64,7 +63,7 @@
         { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；“接取并追踪 / 加入本趟”等手动按钮用于补充或纠正同步结果。' },
         { title: '需要更多攻略', text: '详情底部可以打开完整 Wiki 攻略。游戏内任务日志和实际进度始终优先，任务数据会随版本更新而变化。' }
       ],
-      tip: '“前置已满足 / 前置未齐”只根据前置任务与 Fence 声望判断；角色等级、阵营、商人等级请在游戏内确认。'
+      tip: '“前置已满足 / 前置未齐”只根据前置任务判断；角色等级、阵营、商人等级与声望请在游戏内确认。'
     },
     {
       id: 'prep', nav: '下图准备', icon: 'backpack',
@@ -75,7 +74,7 @@
       caption: '① 地图　② 携行清单　③ 本趟重点　④ 复制清单',
       steps: [
         { title: '选择这趟的地图', text: '上方地图栏选择具体地图；如果选“全地图”，会看到所有地图的可推进任务总览。' },
-        { title: '分重点看任务', text: '“本趟重点”汇总已接取和手动追踪的任务；“前置已满足”列出前置任务与 Fence 声望已满足、等待接取的任务。' },
+        { title: '分重点看任务', text: '“本趟重点”汇总已接取和手动追踪的任务；“前置已满足”列出前置任务已经完成、等待接取的任务。' },
         { title: '核对携行清单', text: '携行清单会去重汇总这个地图的钥匙、需要带入的物品和待带出物品。点物品可以展开它对应的任务，勾选已经准备好的项目。' },
         { title: '复制清单', text: '点复制按钮，把任务与携行清单发到聊天或便签。切换地图或模式后，清单会按新的上下文重新计算。' }
       ],
@@ -105,33 +104,18 @@
       caption: '① 日志同步　② 锁定鼠标　③ 定时清理　④ 清空截图',
       steps: [
         { title: '日志自动同步', text: '保持“日志同步：开”。助手读取 push-notifications 日志，自动标记已完成、已接取 / 进行中和已失败，并自动识别 PVP / PVE；通常几秒内就会生效，不需要截图或手动点击同步。' },
-        { title: '锁定鼠标', text: '点“锁定鼠标”后鼠标会穿透页面，不会误点；按全局快捷键解锁。默认是 Ctrl+Alt+L，可以在“档案与设置”里的快捷键设置中修改。' },
-        { title: '定时清理截图', text: '“定时清理”可以设为关闭、每 1 小时、每 6 小时、每 1 天或每 3 天。默认关闭，只清理游戏截图，不影响任务档案。' },
+        { title: '锁定鼠标', text: '点“锁定鼠标”后鼠标会穿透页面，不会误点；按全局快捷键解锁。默认是 Ctrl+Alt+L，可以在“设置与进度”里的快捷键设置中修改。' },
+        { title: '定时清理截图', text: '“定时清理”可以设为关闭、每 1 小时、每 6 小时、每 1 天或每 3 天。默认关闭，只清理游戏截图，不影响任务进度。' },
         { title: '清空截图', text: '“清空截图”会永久删除游戏截图目录里的全部截图，请谨慎使用。截图只用于底图定位与价格查询，不再用于识别任务。' }
       ],
-      tip: '底部工具栏只有在桌面助手已连接时显示。如果日志路径、截图目录或快捷键不正常，可到右上角“档案与设置”里检查或更改。'
-    },
-    {
-      id: 'profile', nav: '档案与 Fence 声望', icon: 'user',
-      title: '档案里只需要 Fence 声望',
-      intro: '角色等级、阵营和商人等级已经从档案中去掉；现在只保留 Fence 声望用于判断部分任务的前置条件。',
-      image: 'profile',
-      imageAlt: '档案与设置窗口中的 Fence 声望输入框、快捷键、截图目录和版本更新区域',
-      caption: '① Fence 声望　② 保存设置',
-      steps: [
-        { title: '打开档案与设置', text: '点右上角显示“Fence 数值”的档案按钮打开设置。窗口会显示当前正在编辑的模式，PVP 与 PVE 的 Fence 声望分开保存。' },
-        { title: '只需填写 Fence 声望', text: '日志不会读取 Fence 声望，仍需要手动填写。角色等级、阵营和商人等级不再提供输入框，也不参与“前置已满足”的判断。' },
-        { title: '任务资料仍可参考', text: '任务详情里仍会显示原始的角色等级、阵营、商人 LL 要求，但会标明“游戏内确认”，不再显示为已满足或未满足。' },
-        { title: '保存后重新计算', text: '点“保存设置”，只按前置任务和 Fence 声望判断的“前置已满足 / 前置未齐”会立即重算。' }
-      ],
-      tip: 'Fence 声望也无法从日志或截图读取；截图识别档案的旧入口已经移除。当前模式不要填错。'
+      tip: '底部工具栏只有在桌面助手已连接时显示。如果日志路径、截图目录或快捷键不正常，可到右上角“设置与进度”里检查或更改。'
     },
     {
       id: 'settings', nav: '更新、快捷键与备份', icon: 'shield',
       title: '更新、快捷键与备份',
-      intro: '“档案与设置”窗口里还放着自动更新、快捷键、截图目录和进度备份这些常用设置。',
+      intro: '“设置与进度”窗口里放着自动更新、快捷键、截图目录和进度备份。任务状态全部由日志同步，不再需要填写档案。',
       image: 'settings',
-      imageAlt: '档案与设置窗口中的版本更新、快捷键和游戏截图目录设置',
+      imageAlt: '设置窗口中的版本更新、快捷键和游戏截图目录设置',
       caption: '① 版本更新　② 快捷键与截图目录',
       gallery: [
         { image: 'settings', alt: '设置窗口上半部的版本更新、快捷键和游戏截图目录', caption: '① 版本更新　② 快捷键与截图目录' },
@@ -140,8 +124,8 @@
       steps: [
         { title: '检查版本更新', text: '点“检查更新”。有新版本时会给出“GitHub 直接更新（官方线路）”和“镜像更新（无需科学上网）”两个选项，两种方式都会校验 SHA-256，可以自行选择。' },
         { title: '改快捷键与截图目录', text: '展开“快捷键设置”可以改鼠标锁定 / 解锁的全局快捷键；“游戏截图目录”用于战局截图定位、清空截图与定时清理，不再用于识别任务。' },
-        { title: '导出进度', text: '在“进度备份与迁移”点“导出进度”生成 JSON 备份，里面包含 PVP 和 PVE 两边的 Fence 声望、任务标记和携行勾选。' },
-        { title: '导入或清除进度', text: '换电脑时用“导入进度”恢复，导入会覆盖当前本机进度；“清除当前模式进度”只清除任务状态和携行勾选，不会改动档案。' }
+        { title: '导出进度', text: '在“进度备份与迁移”点“导出进度”生成 JSON 备份，里面包含 PVP 和 PVE 两边的任务标记、携行勾选和日志同步记录。' },
+        { title: '导入或清除进度', text: '换电脑时用“导入进度”恢复，导入会覆盖当前本机进度；“清除当前模式进度”只清除当前模式的任务状态和携行勾选，不会改动另一模式的进度。' }
       ],
       tip: '进度保存在当前浏览器配置中。清理浏览器数据、换电脑或重置系统之前，建议先导出一份进度备份。'
     }
@@ -236,15 +220,11 @@
   /* ------------------------------------------------------------------------
      State & derived data
      ------------------------------------------------------------------------ */
-  function defaultProfile() {
-    return { fenceRep: 0, configured: false };
-  }
   function defaultState() {
     return {
       mode: 'pvp',
       tab: 'quests',
       maps: { pvp: 'customs', pve: 'customs' },
-      profiles: { pvp: defaultProfile(), pve: defaultProfile() },
       done: { pvp: {}, pve: {} },
       tracked: { pvp: {}, pve: {} },
       failed: { pvp: {}, pve: {} },
@@ -261,11 +241,6 @@
     if (src.tab === 'prep' || src.tab === 'quests' || src.tab === 'maps') out.tab = src.tab;
     MODES.forEach(mode => {
       if (src.maps && typeof src.maps[mode] === 'string' && (src.maps[mode] === 'all' || MAP_BY_KEY[src.maps[mode]])) out.maps[mode] = src.maps[mode];
-      const p = src.profiles && src.profiles[mode];
-      if (p && typeof p === 'object') {
-        if (Number.isFinite(Number(p.fenceRep))) out.profiles[mode].fenceRep = Number(p.fenceRep);
-        out.profiles[mode].configured = !!p.configured;
-      }
       ['done', 'tracked', 'failed'].forEach(key => {
         const srcMap = src[key] && src[key][mode];
         if (srcMap && typeof srcMap === 'object') {
@@ -301,7 +276,7 @@
   }
   function exportableState(s = state) {
     return {
-      mode: s.mode, tab: s.tab, maps: s.maps, profiles: s.profiles,
+      mode: s.mode, tab: s.tab, maps: s.maps,
       done: s.done, tracked: s.tracked, failed: s.failed, pack: s.pack, synced: s.synced
     };
   }
@@ -368,7 +343,6 @@
   function currentMode() { return state.mode; }
   function currentMap() { return state.maps[state.mode] || 'customs'; }
   function activeCountForMap(key) { return key === 'all' ? (derived.allCount || 0) : (derived.mapCounts[key] || 0); }
-  function currentProfile() { return state.profiles[state.mode]; }
   function currentTasks() { return DATA.tasks[state.mode]; }
   function currentOrder() { return DATA.order[state.mode] || []; }
   function isDone(id) { return !!state.done[currentMode()][id]; }
@@ -400,15 +374,6 @@
   }
   function objectiveTextHTML(o) {
     return esc(o.t) + (o.n ? ` <span class="obj-extra">×${o.n}</span>` : '');
-  }
-
-  function compareRep(value, op, target) {
-    if (op === '>=') return value >= target;
-    if (op === '>') return value > target;
-    if (op === '<=') return value <= target;
-    if (op === '<') return value < target;
-    if (op === '==') return value === target;
-    return true;
   }
 
   function reqInfo(r, ctx) {
@@ -452,13 +417,8 @@
   function evalGate(t, ctx) {
     const reasons = [];
     const warnings = [];
-    const p = ctx.profile;
     (t.rep || []).forEach(x => {
-      if (x.tr === FENCE_ID) {
-        if (!compareRep(p.fenceRep, x.cmp || '>=', Number(x.v))) reasons.push({ k: 'rep', text: `Fence 声望需 ${x.cmp || '>='} ${repText(x.v)}（当前 ${repText(p.fenceRep)}）` });
-      } else {
-        warnings.push(`还需满足 ${traderName(x.tr)} 声望 ${x.cmp || '>='} ${repText(x.v)}`);
-      }
+      warnings.push(`还需在游戏内确认 ${traderName(x.tr)} 声望 ${x.cmp || '>='} ${repText(x.v)}`);
     });
     (t.req || []).forEach(r => {
       const info = reqInfo(r, ctx);
@@ -473,8 +433,7 @@
     const tasks = DATA.tasks[mode] || {};
     const order = (DATA.order[mode] || []).filter(id => tasks[id]);
     const done = state.done[mode], tracked = state.tracked[mode], failed = state.failed[mode];
-    const profile = state.profiles[mode];
-    const ctx = { tasks, done, tracked, failed, profile, active: new Set(), gates: {} };
+    const ctx = { tasks, done, tracked, failed, active: new Set(), gates: {} };
     order.forEach(id => { if (tracked[id] && !done[id] && !failed[id]) ctx.active.add(id); });
     let changed = true, guard = 0;
     while (changed && guard < 3000) {
@@ -646,8 +605,6 @@
   function renderTop() {
     const mode = state.mode;
     $$('#mode-switch button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode)));
-    const p = currentProfile();
-    $('#profile-chip-text').textContent = `Fence ${repText(p.fenceRep)}`;
     $$('.tab-btn').forEach(btn => {
       const on = btn.dataset.tab === state.tab;
       btn.classList.toggle('is-active', on);
@@ -666,8 +623,6 @@
     const mapDeck = $('#map-deck'); if (mapDeck) mapDeck.hidden = state.tab === 'maps';
     document.body.classList.toggle('raid-focus', !!ui.raidFocus);
     document.body.classList.toggle('raid-sidebar-collapsed', !!(ui.raidFocus && ui.raidSidebarCollapsed));
-    const banner = $('#profile-banner');
-    if (banner) banner.hidden = p.configured;
   }
   function renderMapRail() {
     const rail = $('#map-rail');
@@ -1019,17 +974,11 @@
     </div>`;
   }
   function renderAllMapsPrep(container) {
-    const p = currentProfile();
     const tasks = derived.order.map(id => currentTasks()[id]).filter(Boolean);
     const active = tasks.filter(t => { const s = statusOf(t.id); return s === 'tracked' || s === 'ready'; });
     const activeAny = active.filter(t => taskAppliesToMap(t, 'all'));
     const trackedAny = activeAny.filter(t => statusOf(t.id) === 'tracked');
     const offmap = active.filter(t => isNonRaidTask(t));
-    const banner = !p.configured ? `<div class="profile-banner">
-      <div class="profile-banner-icon">${icon('info')}</div>
-      <div class="profile-banner-copy"><strong>Fence 声望尚未填写</strong><span>现在只按前置任务和 Fence 声望判断；填写后会重算全地图可推进任务。等级、阵营、商人 LL 请在游戏内确认。</span></div>
-      <button type="button" class="primary-btn small" data-open-profile>填写 Fence 声望</button>
-    </div>` : '';
     const cards = DATA.maps.map((m, i) => {
       const mapActive = active.filter(t => taskAppliesToMap(t, m.k));
       const tracked = mapActive.filter(t => statusOf(t.id) === 'tracked');
@@ -1055,12 +1004,12 @@
         <button type="button" class="allmap-go" data-map="${m.k}">${mapActive.length ? '准备此图' : '查看此图'} ${icon('chevronRight')}</button>
       </article>`;
     }).join('');
-    const empty = !active.length ? `<div class="prep-empty allmaps-empty"><div class="prep-empty-copy"><strong>当前模式还没有可推进的任务</strong><span>先到任务清单标记进度，或确认日志同步已开启、Fence 声望已填写。</span></div></div>` : '';
+    const empty = !active.length ? `<div class="prep-empty allmaps-empty"><div class="prep-empty-copy"><strong>当前模式还没有可推进的任务</strong><span>先到任务清单标记进度，或确认底部“日志同步”已开启。</span></div></div>` : '';
     const offmapSection = offmap.length ? `<details class="offmap-details" open>
       <summary>${icon('box')}战局外可办（全地图） <span class="section-count">${offmap.length}</span><span class="locked-summary-sub">交付 / 改装 / 出售</span>${icon('chevron', 'chevron')}</summary>
       <div class="offmap-list">${offmap.map(offmapRowHTML).join('')}</div>
     </details>` : '';
-    container.innerHTML = `${banner}
+    container.innerHTML = `
       <div class="prep-head">
         <div class="prep-head-copy">
           <p class="eyebrow">ALL MAPS · ${MODE_LABELS[state.mode]}</p>
@@ -1097,26 +1046,20 @@
     const lockedFocus = tasks.filter(t => statusOf(t.id) === 'locked' && taskAppliesToMap(t, mapKey));
     const offmap = activeTasks.filter(t => isNonRaidTask(t));
     const packModel = buildPackModel(focus, mapKey);
-    const p = currentProfile();
     const carryRows = [...packModel.keyRows, ...packModel.bringRows];
     const carryPending = carryRows.length - carryRows.filter(r => r.checked).length;
-    const banner = !p.configured ? `<div class="profile-banner">
-      <div class="profile-banner-icon">${icon('info')}</div>
-      <div class="profile-banner-copy"><strong>Fence 声望尚未填写</strong><span>现在只按前置任务和 Fence 声望判断；填写后会重算本图可推进任务。等级、阵营、商人 LL 请在游戏内确认。</span></div>
-      <button type="button" class="primary-btn small" data-open-profile>填写 Fence 声望</button>
-    </div>` : '';
     const trackedSection = trackedFocus.length ? `<section class="prep-section">
       <div class="prep-section-head"><h2>${icon('pin')}本趟重点 <span class="section-count">${trackedFocus.length}</span></h2><p>你已接取 / 手动追踪的任务</p></div>
       <div class="prep-list">${trackedFocus.map(prepCardHTML).join('')}</div>
     </section>` : '';
     const readySection = readyFocus.length
       ? `<section class="prep-section">
-          <div class="prep-section-head"><h2>${icon('target')}前置已满足 <span class="section-count">${readyFocus.length}</span></h2><p>前置任务与 Fence 声望已满足；等级、阵营、商人 LL 请在游戏内确认</p></div>
+          <div class="prep-section-head"><h2>${icon('target')}前置已满足 <span class="section-count">${readyFocus.length}</span></h2><p>前置任务已完成；等级、阵营、商人 LL 与声望请在游戏内确认</p></div>
           <div class="prep-list">${readyFocus.map(prepCardHTML).join('')}</div>
         </section>`
       : (!trackedFocus.length ? `<section class="prep-section">
-          <div class="prep-section-head"><h2>${icon('target')}前置已满足 <span class="section-count">0</span></h2><p>前置任务与 Fence 声望已满足；等级、阵营、商人 LL 请在游戏内确认</p></div>
-          <div class="prep-empty"><div class="prep-empty-copy"><strong>${esc(mapName(mapKey))}暂时没有可推进的任务</strong><span>可以检查任务清单里的前置，或到档案里填写 Fence 声望。</span></div></div>
+          <div class="prep-section-head"><h2>${icon('target')}前置已满足 <span class="section-count">0</span></h2><p>前置任务已完成；等级、阵营、商人 LL 与声望请在游戏内确认</p></div>
+          <div class="prep-empty"><div class="prep-empty-copy"><strong>${esc(mapName(mapKey))}暂时没有可推进的任务</strong><span>可以检查任务清单里的前置任务，或先到任务清单标记进度。</span></div></div>
         </section>` : '');
     const lockedSection = lockedFocus.length ? `<details class="locked-details">
       <summary><span class="locked-summary-main">${icon('lock')}<span>前置未齐，但本图有目标 <span class="section-count">${lockedFocus.length}</span></span></span>${icon('chevron', 'chevron')}</summary>
@@ -1127,7 +1070,6 @@
       <div class="offmap-list">${offmap.map(offmapRowHTML).join('')}</div>
     </details>` : '';
     container.innerHTML = `
-      ${banner}
       <div class="prep-head">
         <div class="prep-head-copy">
           <p class="eyebrow">RAID BRIEFING · ${MODE_LABELS[state.mode]}</p>
@@ -1360,7 +1302,7 @@
       shotClearBtn.setAttribute('aria-busy', String(shotBusy));
       shotClearBtn.innerHTML = `${icon('trash')}<span>${shotBusy ? '处理中…' : '清空截图'}</span>`;
       shotClearBtn.title = shotTotal > 0
-          ? `永久删除游戏截图目录里的全部 ${shotTotal} 张截图（约 ${formatByteSize(shotBytes)}），并清空旧截图记录；不会影响任务档案`
+          ? `永久删除游戏截图目录里的全部 ${shotTotal} 张截图（约 ${formatByteSize(shotBytes)}），并清空旧截图记录；不会影响任务进度`
           : '截图目录里没有可清空的截图';
     }
     const autoCleanSel = $('#helper-auto-clean-select');
@@ -1389,7 +1331,7 @@
       lockBtn.disabled = !hotkeyOk;
       if (!hotkeyOk) {
         lockBtn.innerHTML = `${icon('lock')}<span>热键冲突</span>`;
-        lockBtn.title = hkText + ' 已被其他程序占用。为避免锁住后无法解锁，锁定按钮已禁用；可在档案设置里更换快捷键，或用托盘菜单手动锁定/解锁。';
+    lockBtn.title = hkText + ' 已被其他程序占用。为避免锁住后无法解锁，锁定按钮已禁用；可在设置里更换快捷键，或用托盘菜单手动锁定/解锁。';
       } else {
         lockBtn.innerHTML = `${icon('lock')}<span>${locked ? '已锁定' : '锁定鼠标'}</span>`;
         lockBtn.setAttribute('aria-pressed', String(locked));
@@ -1564,7 +1506,7 @@
     else if (llAttempted) parts.push('未识别到商人等级（LL 不变）');
     if (recognizedDone) parts.push('已完成任务 ' + recognizedDone + ' 个');
     if (recognizedActive) parts.push('进行中任务 ' + recognizedActive + ' 个');
-    if (recognizedSkippedDone) parts.push(recognizedSkippedDone + ' 个橙色任务已在档案中完成，保留已完成');
+    if (recognizedSkippedDone) parts.push(recognizedSkippedDone + ' 个橙色任务已标记为完成，保留已完成');
     if (!overviews.length && !recognizedDone && !recognizedActive && !llCount) {
       const msg = llFailures.length
         ? '识别到了任务或商人页，但商人等级没有读全。' + (llFailures[0] || '') + ' 请使用完整 16:9 全屏商人页或任务页截图。'
@@ -1691,7 +1633,7 @@
     const totalBytes = Math.max(0, Number(ui.helper && ui.helper.screenshotBytes) || 0);
     if (total <= 0) { showToast('游戏截图目录里没有可清空的截图。', { duration: 5000 }); return; }
     const dir = (ui.helper && ui.helper.screenshotDir) || '';
-    const message = `将永久删除游戏截图目录里的全部 ${total} 张截图（约 ${formatByteSize(totalBytes)}）。\n\n${dir}\n\n同时会清空旧截图记录。\n任务进度、Fence 声望、配置和助手文件不会受影响。\n\n确定清空吗？`;
+    const message = `将永久删除游戏截图目录里的全部 ${total} 张截图（约 ${formatByteSize(totalBytes)}）。\n\n${dir}\n\n同时会清空旧截图记录。\n任务进度、配置和助手文件不会受影响。\n\n确定清空吗？`;
     if (!window.confirm(message)) return;
     ui.screenshotBusy = true;
     updateHelperUI();
@@ -1766,7 +1708,7 @@
     const previous = ui.helper && ui.helper.autoCleanScreenshots ? String(Number(ui.helper.autoCleanIntervalSeconds) || 3600) : '0';
     if (enabled) {
       const dir = (ui.helper && ui.helper.screenshotDir) || '';
-      const message = '开启后，应用运行期间会' + autoCleanIntervalLabel(seconds) + '自动永久删除游戏截图目录里的全部图片：\n\n' + dir + '\n\n任务档案、配置和日志不会受影响。若到清理时间时应用未运行，下次启动后会执行到期的清理。\n\n确定开启“定时自动清理截图”吗？';
+    const message = '开启后，应用运行期间会' + autoCleanIntervalLabel(seconds) + '自动永久删除游戏截图目录里的全部图片：\n\n' + dir + '\n\n任务进度、配置和日志不会受影响。若到清理时间时应用未运行，下次启动后会执行到期的清理。\n\n确定开启“定时自动清理截图”吗？';
       if (!window.confirm(message)) { sel.value = previous; updateHelperUI(); return; }
     }
     sel.disabled = true;
@@ -1800,7 +1742,7 @@
   async function helperLock() {
     if (!helperAvailable()) return;
     const hkText = helperHotkeyText();
-    if (ui.helper.hotkeyOk === false) { showToast(hkText + ' 热键被占用，锁定按钮已禁用；请在档案设置里更换快捷键，或用托盘菜单手动锁定/解锁', { type: 'danger', duration: 5200 }); return; }
+    if (ui.helper.hotkeyOk === false) { showToast(hkText + ' 热键被占用，锁定按钮已禁用；请在设置里更换快捷键，或用托盘菜单手动锁定/解锁', { type: 'danger', duration: 5200 }); return; }
     try {
       const res = await fetch('/api/lock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const data = await res.json();
@@ -1989,7 +1931,6 @@
     const st = statusOf(t.id);
     const gate = gateOf(t.id);
     const tracked = isTracked(t.id);
-    const p = currentProfile();
     const mapKey = currentMap();
     const mapApplies = taskAppliesToMap(t, mapKey);
     const nonraid = isNonRaidTask(t);
@@ -2001,9 +1942,9 @@
     let gateTitle = '', gateDesc = '';
     if (st === 'done') { gateTitle = '已完成'; gateDesc = '这个任务已经从未完成列表移除。需要时可以在下方撤销完成标记。'; }
     else if (st === 'failed') { gateTitle = '已标记为失败'; gateDesc = '失败状态会用于判断“需要前置失败”的任务。你可以在下方撤销这个标记。'; }
-    else if (st === 'tracked') { gateTitle = gate.ok ? '已接取，进行中' : '已手动追踪，但前置尚未满足'; gateDesc = gate.ok ? '它已被你加入本趟准备；下面列出完整的目标、钥匙和携带物。' : '前置任务或 Fence 声望尚未满足；仍可在此查看目标、钥匙和携带物。'; }
-    else if (st === 'ready') { gateTitle = '前置已满足'; gateDesc = '前置任务与 Fence 声望已满足。角色等级、阵营、商人 LL 仍需在游戏内确认；接取后可以在当前地图推进。'; }
-    else { gateTitle = '前置条件未满足'; gateDesc = '请先完成前置任务或满足 Fence 声望；如果已经接取，也可以手动追踪，让它出现在下图准备中。角色等级、阵营、商人等级以游戏内为准。'; }
+    else if (st === 'tracked') { gateTitle = gate.ok ? '已接取，进行中' : '已手动追踪，但前置尚未满足'; gateDesc = gate.ok ? '它已被你加入本趟准备；下面列出完整的目标、钥匙和携带物。' : '前置任务尚未满足；仍可在此查看目标、钥匙和携带物。'; }
+    else if (st === 'ready') { gateTitle = '前置已满足'; gateDesc = '前置任务已完成。角色等级、阵营、商人 LL 与声望仍需在游戏内确认；接取后可以在当前地图推进。'; }
+    else { gateTitle = '前置条件未满足'; gateDesc = '请先完成前置任务；如果已经接取，也可以手动追踪，让它出现在下图准备中。角色等级、阵营、商人等级与声望以游戏内为准。'; }
     const mapNote = nonraid
       ? '战局外任务：交付、改装或出售在仓库 / 商人处完成，不需要进入地图。'
       : (mapKey === 'all'
@@ -2015,19 +1956,16 @@
     // Requirements: direct conditions
     const reqRows = [];
     const referenceRow = (title, note) => `<div class="req-row"><span class="req-icon info">${icon('info')}</span><div class="req-copy"><b>${title}</b><small>${note}</small></div><span class="req-state info">游戏内确认</span></div>`;
-    reqRows.push(referenceRow(`角色等级 ≥ ${t.lv}`, '任务资料 · 不再从档案读取，请在游戏内确认'));
+    reqRows.push(referenceRow(`角色等级 ≥ ${t.lv}`, '任务资料 · 请在游戏内确认'));
     if (t.fac) {
-      reqRows.push(referenceRow(`仅限 ${esc(t.fac)} 阵营`, '任务资料 · 不再从档案读取，请在游戏内确认'));
+      reqRows.push(referenceRow(`仅限 ${esc(t.fac)} 阵营`, '任务资料 · 请在游戏内确认'));
     }
-    reqRows.push(referenceRow(`${esc(traderName(t.tr))} 忠诚度 ≥ LL${t.ll}`, '任务资料 · 不再从档案读取，请在游戏内确认'));
+    reqRows.push(referenceRow(`${esc(traderName(t.tr))} 忠诚度 ≥ LL${t.ll}`, '任务资料 · 请在游戏内确认'));
     (t.otherLL || []).forEach(x => {
-      reqRows.push(referenceRow(`${esc(traderName(x.tr))} 忠诚度 ≥ LL${x.v}`, '任务资料 · 不再从档案读取，请在游戏内确认'));
+      reqRows.push(referenceRow(`${esc(traderName(x.tr))} 忠诚度 ≥ LL${x.v}`, '任务资料 · 请在游戏内确认'));
     });
     (t.rep || []).forEach(x => {
-      if (x.tr === FENCE_ID) {
-        const ok = compareRep(p.fenceRep, x.cmp || '>=', Number(x.v));
-        reqRows.push(`<div class="req-row"><span class="req-icon ${ok ? 'ok' : 'no'}">${ok ? icon('check') : icon('x')}</span><div class="req-copy"><b>Fence 声望 ${esc(x.cmp || '>=')} ${repText(x.v)}</b><small>当前声望 ${repText(p.fenceRep)}（可在档案与设置中修改）</small></div><span class="req-state ${ok ? 'ok' : 'no'}">${ok ? '已满足' : '未满足'}</span></div>`);
-      }
+      reqRows.push(referenceRow(`${esc(traderName(x.tr))} 声望 ${esc(x.cmp || '>=')} ${repText(x.v)}`, '任务资料 · 请在游戏内确认'));
     });
     let missingReqWarnings = [];
     (t.req || []).forEach(r => {
@@ -2139,7 +2077,7 @@
           </section>
 
           <section class="drawer-section">
-            <h3 class="drawer-section-title">${icon('lock')}接取条件 <span class="section-kicker">按当前档案判断</span></h3>
+    <h3 class="drawer-section-title">${icon('lock')}接取条件 <span class="section-kicker">按前置任务判断，其他门槛游戏内确认</span></h3>
             <div class="req-block">${reqRows.join('')}</div>
             ${(missingReqWarnings.length || warnings.length) ? `<div class="gate-warning" style="margin-top:7px">${icon('info')}<span>${esc([...missingReqWarnings.map(n => `前置「${n}」缺失数据`), ...warnings].join('；'))}</span></div>` : ''}
           </section>
@@ -2620,30 +2558,25 @@
     }
     if (ui.modal === 'tutorial') { renderTutorialModal(root); return; }
     if (ui.modal === 'shotBatches') { renderShotBatchesModal(root); return; }
-    const p = currentProfile();
     const mode = currentMode();
     const hotkeySettingsHtml = renderHotkeySettingsHtml();
     const screenshotSettingsHtml = renderScreenshotSettingsHtml();
     const updateSettingsHtml = renderUpdateSettingsHtml();
     root.innerHTML = `<div class="modal-backdrop">
-      <div class="modal-card profile-modal" role="dialog" aria-modal="true" aria-label="档案与设置">
+      <div class="modal-card profile-modal" role="dialog" aria-modal="true" aria-label="设置与进度">
         <div class="modal-head">
           <div>
-            <p class="eyebrow">ACCOUNT &amp; SETTINGS</p>
-            <h2>档案与设置</h2>
-            <p>Fence 声望按模式分开保存。当前编辑：${MODE_LABELS[mode]} · 共 ${DATA.meta.modes[mode]} 个任务</p>
+            <p class="eyebrow">TOOL SETTINGS</p>
+            <h2>设置与进度</h2>
+            <p>快捷键、截图目录、版本更新与进度备份。当前模式：${MODE_LABELS[mode]} · 共 ${DATA.meta.modes[mode]} 个任务</p>
           </div>
-          <button type="button" class="modal-close" data-close-modal aria-label="关闭档案窗口">${icon('x')}</button>
+          <button type="button" class="modal-close" data-close-modal aria-label="关闭设置窗口">${icon('x')}</button>
         </div>
-        <form id="profile-form" novalidate>
           <div class="modal-body">
             ${hotkeySettingsHtml}
             ${screenshotSettingsHtml}
             ${updateSettingsHtml}
-            <div class="modal-note">${icon('info')}<span>任务状态由本地游戏日志自动同步：已完成、已接取 / 进行中、已失败。截图不再用于识别任务。角色等级、阵营、商人等级不再从档案读取；“前置已满足”只按前置任务与 Fence 声望判断，其他门槛请在游戏内确认。</span></div>
-            <div class="form-grid">
-              <div class="form-field"><label for="profile-fence-rep">Fence 声望</label><input id="profile-fence-rep" type="number" min="-10" max="10" step="0.1" value="${p.fenceRep}" inputmode="decimal"><p class="field-hint">用于判断标注了 Fence 声望门槛的任务；日志不会读取这项声望</p></div>
-            </div>
+            <div class="modal-note">${icon('info')}<span>任务状态由本地游戏日志自动同步：已完成、已接取 / 进行中、已失败。截图只用于战局定位和价格查询，不再用于识别任务。角色等级、阵营、商人等级与声望只作为任务资料，不再需要手动填写；“前置已满足”只按前置任务判断。</span></div>
             <div class="modal-divider"></div>
             <h3 class="modal-section-title">${icon('download')}进度备份与迁移</h3>
             <div class="backup-row">
@@ -2652,28 +2585,18 @@
               <input type="file" id="import-file" accept="application/json,.json" class="sr-only" tabindex="-1">
               <button type="button" class="secondary-btn danger-btn" data-reset-mode>${icon('trash')}清除当前模式进度</button>
             </div>
-            <p class="field-hint" style="margin-top:7px">导出文件包含 PVP / PVE 两份进度与档案，可用来备份或在另一台电脑恢复。</p>
+            <p class="field-hint" style="margin-top:7px">导出文件包含 PVP / PVE 两份任务状态、携行勾选和日志同步记录，可用来备份或在另一台电脑恢复。</p>
             <div class="source-box">
               <b>数据说明：</b>任务名称、目标、文本与 Wiki 物品需求来自 <a href="https://www.eftarkov.com/" target="_blank" rel="noopener noreferrer">逃离塔科夫中文 Wiki</a>；前置、等级 / 商人门槛、失败条件与地图级目标由 <a href="https://tarkov.dev/" target="_blank" rel="noopener noreferrer">Tarkov.dev 社区数据库</a>补全。<br>
               页面生成于 ${esc(DATA.meta.generatedAt.slice(0, 10))}，PVP / PVE 各 ${DATA.meta.modes.pvp} / ${DATA.meta.modes.pve} 个任务。
             </div>
           </div>
           <div class="modal-foot">
-            <button type="button" class="ghost-btn" data-close-modal>取消</button>
-            <button type="submit" class="primary-btn" data-save-profile>${icon('check')}保存设置</button>
+            <button type="button" class="primary-btn" data-close-modal>关闭</button>
           </div>
-        </form>
       </div>
     </div>`;
     document.body.classList.add('modal-open');
-  }
-
-  function saveProfileFromForm() {
-    const fenceEl = $('#profile-fence-rep');
-    const fenceRep = Number.isFinite(Number(fenceEl?.value)) ? Number(fenceEl.value) : 0;
-    state.profiles[state.mode] = { fenceRep, configured: true };
-    saveState(); recompute(); renderAll(); closeModal();
-    showToast('Fence 声望已更新，任务前置判断已重新计算', { type: 'success' });
   }
 
   function exportProgress() {
@@ -2697,7 +2620,7 @@
         const parsed = JSON.parse(String(reader.result));
         const valid = parsed && (parsed.app === 'tarkov-quest-ops' || (parsed.data && typeof parsed.data === 'object') || (parsed.profiles && parsed.done));
         if (!valid) throw new Error('不是本工具导出的进度文件');
-        if (!window.confirm('导入会覆盖当前浏览器里保存的全部进度与档案，确定继续吗？')) return;
+    if (!window.confirm('导入会覆盖当前浏览器里保存的全部任务进度，确定继续吗？')) return;
         const next = normalizeSavedState(parsed);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(exportableState(next)));
         window.location.reload();
@@ -2709,7 +2632,7 @@
   }
   function resetCurrentMode() {
     const label = MODE_LABELS[state.mode];
-    if (!window.confirm(`确定清除 ${label} 的全部完成 / 已接取 / 失败标记和携行勾选吗？档案不会动。`)) return;
+    if (!window.confirm(`确定清除 ${label} 的全部完成 / 已接取 / 失败标记和携行勾选吗？另一模式的进度不会动。`)) return;
     state.done[state.mode] = {};
     state.tracked[state.mode] = {};
     state.failed[state.mode] = {};
@@ -2931,7 +2854,7 @@
     const chosenCount = rows.filter(row => chosen.includes(row.name)).length;
     const all = rows.length > 0 && chosenCount === rows.length;
     const currentFilterHtml = `<div class="map-category-subwrap">
-        <label class="map-category-item map-category-subitem" title="只显示当前任务档案中已接取任务的标注">
+    <label class="map-category-item map-category-subitem" title="只显示当前任务状态中已接取任务的标注">
           <input type="checkbox" id="map-current-tasks-filter" ${ui.mapCurrentTasksOnly ? 'checked' : ''}>
           <span>当前任务筛选</span><span class="map-category-count" id="map-current-tasks-count">${mapTrackedTaskIdSet(map).size} 个任务</span>
         </label>
@@ -2996,8 +2919,8 @@
     if (taskCount === 0) {
       const allTracked = Number(derived.trackedCount) || 0;
       message = allTracked > 0
-        ? `当前任务筛选：当前档案已接取 ${allTracked} 个任务，但这张地图没有对应的“任务相关”标注。其他已勾选类型照常显示。`
-        : '当前任务筛选：当前档案还没有已接取的任务。请到任务清单点“接取并追踪”。“任务相关”之外的已勾选类型照常显示。';
+      ? `当前任务筛选：当前模式已接取 ${allTracked} 个任务，但这张地图没有对应的“任务相关”标注。其他已勾选类型照常显示。`
+      : '当前任务筛选：当前模式还没有已接取的任务。请到任务清单点“接取并追踪”。“任务相关”之外的已勾选类型照常显示。';
     } else if (taskMarkersShown === 0) {
       message = `当前任务筛选：已接取 ${taskCount} 个相关任务，但当前楼层、“任务相关”勾选或搜索条件下没有匹配标注。其他已勾选类型照常显示。`;
     } else {
@@ -3610,7 +3533,7 @@
     const wikiUrl = t.wiki || ('https://www.eftarkov.com/task/' + t.id);
     const detailId = 'raid-task-detail-' + esc(t.id);
     return `<article class="raid-task ${done ? 'is-done' : ''} ${expanded ? 'is-expanded' : ''}" data-raid-task="${esc(t.id)}">
-      <label class="raid-task-check" title="${done ? '取消完成标记' : '完成后勾选，写入玩家档案'}">
+      <label class="raid-task-check" title="${done ? '取消完成标记' : '完成后勾选，写入任务状态'}">
         <input type="checkbox" data-done-toggle="${esc(t.id)}" ${done ? 'checked' : ''} aria-label="标记 ${esc(t.name)} 为已完成">
         <span class="raid-task-box" aria-hidden="true">${icon('check')}</span>
       </label>
@@ -4054,10 +3977,6 @@
           if (playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
         }
       }, 140);
-    });
-
-    document.addEventListener('submit', e => {
-      if (e.target && e.target.id === 'profile-form') { e.preventDefault(); saveProfileFromForm(); }
     });
 
     document.addEventListener('toggle', e => {
