@@ -23,7 +23,8 @@
   const WIKI_MAP_BY_ID = Object.fromEntries(EFT_MAPS.maps.map(m => [m.id, m]));
   const mapSvgUrlCache = new Map();
   const HOTKEY_BINDINGS = {
-    lock: { label: '鼠标锁定 / 解锁', description: '锁定后网页鼠标穿透、不会误点；用于在锁定与可操作之间切换。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' }
+    lock: { label: '鼠标锁定 / 解锁', description: '锁定后网页鼠标穿透、不会误点；用于在锁定与可操作之间切换。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' },
+    mapOnly: { label: '定位模式：切换纯地图', description: '进入定位模式后，按一次隐藏除地图与筛选后标记外的全部界面；再按一次恢复。只在定位模式下生效。', textKey: 'mapOnlyHotkey', modsKey: 'mapOnlyHotkeyModifiers', keyKey: 'mapOnlyHotkeyKey', okKey: 'mapOnlyHotkeyOk', defaultMods: 3, defaultVk: 77, defaultText: 'Ctrl+Alt+M' }
   };
   const HOTKEY_KEY_CHOICES = (() => {
     const choices = [];
@@ -60,6 +61,7 @@
       caption: '① 筛选任务　② 任务详情　③ 接取 / 完成 / 失败标记',
       steps: [
         { title: '筛选想要的活', text: '用关键词、状态、商人、地图范围筛任务；“只看当前地图”等开关可把列表缩小到本趟相关的任务。' },
+        { title: '暂不想做', text: '每条任务右侧都有“暂不想做”复选框。勾选后任务会从任务清单移到顶栏“暂不想做”页签，不再计入可推进 / 下图准备 / 全地图任务数，地图上也不会显示它的任务标记；取消勾选即可移回并恢复标记。定位模式侧栏的任务列表下方也能切换同一份列表，PVP / PVE 分开保存。' },
         { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。需要在多个地点完成的任务会按地点划分目标，并单独标出“不限地点 / 多地可选”；下图准备里还会提示其他地点。这些只是目标分组，不代表各地点的完成进度。' },
         { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；“接取并追踪 / 加入本趟”等手动按钮用于补充或纠正同步结果。' },
         { title: '需要更多攻略', text: '详情底部可以打开完整 Wiki 攻略。游戏内任务日志和实际进度始终优先，任务数据会随版本更新而变化。' }
@@ -93,7 +95,8 @@
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。出生点可细分为 Scav、PMC、BOSS、邪教徒和其他敌人出生点；物品刷新点下可细分高级物资，如娃娃、情报、金蛋、气体分析仪及破冰船的高端电子仪器刷新点。当前任务筛选只过滤任务类标注，PVP/PVE 两种模式都可使用这些细分。当前 Wiki 地图数据没有私酒刷新点坐标。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
-        { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。定位模式会隐藏 Windows 标题栏和最小化 / 最大化 / 关闭按钮，可按住左侧“任务列表”标题或收起状态顶部的“拖动”把手移动窗口；点左侧“常规”或按 Esc 返回完整界面，标题栏会恢复。手动进入只切换界面，不会生成玩家位置。' }
+        { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。定位模式会隐藏 Windows 标题栏和最小化 / 最大化 / 关闭按钮，可按住左侧“任务列表”标题或收起状态顶部的“拖动”把手移动窗口；点左侧“常规”或按 Esc 返回完整界面，标题栏会恢复。手动进入只切换界面，不会生成玩家位置。' },
+        { title: '纯地图快捷键', text: '定位模式下按全局快捷键（默认 Ctrl+Alt+M）会隐藏地图以外的全部界面，只留下当前地图和筛选后的标记；再按一次恢复。它不会退出定位模式，普通定位与纯地图都继续使用定位模式的透明度设置。快捷键可在“设置与进度 → 快捷键设置”修改。' }
       ],
       tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度；顶栏“定位模式”可手动进入，左侧“常规”可随时返回。'
     },
@@ -127,7 +130,7 @@
         { title: '设置价格浮窗显示时间', text: '在“价格浮窗显示时间”输入 0.5–10 秒（步进 0.1），默认 1 秒；点“保存”立即生效并写入本机配置。“恢复默认 1 秒”可以一键还原。只在最终价格或错误结果出现后计时，“查询中”不计时。' },
         { title: '检查版本更新', text: '点“检查更新”。有新版本时可选择“GitHub 直接更新（官方线路）”或“镜像更新（无需科学上网）”，两种方式都会校验 SHA-256。点“暂不更新”只会跳过本次运行，下次启动仍会提醒，不会永久忽略该版本。' },
         { title: '自动识别或更改路径', text: '游戏截图目录和游戏日志目录各有“自动识别路径 / 更改路径”。启动时会自动检查两项目录；任一无效会弹出“启动路径检查”。自动识别或手动选择且两项都通过后，窗口自动关闭并恢复正常使用；仍有问题会继续提示。日志目录需包含 backend 与 push-notifications 日志。' },
-        { title: '改快捷键', text: '展开“快捷键设置”可以改鼠标锁定 / 解锁的全局快捷键；游戏截图目录用于战局定位、清空截图与定时清理，游戏日志目录用于自动同步任务状态。' },
+        { title: '改快捷键', text: '展开“快捷键设置”可以分别修改鼠标锁定 / 解锁（默认 Ctrl+Alt+L）和定位模式：切换纯地图（默认 Ctrl+Alt+M）两个全局快捷键，两个快捷键不能相同；游戏截图目录用于战局定位、清空截图与定时清理，游戏日志目录用于自动同步任务状态。' },
         { title: '导出进度', text: '在“进度备份与迁移”点“导出进度”生成 JSON 备份，里面包含 PVP 和 PVE 两边的任务标记、携行勾选和日志同步记录。' },
         { title: '导入或清除进度', text: '换电脑时用“导入进度”恢复，导入会覆盖当前本机进度；“清除当前模式进度”只清除当前模式的任务状态和携行勾选，不会改动另一模式的进度。' }
       ],
@@ -242,6 +245,7 @@
       done: { pvp: {}, pve: {} },
       tracked: { pvp: {}, pve: {} },
       failed: { pvp: {}, pve: {} },
+      deferred: { pvp: {}, pve: {} },
       pack: { pvp: {}, pve: {} },
       synced: {}
     };
@@ -252,10 +256,10 @@
     if (!raw || typeof raw !== 'object') return out;
     const src = raw.data && typeof raw.data === 'object' ? raw.data : raw;
     if (MODES.includes(src.mode)) out.mode = src.mode;
-    if (src.tab === 'prep' || src.tab === 'quests' || src.tab === 'maps') out.tab = src.tab;
+    if (src.tab === 'prep' || src.tab === 'quests' || src.tab === 'maps' || src.tab === 'deferred') out.tab = src.tab;
     MODES.forEach(mode => {
       if (src.maps && typeof src.maps[mode] === 'string' && (src.maps[mode] === 'all' || MAP_BY_KEY[src.maps[mode]])) out.maps[mode] = src.maps[mode];
-      ['done', 'tracked', 'failed'].forEach(key => {
+      ['done', 'tracked', 'failed', 'deferred'].forEach(key => {
         const srcMap = src[key] && src[key][mode];
         if (srcMap && typeof srcMap === 'object') {
           const tasks = DATA.tasks[mode] || {};
@@ -291,7 +295,7 @@
   function exportableState(s = state) {
     return {
       mode: s.mode, tab: s.tab, maps: s.maps,
-      done: s.done, tracked: s.tracked, failed: s.failed, pack: s.pack, synced: s.synced
+      done: s.done, tracked: s.tracked, failed: s.failed, deferred: s.deferred, pack: s.pack, synced: s.synced
     };
   }
   function saveState() {
@@ -359,6 +363,8 @@
     raidFocusTaskIds: [],
     raidExpandedTaskIds: [],
     raidSidebarCollapsed: true,
+    raidMapOnly: false,
+    helperMapOnlySeq: null,
     packExpandedKeys: [],
     packExpandedContext: '',
     packExtraOpen: false
@@ -372,6 +378,7 @@
   function isDone(id) { return !!state.done[currentMode()][id]; }
   function isTracked(id) { return !!state.tracked[currentMode()][id]; }
   function isFailed(id) { return !!state.failed[currentMode()][id]; }
+  function isDeferred(id) { return !!(state.deferred[currentMode()] && state.deferred[currentMode()][id]); }
 
   function objectiveApplies(o, mapKey) {
     if (!o || !o.raid) return false;
@@ -516,12 +523,13 @@
     let ready = 0, trackedCount = 0, doneCount = 0, failedCount = 0, lockedCount = 0, allCount = 0;
     order.forEach(id => {
       const st = status[id];
-      if (st === 'ready') ready++;
-      else if (st === 'tracked') trackedCount++;
+      const deferred = !!state.deferred[mode][id];
+      if (st === 'ready') { if (!deferred) ready++; }
+      else if (st === 'tracked') { if (!deferred) trackedCount++; }
       else if (st === 'done') doneCount++;
       else if (st === 'failed') failedCount++;
       else lockedCount++;
-      if (st === 'ready' || st === 'tracked') {
+      if (!deferred && (st === 'ready' || st === 'tracked')) {
         DATA.maps.forEach(m => { if (taskAppliesToMap(tasks[id], m.k)) mapCounts[m.k]++; });
         if (taskAppliesToMap(tasks[id], 'all')) allCount++;
       }
@@ -542,7 +550,7 @@
   function recompute() { derived = computeDerived(); }
   function statusOf(id) { return derived.status[id] || 'locked'; }
   function gateOf(id) { return derived.gates[id] || { ok: false, reasons: [], warnings: [] }; }
-  function isMapActionable(t) { const st = statusOf(t.id); return (st === 'ready' || st === 'tracked') && taskAppliesToMap(t, currentMap()); }
+  function isMapActionable(t) { const st = statusOf(t.id); return !isDeferred(t.id) && (st === 'ready' || st === 'tracked') && taskAppliesToMap(t, currentMap()); }
 
   /* ------------------------------------------------------------------------
      Filtering and sorting
@@ -596,6 +604,7 @@
     const f = ui.filters;
     const mapKey = currentMap();
     let arr = (DATA.order[state.mode] || []).map(id => currentTasks()[id]).filter(Boolean);
+    arr = arr.filter(t => !isDeferred(t.id));
     arr = arr.filter(t => {
       const st = statusOf(t.id);
       if (f.status === 'incomplete' && (st === 'done' || st === 'failed')) return false;
@@ -676,11 +685,16 @@
     $('#tab-prep').title = `${mapName(currentMap())}：${topMapCount} 个任务可推进`;
     $('#tab-count-maps').textContent = EFT_MAPS.maps.length ? String(EFT_MAPS.maps.length) : '';
     $('#tab-maps').title = EFT_MAPS.maps.length ? `${EFT_MAPS.maps.length} 张 Wiki 互动地图` : 'Wiki 互动地图';
+    const deferredCount = Object.keys(state.deferred[mode] || {}).filter(id => currentTasks()[id] && state.deferred[mode][id]).length;
+    $('#tab-count-deferred').textContent = deferredCount ? String(deferredCount) : '';
+    $('#tab-deferred').title = `${deferredCount} 个暂不想做的任务`;
     $('#view-quests').hidden = state.tab !== 'quests';
+    $('#view-deferred').hidden = state.tab !== 'deferred';
     $('#view-prep').hidden = state.tab !== 'prep';
     $('#view-maps').hidden = state.tab !== 'maps';
     const mapDeck = $('#map-deck'); if (mapDeck) mapDeck.hidden = state.tab === 'maps';
     document.body.classList.toggle('raid-focus', !!ui.raidFocus);
+    document.body.classList.toggle('raid-map-only', !!(ui.raidFocus && ui.raidMapOnly));
     document.body.classList.toggle('raid-sidebar-collapsed', !!(ui.raidFocus && ui.raidSidebarCollapsed));
     updatePathHealthUI();
     maybePromptStartupPathCheck();
@@ -741,7 +755,19 @@
         <h3 class="task-title">${esc(t.name)}</h3>
         <span class="trader-inline task-card-trader">${traderAvatar(t.tr)}${esc(trader)}</span>
       </div>
+      <label class="task-defer-toggle${isDeferred(t.id) ? ' is-on' : ''}" title="${isDeferred(t.id) ? '取消勾选，移回任务清单并恢复地图标记' : '暂不想做：移到暂不想做列表，并从地图隐藏该任务的标记'}">
+        <input type="checkbox" data-defer-toggle="${esc(t.id)}" ${isDeferred(t.id) ? 'checked' : ''} aria-label="${isDeferred(t.id) ? '移回任务清单：' : '暂不想做：'}${esc(t.name)}">
+        <span>暂不想做</span>
+      </label>
     </article>`;
+  }
+  function setTaskDeferred(id, deferred) {
+    const t = currentTasks()[id];
+    if (!t) return;
+    if (deferred) state.deferred[state.mode][id] = true;
+    else delete state.deferred[state.mode][id];
+    saveState(); recompute(); renderAll();
+    showToast(deferred ? '已移到暂不想做：' + t.name : '已移回任务清单：' + t.name, { type: 'success', duration: 3300 });
   }
   function renderTaskList() {
     const arr = getFilteredTasks();
@@ -759,6 +785,25 @@
     $('#tab-count-prep').textContent = mapCount ? String(mapCount) : '';
     $('#tab-prep').title = `${mapName(map)}：${mapCount} 个任务可推进`;
     $('#filter-map-name').textContent = mapName(map);
+  }
+  function deferredTaskList() {
+    return (DATA.order[state.mode] || []).map(id => currentTasks()[id]).filter(t => t && isDeferred(t.id));
+  }
+  function renderDeferredView() {
+    const host = $('#deferred-content');
+    if (!host) return;
+    const tasks = deferredTaskList();
+    host.innerHTML = `<div class="page-head">
+        <div class="page-head-copy">
+          <p class="eyebrow">DEFERRED QUESTS</p>
+          <h1>暂不想做</h1>
+          <p class="lede">勾选任务可将其移到此处并从地图隐藏标记；取消勾选则移回任务清单并恢复任务标记。PVP / PVE 分开保存。</p>
+        </div>
+      </div>
+      <section class="results deferred-results" aria-label="暂不想做的任务">
+        <div class="results-head"><div class="results-copy"><span class="results-count">共 <b>${tasks.length}</b> 个暂不想做任务</span></div></div>
+        ${tasks.length ? `<div class="task-list" id="deferred-task-list">${tasks.map(renderTaskCard).join('')}</div>` : `<div class="empty-state" id="deferred-empty"><div class="empty-icon" aria-hidden="true">${icon('list')}</div><h3>暂时没有暂不想做的任务</h3><p>在任务清单中勾选“暂不想做”，任务会移到这里并从地图上隐藏。</p></div>`}
+      </section>`;
   }
   function renderQuestView() {
     renderSummary();
@@ -1041,7 +1086,7 @@
   }
   function renderAllMapsPrep(container) {
     const tasks = derived.order.map(id => currentTasks()[id]).filter(Boolean);
-    const active = tasks.filter(t => { const s = statusOf(t.id); return s === 'tracked' || s === 'ready'; });
+    const active = tasks.filter(t => { const s = statusOf(t.id); return !isDeferred(t.id) && (s === 'tracked' || s === 'ready'); });
     const activeAny = active.filter(t => taskAppliesToMap(t, 'all'));
     const trackedAny = activeAny.filter(t => statusOf(t.id) === 'tracked');
     const offmap = active.filter(t => isNonRaidTask(t));
@@ -1105,7 +1150,7 @@
     }
     if (mapKey === 'all') { renderAllMapsPrep(container); return; }
     const tasks = derived.order.map(id => currentTasks()[id]).filter(Boolean);
-    const activeTasks = tasks.filter(t => { const s = statusOf(t.id); return s === 'tracked' || s === 'ready'; });
+    const activeTasks = tasks.filter(t => { const s = statusOf(t.id); return !isDeferred(t.id) && (s === 'tracked' || s === 'ready'); });
     const focus = activeTasks.filter(t => taskAppliesToMap(t, mapKey));
     const trackedFocus = focus.filter(t => statusOf(t.id) === 'tracked');
     const readyFocus = focus.filter(t => statusOf(t.id) === 'ready');
@@ -1161,7 +1206,7 @@
       </div>`;
   }
   function getFocusTasks(mapKey = currentMap()) {
-    return (DATA.order[state.mode] || []).map(id => currentTasks()[id]).filter(t => t && (statusOf(t.id) === 'ready' || statusOf(t.id) === 'tracked') && taskAppliesToMap(t, mapKey));
+    return (DATA.order[state.mode] || []).map(id => currentTasks()[id]).filter(t => t && !isDeferred(t.id) && (statusOf(t.id) === 'ready' || statusOf(t.id) === 'tracked') && taskAppliesToMap(t, mapKey));
   }
   function updatePackUIOnly() {
     if (state.tab !== 'prep') return;
@@ -1495,7 +1540,7 @@
       const res = await fetch('/api/status', { cache: 'no-store' });
       if (!res.ok) return;
       const st = await res.json();
-      if (st && st.helper) { ui.helper = st; updateHelperUI(); handleLiveMapStatus(st.liveMap); updatePathHealthUI(); }
+      if (st && st.helper) { ui.helper = st; consumeHelperMapOnlyHotkey(st.mapOnlyHotkeySequence); updateHelperUI(); handleLiveMapStatus(st.liveMap); updatePathHealthUI(); }
     } catch (err) { /* helper temporarily unavailable */ }
   }
   function normalizeSearchText(value) {
@@ -2059,6 +2104,7 @@
       const st = await res.json();
       if (!st || !st.helper) return;
       ui.helper = st;
+      consumeHelperMapOnlyHotkey(st.mapOnlyHotkeySequence);
       if (!hadSavedState && (st.lastMode === 'pvp' || st.lastMode === 'pve')) {
         if (st.lastMode !== state.mode) {
           state.mode = st.lastMode;
@@ -2558,7 +2604,8 @@
       <summary>${icon('clock')}<span>快捷键设置</span><span class="hotkey-edit-hint">修改</span></summary>
       <div class="hotkey-settings-body">
         ${renderHotkeyBindingHtml('lock')}
-        <p class="field-hint">全局快捷键：至少选 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。保存后立即生效。窗口大小随进入 / 退出战局自动切换，不占用快捷键。</p>
+        ${renderHotkeyBindingHtml('mapOnly')}
+        <p class="field-hint">全局快捷键：至少选 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。两个快捷键不能相同；保存后立即生效。纯地图快捷键只在定位模式下切换“只显示地图与筛选后的标记”，不会退出定位模式，窗口透明度照常生效。窗口大小随进入 / 退出战局自动切换，不占用快捷键。</p>
       </div>
     </details>`;
   }
@@ -2907,10 +2954,11 @@
   }
   function resetCurrentMode() {
     const label = MODE_LABELS[state.mode];
-    if (!window.confirm(`确定清除 ${label} 的全部完成 / 已接取 / 失败标记和携行勾选吗？另一模式的进度不会动。`)) return;
+    if (!window.confirm(`确定清除 ${label} 的全部完成 / 已接取 / 失败标记、暂不想做列表和携行勾选吗？另一模式的进度不会动。`)) return;
     state.done[state.mode] = {};
     state.tracked[state.mode] = {};
     state.failed[state.mode] = {};
+    state.deferred[state.mode] = {};
     state.pack[state.mode] = {};
     saveState(); recompute(); closeModal(); renderAll();
     showToast(`${label} 的任务进度已清除`, { type: 'success' });
@@ -3137,6 +3185,7 @@
     const selectedCategories = Array.isArray(mv.categories) ? mv.categories : [];
     const currentTaskIds = ui.mapCurrentTasksOnly ? mapTrackedTaskIdSet(map) : null;
     const markers = floorMarkers.filter(m => {
+      if (m.tid && isDeferred(m.tid)) return false;
       const topCategory = mapTopCategory(m.c);
       if (!selectedCategories.includes(mapMarkerFilterId(m))) return false;
       // “当前任务筛选”只收窄“任务相关”这一类，其他标注类型仍按各自勾选显示。
@@ -3149,7 +3198,7 @@
   function mapTrackedTaskIdSet(map) {
     const ids = new Set();
     if (!map) return ids;
-    map.markers.forEach(m => { if (m.tid && mapTopCategory(m.c) === '任务相关' && statusOf(m.tid) === 'tracked') ids.add(String(m.tid)); });
+    map.markers.forEach(m => { if (m.tid && mapTopCategory(m.c) === '任务相关' && statusOf(m.tid) === 'tracked' && !isDeferred(m.tid)) ids.add(String(m.tid)); });
     return ids;
   }
   function mapTopCategory(path) {
@@ -3803,6 +3852,7 @@
   }
   function setRaidFocusForMap(mapKey, resetSnapshot = false) {
     if (resetSnapshot || !ui.raidFocus || ui.raidFocusMapKey !== mapKey || !Array.isArray(ui.raidFocusTaskIds)) {
+      if (resetSnapshot) ui.raidMapOnly = false;
       ui.raidFocus = true;
       ui.raidFocusMapKey = mapKey;
       ui.raidFocusTaskIds = getFocusTasks(mapKey).filter(t => isTracked(t.id)).map(t => t.id);
@@ -3970,8 +4020,18 @@
           <div class="raid-task-obj" title="${esc(objText)}">${esc(objText)}</div>
           ${chipHtml}
         </div>
+        <label class="raid-task-defer" title="暂不想做：移到侧栏下方“暂不想做”列表，并从地图隐藏该任务的标记">
+          <input type="checkbox" data-defer-toggle="${esc(t.id)}" aria-label="暂不想做：${esc(t.name)}">
+          <span>暂不想做</span>
+        </label>
       </div>
     </article>`;
+  }
+  function raidDeferredRowHTML(t) {
+    return `<label class="raid-deferred-item" title="取消勾选，移回任务列表并恢复地图标记">
+      <input type="checkbox" data-defer-toggle="${esc(t.id)}" checked aria-label="移回任务清单：${esc(t.name)}">
+      <span class="raid-deferred-name">${esc(t.name)}</span>
+    </label>`;
   }
   function renderRaidFocusSidebar() {
     const host = $('#raid-task-sidebar');
@@ -3989,15 +4049,19 @@
     };
     if (!ui.raidFocus) { host.hidden = true; host.innerHTML = ''; return; }
     host.hidden = false;
+    const deferredCount = deferredTaskList().length;
+    const activeTaskCount = (Array.isArray(ui.raidFocusTaskIds) ? ui.raidFocusTaskIds : []).filter(id => !isDeferred(id)).length;
     if (ui.raidSidebarCollapsed) {
       host.innerHTML = `<div class="raid-task-collapsed-drag" data-window-drag title="按住拖动窗口" aria-label="按住拖动窗口">${icon('grip')}<span>拖动</span></div>
         <button type="button" class="raid-task-collapsed-exit" data-exit-raid-focus title="切换到常规模式，显示完整界面" aria-label="切换到常规模式">${icon('x')}<span>常规</span></button>
-        <button type="button" class="raid-task-expand" data-toggle-raid-sidebar title="展开任务列表" aria-label="展开任务列表" aria-expanded="false">${icon('chevronRight')}<span>任务列表</span></button>`;
+        <button type="button" class="raid-task-expand" data-toggle-raid-sidebar title="展开任务列表" aria-label="展开任务列表" aria-expanded="false">${icon('chevronRight')}<span>任务列表${countLabel(activeTaskCount)}</span></button>
+        <button type="button" class="raid-task-expand raid-deferred-expand" data-open-raid-deferred title="展开暂不想做列表" aria-label="展开暂不想做列表">${icon('list')}<span>暂不想做${deferredCount ? ' ' + deferredCount : ''}</span></button>`;
       return;
     }
     const mapKey = ui.raidFocusMapKey || currentMap();
     const ids = Array.isArray(ui.raidFocusTaskIds) ? ui.raidFocusTaskIds : [];
-    const tasks = ids.map(id => currentTasks()[id]).filter(Boolean);
+    const tasks = ids.map(id => currentTasks()[id]).filter(t => t && !isDeferred(t.id));
+    const deferredTasks = deferredTaskList();
     const doneCount = tasks.filter(t => isDone(t.id)).length;
     const map = ui.mapView ? WIKI_MAP_BY_ID[ui.mapView.mapId] : null;
     const floor = map && ui.mapView ? map.floors.find(f => f.key === ui.mapView.floorKey) : null;
@@ -4014,6 +4078,10 @@
         <button type="button" class="raid-task-exit is-labeled" data-exit-raid-focus title="切换到常规模式，显示完整界面" aria-label="切换到常规模式">${icon('x')}<span>常规</span></button>
       </div>
       <div class="raid-task-list">${listHtml}</div>
+      <div class="raid-deferred-block">
+        <div class="raid-deferred-head">${icon('list')}<span>暂不想做</span><span class="raid-deferred-count">${deferredTasks.length}</span></div>
+        <div class="raid-deferred-list">${deferredTasks.length ? deferredTasks.map(raidDeferredRowHTML).join('') : '<div class="raid-deferred-empty">暂无暂不想做任务</div>'}</div>
+      </div>
       <div class="raid-task-foot">点击任务框展开 · 勾选即保存</div>`;
   }
   function toggleRaidSidebar() {
@@ -4043,6 +4111,7 @@
   function exitRaidFocus() {
     if (!ui.raidFocus) return;
     ui.raidFocus = false;
+    ui.raidMapOnly = false;
     ui.raidFocusMapKey = '';
     ui.raidFocusTaskIds = [];
     ui.raidExpandedTaskIds = [];
@@ -4055,6 +4124,36 @@
         if (playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
       }
     });
+  }
+  function toggleRaidMapOnly(force) {
+    if (!ui.raidFocus) return false;
+    const next = typeof force === 'boolean' ? force : !ui.raidMapOnly;
+    if (next === ui.raidMapOnly) return true;
+    ui.raidMapOnly = next;
+    if (next) {
+      ui.drawerId = null; ui.drawerStack = []; ui.drawerScroll = 0;
+      ui.modal = null;
+      ui.mapLabelListOpen = false;
+      ui.raidExpandedTaskIds = [];
+      setBgOpacityDockOpen(false);
+      const category = $('#map-category-filter'); if (category) category.open = false;
+    }
+    renderAll();
+    requestAnimationFrame(() => {
+      if (ui.raidFocus && state.tab === 'maps' && ui.mapView) {
+        fitMapToViewport();
+        if (next && ui.playerFix && playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
+      }
+    });
+    return true;
+  }
+  function consumeHelperMapOnlyHotkey(sequence) {
+    const seq = Number(sequence) || 0;
+    if (ui.helperMapOnlySeq === null) { ui.helperMapOnlySeq = seq; return; }
+    if (seq <= ui.helperMapOnlySeq) return;
+    const presses = seq - ui.helperMapOnlySeq;
+    ui.helperMapOnlySeq = seq;
+    if (presses % 2 === 1) toggleRaidMapOnly();
   }
 
   function enterRaidFocusManually() {
@@ -4112,6 +4211,7 @@
     renderTop();
     renderMapRail();
     renderQuestView();
+    renderDeferredView();
     renderPrepView();
     renderMapView();
     renderRaidFocusSidebar();
@@ -4199,6 +4299,13 @@
       if (mapZoomBtn) { zoomMapByButton(mapZoomBtn.dataset.mapZoom); return; }
       if (e.target.closest('[data-map-fit]')) { fitMapToViewport(); return; }
       if (e.target.closest('[data-map-locate-self]')) { focusMapOnPlayer(); return; }
+      if (e.target.closest('[data-open-raid-deferred]')) {
+        if (!ui.raidFocus) return;
+        ui.raidSidebarCollapsed = false;
+        ui.raidExpandedTaskIds = [];
+        renderAll();
+        return;
+      }
       if (e.target.closest('[data-toggle-raid-sidebar]')) { toggleRaidSidebar(); return; }
       const raidTaskToggle = e.target.closest('[data-raid-task-toggle]');
       if (raidTaskToggle) { toggleRaidTaskDetail(raidTaskToggle.dataset.raidTaskToggle); return; }
@@ -4333,6 +4440,8 @@
     document.addEventListener('pointercancel', endWindowDrag);
 
     document.addEventListener('change', e => {
+      const deferBox = e.target.closest && e.target.closest('[data-defer-toggle]');
+      if (deferBox) { setTaskDeferred(deferBox.dataset.deferToggle, deferBox.checked); return; }
       if (e.target.id === 'helper-auto-clean-select') { changeAutoCleanSetting(e.target.value); return; }
       if (e.target.id === 'map-view-select') { switchWikiMap(e.target.value); return; }
       if (e.target.id === 'map-current-tasks-filter') {

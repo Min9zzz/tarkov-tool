@@ -169,6 +169,8 @@ namespace TarkovQuestOpsHelper
         public bool KeepTopmost = true;
         public uint HotkeyModifiers = HotkeyWindow.DefaultModifiers;
         public int HotkeyKey = HotkeyWindow.DefaultKey;
+        public uint MapOnlyHotkeyModifiers = HotkeyWindow.DefaultMapOnlyModifiers;
+        public int MapOnlyHotkeyKey = HotkeyWindow.DefaultMapOnlyKey;
         public int NormalWindowWidth = OverlayLayout.ExpandedWidth;
         public int NormalWindowHeight = OverlayLayout.ExpandedHeight;
         public int NormalWindowX = int.MinValue;
@@ -249,6 +251,16 @@ namespace TarkovQuestOpsHelper
                         int parsedKey;
                         if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedKey)) cfg.HotkeyKey = parsedKey;
                     }
+                    else if (key == "maponlyhotkeymodifiers")
+                    {
+                        uint parsedMapMods;
+                        if (uint.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedMapMods)) cfg.MapOnlyHotkeyModifiers = parsedMapMods;
+                    }
+                    else if (key == "maponlyhotkeykey")
+                    {
+                        int parsedMapKey;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedMapKey)) cfg.MapOnlyHotkeyKey = parsedMapKey;
+                    }
                     else if (key == "normalwindowwidth")
                     {
                         int parsedWidth;
@@ -321,6 +333,16 @@ namespace TarkovQuestOpsHelper
                     cfg.HotkeyModifiers = HotkeyWindow.DefaultModifiers;
                     cfg.HotkeyKey = HotkeyWindow.DefaultKey;
                 }
+                if (!HotkeyWindow.IsValidGesture(cfg.MapOnlyHotkeyModifiers, cfg.MapOnlyHotkeyKey))
+                {
+                    cfg.MapOnlyHotkeyModifiers = HotkeyWindow.DefaultMapOnlyModifiers;
+                    cfg.MapOnlyHotkeyKey = HotkeyWindow.DefaultMapOnlyKey;
+                }
+                if (cfg.MapOnlyHotkeyModifiers == cfg.HotkeyModifiers && cfg.MapOnlyHotkeyKey == cfg.HotkeyKey)
+                {
+                    cfg.MapOnlyHotkeyModifiers = HotkeyWindow.DefaultMapOnlyModifiers | HotkeyWindow.MOD_SHIFT;
+                    cfg.MapOnlyHotkeyKey = HotkeyWindow.DefaultMapOnlyKey;
+                }
             }
             catch { }
             return cfg;
@@ -336,6 +358,8 @@ namespace TarkovQuestOpsHelper
                 sb.AppendLine("keepTopmost=" + (cfg.KeepTopmost ? "1" : "0"));
                 sb.AppendLine("hotkeyModifiers=" + cfg.HotkeyModifiers.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("hotkeyKey=" + cfg.HotkeyKey.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("mapOnlyHotkeyModifiers=" + cfg.MapOnlyHotkeyModifiers.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("mapOnlyHotkeyKey=" + cfg.MapOnlyHotkeyKey.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("normalWindowWidth=" + cfg.NormalWindowWidth.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("normalWindowHeight=" + cfg.NormalWindowHeight.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("normalWindowX=" + cfg.NormalWindowX.ToString(CultureInfo.InvariantCulture));
@@ -995,6 +1019,8 @@ namespace TarkovQuestOpsHelper
         private ToolStripMenuItem _miKeepTop;
         private ToolStripMenuItem _miSelectLogs;
         private HotkeyWindow _hotkey;
+        private HotkeyWindow _mapOnlyHotkey;
+        private long _mapOnlyHotkeySeq;
         private Timer _timer;
         private HttpServer _server;
         private LogWatcher _watcher;
@@ -1005,6 +1031,7 @@ namespace TarkovQuestOpsHelper
         private bool _locked;
         private bool _keepTopmost = true;
         private bool _hotkeyOk;
+        private bool _mapOnlyHotkeyOk;
         private bool _compactWindow = false;
         private int _normalWindowWidth = OverlayLayout.ExpandedWidth;
         private int _normalWindowHeight = OverlayLayout.ExpandedHeight;
@@ -1663,6 +1690,18 @@ namespace TarkovQuestOpsHelper
                 }
                 _hotkeyOk = _hotkey.Register(modifiers, key);
                 HelperLog.Write("Hotkey lock=" + HotkeyWindow.Format(modifiers, key) + " registered=" + _hotkeyOk);
+                _mapOnlyHotkey = new HotkeyWindow();
+                _mapOnlyHotkey.HotkeyPressed += delegate { Interlocked.Increment(ref _mapOnlyHotkeySeq); };
+                uint mapModifiers = _config != null ? _config.MapOnlyHotkeyModifiers : HotkeyWindow.DefaultMapOnlyModifiers;
+                int mapKey = _config != null ? _config.MapOnlyHotkeyKey : HotkeyWindow.DefaultMapOnlyKey;
+                if (!HotkeyWindow.IsValidGesture(mapModifiers, mapKey))
+                {
+                    mapModifiers = HotkeyWindow.DefaultMapOnlyModifiers;
+                    mapKey = HotkeyWindow.DefaultMapOnlyKey;
+                }
+                if (mapModifiers == modifiers && mapKey == key) mapModifiers |= HotkeyWindow.MOD_SHIFT;
+                _mapOnlyHotkeyOk = _mapOnlyHotkey.Register(mapModifiers, mapKey);
+                HelperLog.Write("Hotkey mapOnly=" + HotkeyWindow.Format(mapModifiers, mapKey) + " registered=" + _mapOnlyHotkeyOk);
             }
             catch (Exception ex)
             {
@@ -1680,6 +1719,11 @@ namespace TarkovQuestOpsHelper
             if (!HotkeyWindow.IsValidGesture(modifiers, key))
             {
                 error = "快捷键至少需要 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。";
+                return false;
+            }
+            if (modifiers == MapOnlyHotkeyModifiers && key == MapOnlyHotkeyKey)
+            {
+                error = "不能与“定位模式：切换纯地图”的快捷键相同。";
                 return false;
             }
             bool registerOk = false;
@@ -1706,6 +1750,48 @@ namespace TarkovQuestOpsHelper
             ConfigStore.Save(_config);
             UpdateTrayTextOnUi();
             HelperLog.Write("Hotkey changed, shortcut=" + HotkeyWindow.Format(modifiers, key));
+            return true;
+        }
+
+        public bool SetMapOnlyHotkey(uint modifiers, int key, out string error)
+        {
+            error = null;
+            HotkeyWindow target = _mapOnlyHotkey;
+            if (target == null) { error = "快捷键模块尚未就绪。"; return false; }
+            if (_config == null) { error = "配置尚未就绪。"; return false; }
+            if (!HotkeyWindow.IsValidGesture(modifiers, key))
+            {
+                error = "快捷键至少需要 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。";
+                return false;
+            }
+            if (modifiers == HotkeyModifiers && key == HotkeyKey)
+            {
+                error = "不能与“鼠标锁定 / 解锁”的快捷键相同。";
+                return false;
+            }
+            bool registerOk = false;
+            try
+            {
+                _ui.Invoke((Action)delegate { registerOk = target.Register(modifiers, key); });
+            }
+            catch (Exception ex)
+            {
+                _mapOnlyHotkeyOk = target.Registered;
+                error = "设置快捷键失败：" + ex.Message;
+                return false;
+            }
+            _mapOnlyHotkeyOk = target.Registered;
+            if (!registerOk)
+            {
+                error = "这个快捷键无法注册，可能已被其他程序或 Windows 占用。当前仍使用：" + MapOnlyHotkeyText + "。";
+                if (!_mapOnlyHotkeyOk) error = error + " 旧快捷键恢复失败，请重新设置。";
+                HelperLog.Write("Hotkey mapOnly change failed, requested=" + HotkeyWindow.Format(modifiers, key) + ", current=" + MapOnlyHotkeyText + ", registered=" + _mapOnlyHotkeyOk);
+                return false;
+            }
+            _config.MapOnlyHotkeyModifiers = modifiers;
+            _config.MapOnlyHotkeyKey = key;
+            ConfigStore.Save(_config);
+            HelperLog.Write("Hotkey mapOnly changed, shortcut=" + HotkeyWindow.Format(modifiers, key));
             return true;
         }
 
@@ -1746,6 +1832,23 @@ namespace TarkovQuestOpsHelper
                 catch { return "Ctrl+Alt+L"; }
             }
         }
+        public bool MapOnlyHotkeyOk { get { return _mapOnlyHotkeyOk; } }
+        public uint MapOnlyHotkeyModifiers { get { return _config != null ? _config.MapOnlyHotkeyModifiers : HotkeyWindow.DefaultMapOnlyModifiers; } }
+        public int MapOnlyHotkeyKey { get { return _config != null ? _config.MapOnlyHotkeyKey : HotkeyWindow.DefaultMapOnlyKey; } }
+        public string MapOnlyHotkeyText
+        {
+            get
+            {
+                try
+                {
+                    uint modifiers = _config != null ? _config.MapOnlyHotkeyModifiers : HotkeyWindow.DefaultMapOnlyModifiers;
+                    int key = _config != null ? _config.MapOnlyHotkeyKey : HotkeyWindow.DefaultMapOnlyKey;
+                    return HotkeyWindow.IsValidGesture(modifiers, key) ? HotkeyWindow.Format(modifiers, key) : "Ctrl+Alt+M";
+                }
+                catch { return "Ctrl+Alt+M"; }
+            }
+        }
+        public long MapOnlyHotkeySequence { get { return Interlocked.Read(ref _mapOnlyHotkeySeq); } }
         public bool CompactWindow { get { return _compactWindow; } }
         public string ScreenshotDir { get { return _shotDir; } }
         public bool ScreenshotCaptureActive { get { lock (_shotSync) { return _shotActive; } } }
@@ -3302,6 +3405,7 @@ namespace TarkovQuestOpsHelper
             try { if (_geometryWatchTimer != null) _geometryWatchTimer.Stop(); } catch { }
             try { if (_liveMapTimer != null) { _liveMapTimer.Stop(); _liveMapTimer.Dispose(); } } catch { }
             try { if (_hotkey != null) _hotkey.Dispose(); } catch { }
+                try { if (_mapOnlyHotkey != null) _mapOnlyHotkey.Dispose(); } catch { }
             try { if (_server != null) _server.Stop(); } catch { }
             try { if (_watcher != null) _watcher.Dispose(); } catch { }
             try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
@@ -3364,6 +3468,7 @@ namespace TarkovQuestOpsHelper
                 try { if (_compactWatchTimer != null) { _compactWatchTimer.Stop(); _compactWatchTimer.Dispose(); } } catch { }
                 try { if (_liveMapTimer != null) { _liveMapTimer.Stop(); _liveMapTimer.Dispose(); } } catch { }
                 try { if (_hotkey != null) _hotkey.Dispose(); } catch { }
+                try { if (_mapOnlyHotkey != null) _mapOnlyHotkey.Dispose(); } catch { }
                 try { if (_server != null) _server.Stop(); } catch { }
                 try { if (_watcher != null) _watcher.Dispose(); } catch { }
                 try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
@@ -3739,6 +3844,8 @@ namespace TarkovQuestOpsHelper
         public const uint MOD_NOREPEAT = 0x4000;
         public const uint DefaultModifiers = MOD_CONTROL | MOD_ALT;
         public const int DefaultKey = 0x4C; // L
+        public const uint DefaultMapOnlyModifiers = MOD_CONTROL | MOD_ALT;
+        public const int DefaultMapOnlyKey = 0x4D; // M
         private const uint AllowedModifierMask = MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN;
 
         public bool Registered { get { return _registered; } }
@@ -3969,6 +4076,11 @@ namespace TarkovQuestOpsHelper
                         st["hotkey"] = _ctx.HotkeyText;
                         st["hotkeyModifiers"] = _ctx.HotkeyModifiers;
                         st["hotkeyKey"] = _ctx.HotkeyKey;
+                        st["mapOnlyHotkeyOk"] = _ctx.MapOnlyHotkeyOk;
+                        st["mapOnlyHotkey"] = _ctx.MapOnlyHotkeyText;
+                        st["mapOnlyHotkeyModifiers"] = _ctx.MapOnlyHotkeyModifiers;
+                        st["mapOnlyHotkeyKey"] = _ctx.MapOnlyHotkeyKey;
+                        st["mapOnlyHotkeySequence"] = _ctx.MapOnlyHotkeySequence;
                         st["compactWindow"] = _ctx.CompactWindow;
                         st["liveMap"] = _ctx.GetLiveMapStatus();
                         st["keepTopmost"] = _ctx.KeepTopmost;
@@ -4347,7 +4459,10 @@ namespace TarkovQuestOpsHelper
                             {
                                 uint modifiers = Convert.ToUInt32(data["modifiers"], CultureInfo.InvariantCulture);
                                 int vk = Convert.ToInt32(data["vk"], CultureInfo.InvariantCulture);
-                                keyOk = _ctx.SetHotkey(modifiers, vk, out keyError);
+                                string keyAction = data.ContainsKey("action") ? Convert.ToString(data["action"]) : "lock";
+                                keyOk = keyAction == "mapOnly"
+                                    ? _ctx.SetMapOnlyHotkey(modifiers, vk, out keyError)
+                                    : _ctx.SetHotkey(modifiers, vk, out keyError);
                             }
                         }
                         catch (Exception ex)
@@ -4360,6 +4475,10 @@ namespace TarkovQuestOpsHelper
                         keyResp["hotkeyModifiers"] = _ctx.HotkeyModifiers;
                         keyResp["hotkeyKey"] = _ctx.HotkeyKey;
                         keyResp["hotkeyOk"] = _ctx.HotkeyOk;
+                        keyResp["mapOnlyHotkey"] = _ctx.MapOnlyHotkeyText;
+                        keyResp["mapOnlyHotkeyModifiers"] = _ctx.MapOnlyHotkeyModifiers;
+                        keyResp["mapOnlyHotkeyKey"] = _ctx.MapOnlyHotkeyKey;
+                        keyResp["mapOnlyHotkeyOk"] = _ctx.MapOnlyHotkeyOk;
                         keyResp["compactWindow"] = _ctx.CompactWindow;
                         SendJson(stream, 200, keyResp);
                         return;

@@ -24,6 +24,9 @@
       </a>
 
       <nav class="main-tabs" role="tablist" aria-label="主要功能">
+        <button class="tab-btn" id="tab-deferred" data-tab="deferred" role="tab" aria-selected="false" aria-controls="view-deferred">
+          <span>暂不想做</span><span class="tab-count" id="tab-count-deferred"></span>
+        </button>
         <button class="tab-btn is-active" id="tab-quests" data-tab="quests" role="tab" aria-selected="true" aria-controls="view-quests">
           <span>任务清单</span><span class="tab-count" id="tab-count-quests"></span>
         </button>
@@ -207,6 +210,10 @@
           </div>
         </section>
       </div>
+    </section>
+
+    <section id="view-deferred" class="view" role="tabpanel" aria-labelledby="tab-deferred" hidden>
+      <div id="deferred-content"></div>
     </section>
 
     <section id="view-prep" class="view" role="tabpanel" aria-labelledby="tab-prep" hidden>
