@@ -3020,36 +3020,57 @@ namespace TarkovQuestOpsHelper
                 catch { }
             }
             int anchorX = int.MinValue, anchorY = int.MinValue;
-            int shotAnchorX = int.MinValue, shotAnchorY = int.MinValue;
             try
             {
                 Point anchor = System.Windows.Forms.Cursor.Position;
                 anchorX = anchor.X; anchorY = anchor.Y;
-                IntPtr hwnd = _targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd) ? _targetHwnd : FindOverlayWindow();
-                RECT rect;
-                if (hwnd != IntPtr.Zero && GetWindowRect(hwnd, out rect))
-                {
-                    shotAnchorX = anchor.X - rect.Left;
-                    shotAnchorY = anchor.Y - rect.Top;
-                }
             }
             catch { }
-            ThreadPool.QueueUserWorkItem(delegate { RunPriceLookup(file, seq, anchorX, anchorY, shotAnchorX, shotAnchorY); });
+            ThreadPool.QueueUserWorkItem(delegate { RunPriceLookup(file, seq, anchorX, anchorY); });
         }
 
-        private void RunPriceLookup(string file, long seq, int anchorX, int anchorY, int shotAnchorX, int shotAnchorY)
+        private void RunPriceLookup(string file, long seq, int anchorX, int anchorY)
         {
             try
             {
                 if (_exiting || !File.Exists(file)) return;
                 byte[] bytes = File.ReadAllBytes(file);
                 if (seq != Interlocked.Read(ref _priceLookupSeq)) return;
+                // ItemTooltipDetector works in screenshot pixels, while the cursor is
+                // captured in desktop coordinates. Convert by the monitor bounds so a
+                // task-board window on another part of the screen (or a game screenshot
+                // at a different resolution / DPI) cannot poison the anchor with
+                // negative or offset coordinates.
+                int shotAnchorX = int.MinValue, shotAnchorY = int.MinValue;
+                try
+                {
+                    if (anchorX != int.MinValue && anchorY != int.MinValue)
+                    {
+                        using (MemoryStream imageStream = new MemoryStream(bytes))
+                        using (Bitmap shot = new Bitmap(imageStream))
+                        {
+                            Rectangle screen = Screen.FromPoint(new Point(anchorX, anchorY)).Bounds;
+                            if (screen.Width > 0 && screen.Height > 0)
+                            {
+                                int mappedX = (int)Math.Round((anchorX - screen.Left) * (double)shot.Width / screen.Width);
+                                int mappedY = (int)Math.Round((anchorY - screen.Top) * (double)shot.Height / screen.Height);
+                                if (mappedX >= 0 && mappedY >= 0 && mappedX < shot.Width && mappedY < shot.Height)
+                                {
+                                    shotAnchorX = mappedX;
+                                    shotAnchorY = mappedY;
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
                 ItemTooltipMatch match = ItemTooltipDetector.Detect(bytes, shotAnchorX, shotAnchorY);
                 if (seq != Interlocked.Read(ref _priceLookupSeq)) return;
                 if (match == null)
                 {
                     HelperLog.Write("Price tooltip not found, file=" + Path.GetFileName(file)
-                        + ", cursor=" + shotAnchorX.ToString(CultureInfo.InvariantCulture) + "," + shotAnchorY.ToString(CultureInfo.InvariantCulture));
+                        + ", cursorScreen=" + anchorX.ToString(CultureInfo.InvariantCulture) + "," + anchorY.ToString(CultureInfo.InvariantCulture)
+                        + ", cursorImage=" + shotAnchorX.ToString(CultureInfo.InvariantCulture) + "," + shotAnchorY.ToString(CultureInfo.InvariantCulture));
                     return;
                 }
                 string logsRoot = _watcher != null ? _watcher.LogsPath : "";
@@ -3089,7 +3110,8 @@ namespace TarkovQuestOpsHelper
                     + ", trader=" + quote.TraderName + ":" + quote.TraderPrice.ToString("0", CultureInfo.InvariantCulture)
                     + ", detection=" + (match != null ? match.DetectionKind : "")
                     + ", score=" + (match != null ? match.Score.ToString("0.000", CultureInfo.InvariantCulture) : "")
-                    + ", cursor=" + shotAnchorX.ToString(CultureInfo.InvariantCulture) + "," + shotAnchorY.ToString(CultureInfo.InvariantCulture)
+                    + ", cursorScreen=" + anchorX.ToString(CultureInfo.InvariantCulture) + "," + anchorY.ToString(CultureInfo.InvariantCulture)
+                    + ", cursorImage=" + shotAnchorX.ToString(CultureInfo.InvariantCulture) + "," + shotAnchorY.ToString(CultureInfo.InvariantCulture)
                     + ", box=" + (match != null ? match.BoxLeft.ToString(CultureInfo.InvariantCulture) + "," + match.BoxTop.ToString(CultureInfo.InvariantCulture) + "-" + match.BoxRight.ToString(CultureInfo.InvariantCulture) + "," + match.BoxBottom.ToString(CultureInfo.InvariantCulture) : "")
                     + ", error=" + quote.Error);
             }
