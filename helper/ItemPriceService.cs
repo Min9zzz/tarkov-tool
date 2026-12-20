@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Web.Script.Serialization;
 
 namespace TarkovQuestOpsHelper
@@ -35,7 +36,11 @@ namespace TarkovQuestOpsHelper
         private static readonly object CacheSync = new object();
         private static readonly Dictionary<string, CachedItems> Cache = new Dictionary<string, CachedItems>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, object> CacheGates = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-        private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
+        private static readonly HashSet<string> RefreshingModes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, DateTime> RefreshAttemptUtc = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(15);
+        private static readonly TimeSpan MaxDiskCacheAge = TimeSpan.FromDays(7);
+        private static readonly TimeSpan RefreshRetryDelay = TimeSpan.FromSeconds(60);
         private const string ApiBase = "https://json.tarkov.dev/";
         private const string TraderNicknameSuffix = " Nickname";
 
@@ -46,10 +51,17 @@ namespace TarkovQuestOpsHelper
             public Dictionary<string, string> TraderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
 
+        private sealed class DiskCachedItems
+        {
+            public string ItemsJson = "";
+            public long FetchedUtcTicks;
+            public Dictionary<string, string> TraderNames = new Dictionary<string, string>();
+        }
+
         static ItemPriceService()
         {
             try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
-            Json.MaxJsonLength = 8 * 1024 * 1024;
+            Json.MaxJsonLength = 64 * 1024 * 1024;
         }
 
         public static ItemPriceQuote Lookup(ItemTooltipMatch match, string logsRoot)
@@ -140,7 +152,9 @@ namespace TarkovQuestOpsHelper
             {
                 string mode = DetectMode(logsRoot);
                 string apiMode = string.Equals(mode, "pve", StringComparison.OrdinalIgnoreCase) ? "pve" : "regular";
-                GetCache(apiMode);
+                string otherMode = apiMode == "pve" ? "regular" : "pve";
+                ThreadPool.QueueUserWorkItem(delegate { try { GetCache(apiMode); } catch { } });
+                ThreadPool.QueueUserWorkItem(delegate { try { GetCache(otherMode); } catch { } });
             }
             catch { }
         }
@@ -161,12 +175,37 @@ namespace TarkovQuestOpsHelper
 
         private static CachedItems GetCache(string apiMode)
         {
+            CachedItems cached = null;
+            lock (CacheSync) { Cache.TryGetValue(apiMode, out cached); }
+            if (cached == null)
+            {
+                CachedItems fromDisk = LoadDiskCache(apiMode);
+                if (fromDisk != null)
+                {
+                    lock (CacheSync)
+                    {
+                        if (!Cache.TryGetValue(apiMode, out cached))
+                        {
+                            Cache[apiMode] = fromDisk;
+                            cached = fromDisk;
+                        }
+                    }
+                }
+            }
+            if (cached != null)
+            {
+                // Expired data is returned immediately. A background refresh updates
+                // the cache when it finishes, so a user lookup never waits for a
+                // full items download just because the TTL elapsed.
+                if ((DateTime.UtcNow - cached.FetchedUtc) >= CacheTtl) ScheduleRefresh(apiMode);
+                return cached;
+            }
+
             object gate = GateFor(apiMode);
             lock (gate)
             {
-                CachedItems cached = null;
                 lock (CacheSync) { Cache.TryGetValue(apiMode, out cached); }
-                if (cached != null && (DateTime.UtcNow - cached.FetchedUtc) < CacheTtl) return cached;
+                if (cached != null) return cached;
                 try
                 {
                     CachedItems fresh = DownloadCache(apiMode);
@@ -175,24 +214,125 @@ namespace TarkovQuestOpsHelper
                 }
                 catch
                 {
-                    // If a refresh fails, last-known-good prices are more useful
-                    // than making the overlay show no price at all.
+                    // Another thread may have populated the cache while this one was
+                    // waiting on the gate. Return it rather than failing needlessly.
+                    lock (CacheSync) { Cache.TryGetValue(apiMode, out cached); }
                     if (cached != null) return cached;
                     throw;
                 }
             }
         }
 
+        private static void ScheduleRefresh(string apiMode)
+        {
+            lock (CacheSync)
+            {
+                if (RefreshingModes.Contains(apiMode)) return;
+                DateTime lastAttempt;
+                if (RefreshAttemptUtc.TryGetValue(apiMode, out lastAttempt)
+                    && (DateTime.UtcNow - lastAttempt) < RefreshRetryDelay) return;
+                RefreshingModes.Add(apiMode);
+                RefreshAttemptUtc[apiMode] = DateTime.UtcNow;
+            }
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    CachedItems fresh = DownloadCache(apiMode);
+                    lock (CacheSync) { Cache[apiMode] = fresh; }
+                }
+                catch { }
+                finally
+                {
+                    lock (CacheSync) { RefreshingModes.Remove(apiMode); }
+                }
+            });
+        }
+
+        private static string DiskCachePath(string apiMode)
+        {
+            return Path.Combine(HelperPaths.DataDir, "price-cache-" + apiMode + ".json");
+        }
+
+        private static CachedItems LoadDiskCache(string apiMode)
+        {
+            try
+            {
+                string path = DiskCachePath(apiMode);
+                if (!File.Exists(path)) return null;
+                DateTime writeUtc = File.GetLastWriteTimeUtc(path);
+                if ((DateTime.UtcNow - writeUtc) > MaxDiskCacheAge) return null;
+                DiskCachedItems disk = Json.Deserialize<DiskCachedItems>(File.ReadAllText(path, Encoding.UTF8));
+                if (disk == null || string.IsNullOrEmpty(disk.ItemsJson) || disk.FetchedUtcTicks <= 0) return null;
+                DateTime fetchedUtc = new DateTime(disk.FetchedUtcTicks, DateTimeKind.Utc);
+                if ((DateTime.UtcNow - fetchedUtc) > MaxDiskCacheAge) return null;
+                Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (disk.TraderNames != null)
+                {
+                    foreach (KeyValuePair<string, string> pair in disk.TraderNames) names[pair.Key] = pair.Value;
+                }
+                CachedItems result = new CachedItems();
+                result.Json = disk.ItemsJson;
+                result.FetchedUtc = fetchedUtc;
+                result.TraderNames = names;
+                return result;
+            }
+            catch { return null; }
+        }
+
+        private static void SaveDiskCache(string apiMode, CachedItems items)
+        {
+            try
+            {
+                string path = DiskCachePath(apiMode);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                DiskCachedItems disk = new DiskCachedItems();
+                disk.ItemsJson = items.Json;
+                disk.FetchedUtcTicks = items.FetchedUtc.Ticks;
+                disk.TraderNames = items.TraderNames;
+                string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllText(temp, Json.Serialize(disk), new UTF8Encoding(false));
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+            }
+            catch { }
+        }
+
         private static CachedItems DownloadCache(string apiMode)
         {
-            string itemsJson = Get(ApiBase + apiMode + "/items", 30000, "https://tarkov.dev/items/");
+            string itemsJson = null, tradersJson = null;
+            Exception itemsError = null;
+            using (ManualResetEvent done = new ManualResetEvent(false))
+            {
+                int remaining = 2;
+                WaitCallback worker = delegate(object state)
+                {
+                    string part = Convert.ToString(state, CultureInfo.InvariantCulture);
+                    try
+                    {
+                        if (part == "items") itemsJson = Get(ApiBase + apiMode + "/items", 15000, "https://tarkov.dev/items/");
+                        else tradersJson = Get(ApiBase + apiMode + "/traders_zh", 8000, "https://tarkov.dev/traders/");
+                    }
+                    catch (Exception ex)
+                    {
+                        if (part == "items") itemsError = ex;
+                    }
+                    finally
+                    {
+                        if (Interlocked.Decrement(ref remaining) == 0) done.Set();
+                    }
+                };
+                ThreadPool.QueueUserWorkItem(worker, "items");
+                ThreadPool.QueueUserWorkItem(worker, "traders");
+                done.WaitOne();
+            }
+            if (itemsError != null) throw itemsError;
             if (string.IsNullOrEmpty(itemsJson) || itemsJson.IndexOf("\"items\"", StringComparison.Ordinal) < 0)
                 throw new Exception("tarkov.dev 返回的数据格式无法识别");
 
             Dictionary<string, string> traderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                string tradersJson = Get(ApiBase + apiMode + "/traders_zh", 12000, "https://tarkov.dev/traders/");
                 Dictionary<string, object> tradersRoot = Json.DeserializeObject(tradersJson) as Dictionary<string, object>;
                 object traderData;
                 if (tradersRoot != null && tradersRoot.TryGetValue("data", out traderData))
@@ -216,6 +356,7 @@ namespace TarkovQuestOpsHelper
             result.Json = itemsJson;
             result.FetchedUtc = DateTime.UtcNow;
             result.TraderNames = traderNames;
+            SaveDiskCache(apiMode, result);
             return result;
         }
 

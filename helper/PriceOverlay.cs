@@ -21,6 +21,7 @@ namespace TarkovQuestOpsHelper
         private ItemPriceQuote _quote = new ItemPriceQuote { Loading = true };
         private int _nameHeight = 18;
         private int _rowHeight = 18;
+        private int _errorHeight = 0;
         private const int SWP_NOACTIVATE = 0x0010;
         private const int SWP_SHOWWINDOW = 0x0040;
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
@@ -67,7 +68,14 @@ namespace TarkovQuestOpsHelper
             _nameHeight = Math.Max(_nameFont.Height + 2, measured.Height);
             _rowHeight = Math.Max(_labelFont.Height, _priceFonts[0].Height) + 2;
             ChoosePriceFont(innerWidth);
-            int height = 6 + _nameHeight + 3 + _rowHeight + 6;
+            _errorHeight = 0;
+            if (!string.IsNullOrEmpty(_quote.Error))
+            {
+                Size errorSize = TextRenderer.MeasureText(_quote.Error, _labelFont, new Size(innerWidth, 300),
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                _errorHeight = Math.Max(_labelFont.Height, errorSize.Height);
+            }
+            int height = 6 + _nameHeight + 3 + (_errorHeight > 0 ? _errorHeight : _rowHeight) + 6;
 
             int x, y;
             if (_quote.AnchorX != int.MinValue && _quote.AnchorY != int.MinValue)
@@ -252,6 +260,14 @@ namespace TarkovQuestOpsHelper
                 new Rectangle(PadX, y, innerWidth, _nameHeight), Color.FromArgb(241, 235, 222),
                 TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             y += _nameHeight + 3;
+
+            if (!string.IsNullOrEmpty(_quote.Error))
+            {
+                TextRenderer.DrawText(g, _quote.Error, _labelFont,
+                    new Rectangle(PadX, y, innerWidth, _errorHeight), Color.FromArgb(218, 166, 144),
+                    TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                return;
+            }
 
             string label = SourceLabel(false);
             string price = PriceText();

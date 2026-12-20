@@ -20,6 +20,7 @@ namespace TarkovQuestOpsHelper
         public int BoxTop;
         public int BoxRight;
         public int BoxBottom;
+        public string DetectionKind = "tooltip";
     }
 
     internal class ItemNameEntry
@@ -151,7 +152,7 @@ namespace TarkovQuestOpsHelper
             return meaningful >= 2 && letters >= 1 && text.Length <= 80;
         }
 
-        public static ItemTooltipMatch Detect(byte[] png)
+        public static ItemTooltipMatch Detect(byte[] png, int anchorX = int.MinValue, int anchorY = int.MinValue)
         {
             if (png == null || png.Length == 0) return null;
             string error;
@@ -218,10 +219,98 @@ namespace TarkovQuestOpsHelper
                             if (score >= 0.56) return candidate;
                         }
                     }
+                    if (anchorX != int.MinValue && anchorY != int.MinValue)
+                    {
+                        ItemTooltipMatch hover = DetectHoverLabel(source, grid, anchorX, anchorY);
+                        if (hover != null) return hover;
+                    }
                 }
             }
             catch { }
             return null;
+        }
+
+        private static ItemTooltipMatch DetectHoverLabel(Bitmap source, PixelGrid grid, int anchorX, int anchorY)
+        {
+            if (anchorX < 0 || anchorY < 0 || anchorX >= source.Width || anchorY >= source.Height) return null;
+            int[][] cropSizes = new int[][]
+            {
+                new int[] { 320, 160 },
+                new int[] { 280, 140 },
+                new int[] { 360, 180 }
+            };
+            string previousKey = "";
+            ItemTooltipMatch best = null;
+            double bestScore = 0;
+            int bestDistance = int.MaxValue;
+            foreach (int[] cropSize in cropSizes)
+            {
+                int cropWidth = Math.Min(source.Width, cropSize[0]);
+                int cropHeight = Math.Min(source.Height, cropSize[1]);
+                int left = Math.Max(0, Math.Min(source.Width - cropWidth, anchorX - cropWidth / 2));
+                int top = Math.Max(0, Math.Min(source.Height - cropHeight, anchorY - cropHeight / 2));
+                string key = left + "," + top + "," + cropWidth + "," + cropHeight;
+                if (key == previousKey) continue;
+                previousKey = key;
+                List<ScreenOcrLine> lines = null;
+                try
+                {
+                    using (Bitmap crop = source.Clone(new Rectangle(left, top, cropWidth, cropHeight), PixelFormat.Format24bppRgb))
+                    using (MemoryStream stream = new MemoryStream())
+                    {
+                        crop.Save(stream, ImageFormat.Png);
+                        string error;
+                        lines = ScreenOcr.ReadLines(stream.ToArray(), out error);
+                    }
+                }
+                catch { }
+                if (lines == null) continue;
+                foreach (ScreenOcrLine line in lines)
+                {
+                    if (!CouldBeName(line.Text)) continue;
+                    int boxLeft = left + line.Left;
+                    int boxTop = top + line.Top;
+                    int boxRight = left + line.Right;
+                    int boxBottom = top + line.Bottom;
+                    if (boxLeft < 0 || boxTop < 0 || boxRight >= source.Width || boxBottom >= source.Height) continue;
+                    int dx = anchorX < boxLeft ? boxLeft - anchorX : (anchorX > boxRight ? anchorX - boxRight : 0);
+                    int dy = anchorY < boxTop ? boxTop - anchorY : (anchorY > boxBottom ? anchorY - boxBottom : 0);
+                    if (dx > 96 || dy > 64) continue;
+                    Rectangle area = Rectangle.FromLTRB(boxLeft, boxTop, boxRight + 1, boxBottom + 1);
+                    area.Inflate(8, 8);
+                    area.Intersect(new Rectangle(0, 0, source.Width, source.Height));
+                    int mean, darkPercent;
+                    grid.InteriorStats(area.Left, area.Top, area.Right - 1, area.Bottom - 1, out mean, out darkPercent);
+                    // Ordinary inventory labels sit on icons/colored item slots. The
+                    // hover name sits on a compact near-black rectangle attached to
+                    // the cursor; requiring mostly near-black pixels filters those out.
+                    if (mean > 48 || darkPercent < 55) continue;
+                    double score;
+                    ItemNameEntry entry = BestNameMatch(NormalizeName(line.Text), out score);
+                    if (entry == null || score < 0.68) continue;
+                    int distance = dx + dy;
+                    if (best == null || score > bestScore + 0.01 || (Math.Abs(score - bestScore) <= 0.01 && distance < bestDistance))
+                    {
+                        best = new ItemTooltipMatch
+                        {
+                            RawText = line.Text,
+                            RawOcrLine = line.Text,
+                            ItemId = entry.Id,
+                            ItemName = entry.Name,
+                            Score = score,
+                            BoxLeft = boxLeft,
+                            BoxTop = boxTop,
+                            BoxRight = boxRight,
+                            BoxBottom = boxBottom,
+                            DetectionKind = "hover-label"
+                        };
+                        bestScore = score;
+                        bestDistance = distance;
+                    }
+                }
+                if (best != null && bestScore >= 0.8) return best;
+            }
+            return best;
         }
 
         private static List<string> ReadTooltipTextLines(Bitmap source, TooltipRect box)

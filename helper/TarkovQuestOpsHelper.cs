@@ -2700,22 +2700,36 @@ namespace TarkovQuestOpsHelper
                 catch { }
             }
             int anchorX = int.MinValue, anchorY = int.MinValue;
-            try { Point anchor = System.Windows.Forms.Cursor.Position; anchorX = anchor.X; anchorY = anchor.Y; } catch { }
-            ThreadPool.QueueUserWorkItem(delegate { RunPriceLookup(file, seq, anchorX, anchorY); });
+            int shotAnchorX = int.MinValue, shotAnchorY = int.MinValue;
+            try
+            {
+                Point anchor = System.Windows.Forms.Cursor.Position;
+                anchorX = anchor.X; anchorY = anchor.Y;
+                IntPtr hwnd = _targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd) ? _targetHwnd : FindOverlayWindow();
+                RECT rect;
+                if (hwnd != IntPtr.Zero && GetWindowRect(hwnd, out rect))
+                {
+                    shotAnchorX = anchor.X - rect.Left;
+                    shotAnchorY = anchor.Y - rect.Top;
+                }
+            }
+            catch { }
+            ThreadPool.QueueUserWorkItem(delegate { RunPriceLookup(file, seq, anchorX, anchorY, shotAnchorX, shotAnchorY); });
         }
 
-        private void RunPriceLookup(string file, long seq, int anchorX, int anchorY)
+        private void RunPriceLookup(string file, long seq, int anchorX, int anchorY, int shotAnchorX, int shotAnchorY)
         {
             try
             {
                 if (_exiting || !File.Exists(file)) return;
                 byte[] bytes = File.ReadAllBytes(file);
                 if (seq != Interlocked.Read(ref _priceLookupSeq)) return;
-                ItemTooltipMatch match = ItemTooltipDetector.Detect(bytes);
+                ItemTooltipMatch match = ItemTooltipDetector.Detect(bytes, shotAnchorX, shotAnchorY);
                 if (seq != Interlocked.Read(ref _priceLookupSeq)) return;
                 if (match == null)
                 {
-                    HelperLog.Write("Price tooltip not found, file=" + Path.GetFileName(file));
+                    HelperLog.Write("Price tooltip not found, file=" + Path.GetFileName(file)
+                        + ", cursor=" + shotAnchorX.ToString(CultureInfo.InvariantCulture) + "," + shotAnchorY.ToString(CultureInfo.InvariantCulture));
                     return;
                 }
                 string logsRoot = _watcher != null ? _watcher.LogsPath : "";
@@ -2753,6 +2767,8 @@ namespace TarkovQuestOpsHelper
                 HelperLog.Write("Price lookup item=" + quote.ItemName + ", mode=" + quote.Mode + ", winner=" + quote.Winner
                     + ", flea=" + quote.FleaPrice.ToString("0", CultureInfo.InvariantCulture)
                     + ", trader=" + quote.TraderName + ":" + quote.TraderPrice.ToString("0", CultureInfo.InvariantCulture)
+                    + ", detection=" + (match != null ? match.DetectionKind : "")
+                    + ", score=" + (match != null ? match.Score.ToString("0.000", CultureInfo.InvariantCulture) : "")
                     + ", error=" + quote.Error);
             }
             catch (Exception ex)
@@ -2964,7 +2980,7 @@ namespace TarkovQuestOpsHelper
             if (_priceAutoHideTimer == null)
             {
                 _priceAutoHideTimer = new Timer();
-                _priceAutoHideTimer.Interval = 1000;
+            _priceAutoHideTimer.Interval = 3500;
                 _priceAutoHideTimer.Tick += delegate
                 {
                     _priceAutoHideTimer.Stop();
