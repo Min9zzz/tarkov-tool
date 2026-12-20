@@ -2811,6 +2811,8 @@ namespace TarkovQuestOpsHelper
                     + ", trader=" + quote.TraderName + ":" + quote.TraderPrice.ToString("0", CultureInfo.InvariantCulture)
                     + ", detection=" + (match != null ? match.DetectionKind : "")
                     + ", score=" + (match != null ? match.Score.ToString("0.000", CultureInfo.InvariantCulture) : "")
+                    + ", cursor=" + shotAnchorX.ToString(CultureInfo.InvariantCulture) + "," + shotAnchorY.ToString(CultureInfo.InvariantCulture)
+                    + ", box=" + (match != null ? match.BoxLeft.ToString(CultureInfo.InvariantCulture) + "," + match.BoxTop.ToString(CultureInfo.InvariantCulture) + "-" + match.BoxRight.ToString(CultureInfo.InvariantCulture) + "," + match.BoxBottom.ToString(CultureInfo.InvariantCulture) : "")
                     + ", error=" + quote.Error);
             }
             catch (Exception ex)

@@ -164,6 +164,16 @@ namespace TarkovQuestOpsHelper
                 using (Bitmap source = new Bitmap(input))
                 using (PixelGrid grid = new PixelGrid(source))
                 {
+                    bool hasAnchor = anchorX != int.MinValue && anchorY != int.MinValue;
+                    double candidateThreshold = hasAnchor ? 0.82 : 0.56;
+                    // The item name attached to the cursor is the strongest signal for
+                    // what the user is pointing at. Check it before scanning the whole
+                    // screen so unrelated inventory grid labels cannot win the race.
+                    if (hasAnchor)
+                    {
+                        ItemTooltipMatch hover = DetectHoverLabel(source, grid, anchorX, anchorY);
+                        if (hover != null) return hover;
+                    }
                     foreach (ScreenOcrLine line in lines)
                     {
                         if (!CouldBeName(line.Text)) continue;
@@ -175,12 +185,19 @@ namespace TarkovQuestOpsHelper
                         // Chinese window titles must not become giant "tooltips".
                         bool wideSearch = IsLikelyLatinItemPrefix(line.Text);
                         if (!FindTooltipBox(grid, line, wideSearch, out box)) continue;
+                        if (hasAnchor && DistanceToBox(box, anchorX, anchorY) > 96) continue;
+                        int boxHeight = box.Bottom - box.Top + 1;
+                        // A real hover name label is short. Without this check, a row
+                        // of adjacent stash cells can look like a huge bordered panel
+                        // and its repeated grid labels ("Zagustin", etc.) produce a
+                        // confident but unrelated price.
+                        if (boxHeight > Math.Max(96, line.Height * 5 + 24)) continue;
                         string rawText = line.Text;
                         string normalized = NormalizeName(rawText);
                         double score;
                         ItemNameEntry entry = BestNameMatch(normalized, out score);
                         if (wideSearch) { entry = null; score = 0; }
-                        if (wideSearch || entry == null || score < 0.56)
+                        if (wideSearch || entry == null || score < candidateThreshold)
                         {
                             // The full-screen OCR sometimes drops the Chinese half of a
                             // bilingual item name (or merges text from neighboring cells).
@@ -196,7 +213,7 @@ namespace TarkovQuestOpsHelper
                                 if (wideSearch && NormalizeName(cropText).Length < normalized.Length + 2) continue;
                                 double cropScore;
                                 ItemNameEntry cropEntry = BestNameMatch(NormalizeName(cropText), out cropScore);
-                                if (cropEntry != null && cropScore >= 0.56)
+                                if (cropEntry != null && cropScore >= candidateThreshold)
                                 {
                                     rawText = cropText;
                                     entry = cropEntry;
@@ -216,18 +233,20 @@ namespace TarkovQuestOpsHelper
                         {
                             candidate.ItemId = entry.Id;
                             candidate.ItemName = entry.Name;
-                            if (score >= 0.56) return candidate;
+                            if (score >= candidateThreshold) return candidate;
                         }
-                    }
-                    if (anchorX != int.MinValue && anchorY != int.MinValue)
-                    {
-                        ItemTooltipMatch hover = DetectHoverLabel(source, grid, anchorX, anchorY);
-                        if (hover != null) return hover;
                     }
                 }
             }
             catch { }
             return null;
+        }
+
+        private static int DistanceToBox(TooltipRect box, int x, int y)
+        {
+            int dx = x < box.Left ? box.Left - x : (x > box.Right ? x - box.Right : 0);
+            int dy = y < box.Top ? box.Top - y : (y > box.Bottom ? y - box.Bottom : 0);
+            return dx + dy;
         }
 
         private static ItemTooltipMatch DetectHoverLabel(Bitmap source, PixelGrid grid, int anchorX, int anchorY)
