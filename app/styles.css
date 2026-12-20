@@ -1207,12 +1207,9 @@ body.raid-focus .toast-stack { left: calc(var(--raid-side-width) + (100vw - var(
 .map-marker:hover { z-index: 4; filter: brightness(1.18); }
 .map-marker.is-selected { z-index: 5; filter: drop-shadow(0 0 6px rgba(241, 189, 90, .9)); }
 .map-marker.is-selected .map-marker-dot { box-shadow: 0 0 0 2px var(--amber-bright); }
-.map-marker-floor-arrow { position: absolute; left: 50%; z-index: 6; display: grid; place-items: center; width: 12px; height: 12px; margin-left: -6px; border: 1px solid rgba(241, 189, 90, .95); border-radius: 50%; background: #151108; box-shadow: 0 1px 3px rgba(0, 0, 0, .9); pointer-events: none; }
-.map-marker-floor-up { top: -12px; }
-.map-marker-floor-down { bottom: -12px; }
-.map-marker-floor-arrow::before { content: ""; display: block; width: 0; height: 0; border-left: 3px solid transparent; border-right: 3px solid transparent; }
-.map-marker-floor-up::before { margin-top: 1px; border-bottom: 4px solid #ffd67a; }
-.map-marker-floor-down::before { margin-bottom: 1px; border-top: 4px solid #ffd67a; }
+.map-marker-floor-arrow { position: absolute; left: 50%; z-index: 6; width: 0; height: 0; margin-left: -5px; border-left: 5px solid transparent; border-right: 5px solid transparent; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .85)); pointer-events: none; }
+.map-marker-floor-up { top: -8px; border-bottom: 7px solid #fff; }
+.map-marker-floor-down { bottom: -8px; border-top: 7px solid #fff; }
 .map-marker.has-floor-up, .map-marker.has-floor-down { z-index: 6; }
 .map-marker.has-floor-up:hover, .map-marker.has-floor-down:hover { z-index: 7; }
 .map-marker.has-floor-up.is-selected, .map-marker.has-floor-down.is-selected { z-index: 8; }
