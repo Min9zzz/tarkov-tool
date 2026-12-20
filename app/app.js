@@ -88,10 +88,10 @@
       imageAlt: '全地图页面的地图与楼层选择、标注筛选和任务筛选',
       caption: '① 地图与楼层　② 搜索与标注筛选　③ 进入战局后使用游戏内截图按键',
       steps: [
-        { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮缩放、点标注查看详情。' },
+        { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮缩放。点击带任务关联的标记会直接打开对应任务 Wiki；点击其他标注查看详情。' },
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。当前任务筛选只过滤任务类标注。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
-        { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' }
+        { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' }
       ],
       tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度。'
     },
@@ -3177,11 +3177,12 @@
     const icon = m.ic && EFT_MAPS.icons ? EFT_MAPS.icons[m.ic] : '';
     const label = m.lbl && (mapTopCategory(m.c) === '撤离点' || isMapLabelChosen(mv.mapId, m.id))
       ? `<span class="map-marker-name">${esc(m.t)}</span>` : '';
-    return `<button type="button" class="map-marker map-marker-${esc(ty)}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}" style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(m.t)}" aria-label="${esc(m.t)}">${icon ? `<img class="map-marker-icon" src="${esc(icon)}" alt="">` : '<span class="map-marker-dot"></span>'}${label}</button>`;
+    const taskWiki = !!m.tid;
+    return `<button type="button" class="map-marker map-marker-${esc(ty)}${taskWiki ? ' map-marker-task-wiki' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(m.t)}" aria-label="${esc(m.t)}">${icon ? `<img class="map-marker-icon" src="${esc(icon)}" alt="">` : '<span class="map-marker-dot"></span>'}${label}</button>`;
   }
   function mapMarkerDetailHtml(map, floor, marker) {
     if (!marker) {
-      return `<div class="map-marker-empty">${icon('target')}<span>点击地图上的标记，查看类型、说明和 Wiki 链接。</span></div>`;
+      return `<div class="map-marker-empty">${icon('target')}<span>点击任务标记打开任务 Wiki；点击其他标记查看类型、说明和 Wiki 链接。</span></div>`;
     }
     const links = [];
     if (marker.tid) links.push(`<a href="https://www.eftarkov.com/task/${esc(marker.tid)}" target="_blank" rel="noopener noreferrer">任务攻略 ${icon('external')}</a>`);
@@ -3364,7 +3365,7 @@
       <div class="map-page-title">
         <p class="eyebrow">WIKI INTERACTIVE MAPS</p>
         <h1>全地图</h1>
-        <p class="lede">来自逃离塔科夫中文 Wiki 的底图、出生点、撤离点和任务标注。拖动平移，滚轮缩放，点击标记查看详情。</p>
+        <p class="lede">来自逃离塔科夫中文 Wiki 的底图、出生点、撤离点和任务标注。拖动平移，滚轮缩放；点击任务标记直接打开任务 Wiki，其他标记查看详情。</p>
       </div>
     </div>
     <div class="map-live-hint">${icon('camera')}<span>战局内用游戏设置的截图按键截图后，会自动识别当前地图，并显示人物位置与朝向。需要游戏截图文件名带坐标（原图不要改名）。</span></div>
@@ -3570,6 +3571,21 @@
     const mv = ensureMapView();
     mv.selectedId = mv.selectedId === id ? null : id;
     renderMapOverlays();
+  }
+  function findWikiMapMarker(id) {
+    const mv = ensureMapView();
+    const map = WIKI_MAP_BY_ID[mv.mapId];
+    if (!map) return null;
+    return map.markers.find(m => String(m.id) === String(id)) || null;
+  }
+  function openWikiMapMarkerTask(marker) {
+    if (!marker || !marker.tid) return false;
+    if (!ui.raidFocus) {
+      ensureMapView().selectedId = marker.id;
+      renderMapOverlays();
+    }
+    openWikiInBrowser('https://www.eftarkov.com/task/' + encodeURIComponent(marker.tid));
+    return true;
   }
   function clearPlayerFix() {
     if (!ui.playerFix) return;
@@ -3897,7 +3913,12 @@
       if (raidTaskBox && !e.target.closest('a,button,input,label')) { toggleRaidTaskDetail(raidTaskBox.dataset.raidTask); return; }
       if (e.target.closest('[data-exit-raid-focus]')) { exitRaidFocus(); return; }
       const mapMarkerEl = e.target.closest('[data-map-marker]');
-      if (mapMarkerEl) { if (!ui.raidFocus) selectWikiMapMarker(mapMarkerEl.dataset.mapMarker); return; }
+      if (mapMarkerEl) {
+        const marker = findWikiMapMarker(mapMarkerEl.dataset.mapMarker);
+        if (marker && marker.tid) { openWikiMapMarkerTask(marker); return; }
+        if (!ui.raidFocus) selectWikiMapMarker(mapMarkerEl.dataset.mapMarker);
+        return;
+      }
       if (e.target.closest('[data-map-current-tasks-off]')) {
         ui.mapCurrentTasksOnly = false;
         if (ui.mapView) ui.mapView.selectedId = null;
