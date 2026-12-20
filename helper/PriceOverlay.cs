@@ -8,10 +8,6 @@ namespace TarkovQuestOpsHelper
 {
     internal class WikiPriceOverlayForm : Form
     {
-        public event EventHandler RawEscPressed;
-        private const int WM_INPUT = 0x00FF;
-        private const uint RID_INPUT = 0x10000003;
-        private const uint RIDEV_INPUTSINK = 0x00000100;
         private const int OverlayWidth = 136;
         private const int PadX = 8;
         private readonly Font _nameFont;
@@ -157,94 +153,8 @@ namespace TarkovQuestOpsHelper
             try { SetWindowPos(Handle, HWND_TOPMOST, Left, Top, Width, Height, SWP_NOACTIVATE | SWP_SHOWWINDOW); } catch { }
         }
 
-        public bool RegisterEscRawInput()
-        {
-            if (Handle == IntPtr.Zero) return false;
-            RAWINPUTDEVICE[] devices = new RAWINPUTDEVICE[1];
-            devices[0].usUsagePage = 0x01;
-            devices[0].usUsage = 0x06;
-            devices[0].dwFlags = RIDEV_INPUTSINK;
-            devices[0].hwndTarget = Handle;
-            return RegisterRawInputDevices(devices, 1, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE)));
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            if (m.Msg == WM_INPUT)
-            {
-                try
-                {
-                    uint size = 0;
-                    uint headerSize = (uint)Marshal.SizeOf(typeof(RAWINPUTHEADER));
-                    uint first = GetRawInputData(m.LParam, RID_INPUT, IntPtr.Zero, ref size, headerSize);
-                    if (first != uint.MaxValue && size >= (uint)Marshal.SizeOf(typeof(RAWINPUT)) && size <= 256)
-                    {
-                        IntPtr buffer = Marshal.AllocHGlobal((int)size);
-                        try
-                        {
-                            if (GetRawInputData(m.LParam, RID_INPUT, buffer, ref size, headerSize) != uint.MaxValue)
-                            {
-                                RAWINPUT input = (RAWINPUT)Marshal.PtrToStructure(buffer, typeof(RAWINPUT));
-                                if (input.header.dwType == 1 && input.keyboard.VKey == 0x1B
-                                    && (input.keyboard.Message == 0x0100 || input.keyboard.Message == 0x0104))
-                                {
-                                    EventHandler handler = RawEscPressed;
-                                    if (handler != null) handler(this, EventArgs.Empty);
-                                }
-                            }
-                        }
-                        finally { Marshal.FreeHGlobal(buffer); }
-                    }
-                }
-                catch { }
-            }
-            base.WndProc(ref m);
-        }
-
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct RAWINPUTDEVICE
-        {
-            public ushort usUsagePage;
-            public ushort usUsage;
-            public uint dwFlags;
-            public IntPtr hwndTarget;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct RAWINPUTHEADER
-        {
-            public uint dwType;
-            public uint dwSize;
-            public IntPtr hDevice;
-            public IntPtr wParam;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct RAWKEYBOARD
-        {
-            public ushort MakeCode;
-            public ushort Flags;
-            public ushort Reserved;
-            public ushort VKey;
-            public uint Message;
-            public uint ExtraInformation;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct RAWINPUT
-        {
-            public RAWINPUTHEADER header;
-            public RAWKEYBOARD keyboard;
-        }
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] pRawInputDevices, uint uiNumDevices, uint cbSize);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern uint GetRawInputData(IntPtr hRawInput, uint uiCommand, IntPtr pData, ref uint pcbSize, uint cbSizeHeader);
 
         protected override void OnPaint(PaintEventArgs e)
         {

@@ -999,12 +999,6 @@ namespace TarkovQuestOpsHelper
         private long _priceLookupSeq;
         private WikiPriceOverlayForm _priceOverlay;
         private Timer _priceAutoHideTimer;
-        private LowLevelKeyboardProc _priceEscKeyboardProc;
-        private IntPtr _priceEscKeyboardHook = IntPtr.Zero;
-        private Thread _priceEscPollThread;
-        private volatile bool _priceEscPollRun;
-        private int _priceEscPollGeneration;
-        private IntPtr _priceInputDesktop = IntPtr.Zero;
 
         public HelperContext(bool noBrowser, bool noTray, bool noGameFocus)
         {
@@ -2803,32 +2797,18 @@ namespace TarkovQuestOpsHelper
                 if (_priceOverlay == null || _priceOverlay.IsDisposed)
                 {
                     _priceOverlay = new WikiPriceOverlayForm();
-                    _priceOverlay.RawEscPressed += delegate
-                    {
-                        try
-                        {
-                            if (_ui == null || _ui.IsDisposed) return;
-                            _ui.BeginInvoke((Action)(delegate { if (_priceOverlay != null) HidePriceOverlayUi("esc-raw"); }));
-                        }
-                        catch { }
-                    };
                     _priceOverlay.FormClosed += delegate(object sender, FormClosedEventArgs args)
                     {
                         if (!ReferenceEquals(_priceOverlay, sender)) return;
                         _priceOverlay = null;
                         StopPriceAutoHide();
-                        DisposePriceEscHotkey();
                     };
                 }
                 _priceOverlay.SetQuote(quote);
                 if (!_priceOverlay.Visible)
                 {
-                    EnsurePriceEscHotkey();
                     _priceOverlay.Show();
                     _priceOverlay.SetQuote(quote);
-                    bool rawOk = false;
-                    try { rawOk = _priceOverlay.RegisterEscRawInput(); } catch (Exception ex) { HelperLog.Write("Price overlay raw Esc registration failed: " + ex.Message); }
-                    HelperLog.Write("Price overlay close raw input=Esc registered=" + rawOk);
                 }
                 _priceOverlay.TopMost = true;
                 if (quote.Loading) StopPriceAutoHide();
@@ -2838,149 +2818,12 @@ namespace TarkovQuestOpsHelper
             catch (Exception ex) { HelperLog.Write("Price overlay show failed: " + ex.Message); }
         }
 
-        private void EnsurePriceEscHotkey()
-        {
-            if (_priceEscKeyboardHook == IntPtr.Zero)
-            {
-                try
-                {
-                    _priceEscKeyboardProc = PriceEscKeyboardProc;
-                    _priceEscKeyboardHook = SetWindowsHookEx(WH_KEYBOARD_LL, _priceEscKeyboardProc, GetModuleHandle(null), 0);
-                    HelperLog.Write("Price overlay close keyboard hook=Esc installed=" + (_priceEscKeyboardHook != IntPtr.Zero) + ", hwnd=" + _priceEscKeyboardHook.ToInt64());
-                }
-                catch (Exception ex) { HelperLog.Write("Price overlay Esc hook failed: " + ex.Message); }
-            }
-            if (_priceEscPollThread == null || !_priceEscPollThread.IsAlive)
-            {
-                // Some game input stacks bypass WH_KEYBOARD_LL. Poll the physical key
-                // state on a dedicated background thread, so Esc still closes the card
-                // while the game has focus.
-                _priceEscPollRun = true;
-                int generation = ++_priceEscPollGeneration;
-                _priceEscPollThread = new Thread(delegate() { PriceEscPollLoop(generation); });
-                _priceEscPollThread.IsBackground = true;
-                _priceEscPollThread.Start();
-                HelperLog.Write("Price overlay close polling=Esc started=True");
-            }
-        }
-
-        private void PriceEscPollLoop(int generation)
-        {
-            try
-            {
-                // The calling thread needs desktop hook-control access for
-                // GetAsyncKeyState to report keys while another app is foreground.
-                if (_priceInputDesktop == IntPtr.Zero)
-                {
-                    _priceInputDesktop = OpenInputDesktop(0, false, 0x0008 | 0x0010);
-                    HelperLog.Write("Price Esc poll OpenInputDesktop handle=" + _priceInputDesktop.ToInt64() + ", err=" + Marshal.GetLastWin32Error());
-                }
-                if (_priceInputDesktop != IntPtr.Zero)
-                {
-                    bool assigned = SetThreadDesktop(_priceInputDesktop);
-                    HelperLog.Write("Price Esc poll SetThreadDesktop=" + assigned + ", err=" + Marshal.GetLastWin32Error());
-                }
-                MSG unusedMessage;
-                PeekMessage(out unusedMessage, IntPtr.Zero, 0, 0, 0);
-                HelperLog.Write("Price Esc poll message queue created=True");
-            }
-            catch (Exception ex) { HelperLog.Write("Price Esc poll desktop access failed: " + ex.Message); }
-            int tick = 0;
-            while (_priceEscPollRun && generation == _priceEscPollGeneration && !_exiting)
-            {
-                try
-                {
-                    tick++;
-                    if (_priceOverlay != null && !_priceOverlay.IsDisposed)
-                    {
-                        short state = GetAsyncKeyState(0x1B);
-                        if (tick <= 2) HelperLog.Write("Price Esc poll tick=" + tick + ", state=" + state.ToString(CultureInfo.InvariantCulture));
-                        if ((state & 0x8001) != 0)
-                        {
-                            HelperLog.Write("Price Esc poll detected, state=" + state.ToString(CultureInfo.InvariantCulture));
-                            try { _ui.BeginInvoke((Action)(delegate { HidePriceOverlayUi("esc-poll"); })); } catch { }
-                            break;
-                        }
-                    }
-                }
-                catch { }
-                Thread.Sleep(25);
-            }
-        }
-
-        private IntPtr PriceEscKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam)
-        {
-            try
-            {
-                long message = wParam.ToInt64();
-                if (nCode >= 0 && (message == 0x0100 || message == 0x0104))
-                {
-                    int vk = Marshal.ReadInt32(lParam);
-                    if (vk == 0x1B && _priceOverlay != null)
-                    {
-                        try
-                        {
-                            if (_ui != null && !_ui.IsDisposed)
-                            {
-                                if (_ui.InvokeRequired) _ui.BeginInvoke((Action)(delegate { if (_priceOverlay != null) HidePriceOverlayUi("esc"); }));
-                                else HidePriceOverlayUi("esc");
-                            }
-                        }
-                        catch { }
-                        return new IntPtr(1);
-                    }
-                }
-            }
-            catch { }
-            return CallNextHookEx(_priceEscKeyboardHook, nCode, wParam, lParam);
-        }
-
-        private void DisposePriceEscHotkey()
-        {
-            try { if (_priceEscKeyboardHook != IntPtr.Zero) UnhookWindowsHookEx(_priceEscKeyboardHook); } catch { }
-            _priceEscKeyboardHook = IntPtr.Zero;
-            _priceEscKeyboardProc = null;
-            _priceEscPollRun = false;
-            _priceEscPollGeneration++;
-            _priceEscPollThread = null;
-        }
-
-        private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
-        private const int WH_KEYBOARD_LL = 13;
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-        [DllImport("user32.dll")]
-        private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-        [DllImport("user32.dll")]
-        private static extern short GetAsyncKeyState(int vKey);
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr OpenInputDesktop(uint dwFlags, bool fInherit, uint dwDesiredAccess);
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool SetThreadDesktop(IntPtr hDesktop);
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MSG
-        {
-            public IntPtr hwnd;
-            public uint message;
-            public UIntPtr wParam;
-            public IntPtr lParam;
-            public uint time;
-            public int x;
-            public int y;
-        }
-        [DllImport("user32.dll")]
-        private static extern bool PeekMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr GetModuleHandle(string lpModuleName);
-
         private void ArmPriceAutoHide()
         {
             if (_priceAutoHideTimer == null)
             {
                 _priceAutoHideTimer = new Timer();
-            _priceAutoHideTimer.Interval = 3500;
+            _priceAutoHideTimer.Interval = 1000;
                 _priceAutoHideTimer.Tick += delegate
                 {
                     _priceAutoHideTimer.Stop();
@@ -3003,7 +2846,7 @@ namespace TarkovQuestOpsHelper
             StopPriceAutoHide();
             if (overlay != null)
             {
-                // Explicit close (Esc/raw/exit) cancels any in-flight lookup too;
+                // Explicit closes (for example exit) cancel any in-flight lookup too;
                 // the automatic timeout must not cancel a newer screenshot's lookup.
                 if (!string.Equals(reason, "auto-hide", StringComparison.Ordinal)
                     && !string.Equals(reason, "replaced", StringComparison.Ordinal))
@@ -3011,7 +2854,6 @@ namespace TarkovQuestOpsHelper
                 try { overlay.Close(); } catch { }
                 try { overlay.Dispose(); } catch { }
             }
-            DisposePriceEscHotkey();
             if (overlay == null) return;
             HelperLog.Write("Price overlay hidden, reason=" + reason);
         }
