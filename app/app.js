@@ -95,7 +95,7 @@
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。出生点可细分为 Scav、PMC、BOSS、邪教徒和其他敌人出生点；物品刷新点下可细分高级物资，如娃娃、情报、金蛋、气体分析仪及破冰船的高端电子仪器刷新点。当前任务筛选只过滤任务类标注，PVP/PVE 两种模式都可使用这些细分。当前 Wiki 地图数据没有私酒刷新点坐标。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
-        { title: '任务标记的楼层箭头', text: '箭头只显示纯白实心三角，没有黑底或圆框。同一任务可能在不同楼层都有标记：当前楼层的任务标记上方出现上三角，表示这个任务在上层还有标记；下方出现下三角，表示在下层还有标记；上下三角同时出现表示上下层都有。没有三角的任务标记表示这个任务只在当前这一层。' },
+        { title: '任务标记的跨层箭头', text: '当前地图会同时显示本层和其它楼层的任务标记。位于上层的任务标记只显示标志加白色上三角，位于下层的只显示标志加白色下三角，同层任务标记不显示三角。三角只有纯白实心三角这一种形状，没有黑底、圆框或阴影；跨层任务标志不显示文字标签，其它普通标注仍只显示当前层。' },
         { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。定位模式会隐藏 Windows 标题栏和最小化 / 最大化 / 关闭按钮，可按住左侧“任务列表”标题或收起状态顶部的“拖动”把手移动窗口；点左侧“常规”或按 Esc 返回完整界面，标题栏会恢复。手动进入只切换界面，不会生成玩家位置。' },
         { title: '纯地图快捷键', text: '定位模式下按全局快捷键（默认 Ctrl+Alt+M）会隐藏地图以外的全部界面，并去掉地图外的黑色底，只留下当前地图和筛选后的标记；地图轮廓以外的区域会透出后面的游戏画面。再按一次恢复普通定位界面。它不会退出定位模式，普通定位与纯地图都继续使用定位模式的透明度设置。快捷键可在“设置与进度 → 快捷键设置”修改。' }
       ],
@@ -3223,7 +3223,10 @@
   function mapMarkerFilterId(m) { return mapMarkerFilterInfo(m).id; }
   function mapViewMarkers(map, mv) {
     const floor = map.floors.find(f => f.key === mv.floorKey) || map.floors[0];
-    const floorMarkers = map.markers.filter(m => m.f === floor.key);
+    // Other floors normally stay hidden, but task markers are shown on every
+    // floor: each one carries an up/down triangle describing its own floor
+    // relative to the floor currently being viewed.
+    const floorMarkers = map.markers.filter(m => m.f === floor.key || !!m.tid);
     const q = mv.query.trim().toLowerCase();
     const selectedCategories = Array.isArray(mv.categories) ? mv.categories : [];
     const currentTaskIds = ui.mapCurrentTasksOnly ? mapTrackedTaskIdSet(map) : null;
@@ -3399,7 +3402,7 @@
   function mapLabelMarkers(map, mv) {
     // Evacuation-point names are merged into the “撤离点” category checkbox:
     // checking that category shows both the markers and their names.
-    return mapViewMarkers(map, mv).markers.filter(m => m.lbl && mapTopCategory(m.c) !== '撤离点');
+    return mapViewMarkers(map, mv).markers.filter(m => m.f === mv.floorKey && m.lbl && mapTopCategory(m.c) !== '撤离点');
   }
   function updateMapLabelPanelState(map, mv) {
     const labels = mapLabelMarkers(map, mv);
@@ -3473,32 +3476,32 @@
     list.hidden = !open;
     if (open) renderMapLabelList();
   }
-  function mapTaskFloorRelations(map, floorKey) {
+  function mapTaskFloorHints(map, floorKey) {
     const indexByFloor = new Map(map.floors.map((f, i) => [String(f.key), i]));
     const currentIndex = indexByFloor.has(String(floorKey)) ? indexByFloor.get(String(floorKey)) : 0;
-    const relations = {};
+    const hints = {};
     map.markers.forEach(m => {
       if (!m.tid) return;
       const markerFloor = indexByFloor.get(String(m.f));
       if (markerFloor === undefined) return;
-      const id = String(m.tid);
-      const rel = relations[id] || (relations[id] = { up: false, down: false });
-      if (markerFloor > currentIndex) rel.up = true;
-      else if (markerFloor < currentIndex) rel.down = true;
+      if (markerFloor > currentIndex) hints[String(m.id)] = { up: true, down: false };
+      else if (markerFloor < currentIndex) hints[String(m.id)] = { up: false, down: true };
     });
-    return relations;
+    return hints;
   }
-  function mapMarkerHtml(m, selected, mv, floorRelations) {
+  function mapMarkerHtml(m, selected, mv, floorHints, currentFloorKey) {
     const ty = m.ty || 'point';
     const icon = m.ic && EFT_MAPS.icons ? EFT_MAPS.icons[m.ic] : '';
-    const label = m.lbl && (mapTopCategory(m.c) === '撤离点' || isMapLabelChosen(mv.mapId, m.id))
+    const currentFloor = String(m.f) === String(currentFloorKey);
+    // Off-floor task markers show only their icon + direction triangle.
+    const label = currentFloor && m.lbl && (mapTopCategory(m.c) === '撤离点' || isMapLabelChosen(mv.mapId, m.id))
       ? `<span class="map-marker-name">${esc(m.t)}</span>` : '';
     const taskWiki = !!m.tid;
-    const floorHint = taskWiki && floorRelations ? floorRelations[String(m.tid)] : null;
+    const floorHint = taskWiki && floorHints ? floorHints[String(m.id)] : null;
     const hasUp = !!(floorHint && floorHint.up);
     const hasDown = !!(floorHint && floorHint.down);
     const arrowHtml = `${hasUp ? '<span class="map-marker-floor-arrow map-marker-floor-up" aria-hidden="true"></span>' : ''}${hasDown ? '<span class="map-marker-floor-arrow map-marker-floor-down" aria-hidden="true"></span>' : ''}`;
-    const hintTitle = [hasUp ? '上层还有同任务标记' : '', hasDown ? '下层还有同任务标记' : ''].filter(Boolean).join('，');
+    const hintTitle = hasUp ? '位于上层' : (hasDown ? '位于下层' : '');
     const markerTitle = m.t + (hintTitle ? ' · ' + hintTitle : '');
     return `<button type="button" class="map-marker map-marker-${esc(ty)}${taskWiki ? ' map-marker-task-wiki' : ''}${hasUp ? ' has-floor-up' : ''}${hasDown ? ' has-floor-down' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(markerTitle)}" aria-label="${esc(markerTitle)}">${icon ? `<img class="map-marker-icon" src="${esc(icon)}" alt="">` : '<span class="map-marker-dot"></span>'}${arrowHtml}${label}</button>`;
   }
@@ -3792,8 +3795,8 @@
     const markersEl = $('#map-markers');
     if (markersEl) {
       const playerHtml = playerFixOnCurrentView(mv) ? mapPlayerMarkerHtml(ui.playerFix) : '';
-      const floorRelations = mapTaskFloorRelations(map, floor.key);
-      markersEl.innerHTML = markers.map(m => mapMarkerHtml(m, m.id === mv.selectedId, mv, floorRelations)).join('') + playerHtml;
+      const floorHints = mapTaskFloorHints(map, floor.key);
+      markersEl.innerHTML = markers.map(m => mapMarkerHtml(m, m.id === mv.selectedId, mv, floorHints, floor.key)).join('') + playerHtml;
     }
     const countEl = $('#map-marker-count');
     if (countEl) countEl.textContent = `${markers.length} / ${floorMarkers.length} 个标注`;
