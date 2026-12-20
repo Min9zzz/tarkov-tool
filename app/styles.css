@@ -1491,6 +1491,18 @@ body.raid-focus .path-health-banner { display: none !important; }
 .path-check-body .screenshot-settings { margin-bottom: 0; }
 .path-check-note { margin: 0; }
 .path-check-note.is-warning { border-color: rgba(197, 107, 93, .4); background: rgba(197, 107, 93, .1); color: #e1b8aa; }
+.price-display-settings { margin-bottom: 12px; }
+.price-display-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; color: #cbd4bf; font-size: 11px; }
+.price-display-row > label { flex: 1 1 240px; }
+.price-display-input { display: inline-flex; align-items: center; gap: 5px; color: #d9d3c2; }
+.price-display-input input {
+  width: 78px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 5px;
+  background: #080c0e; color: #f0e7d2; font-size: 12px; line-height: 1.4;
+}
+.price-display-input input:focus { outline: 1px solid var(--amber); outline-offset: 1px; }
+.price-display-row .secondary-btn { padding: 6px 12px; font-size: 11px; }
+.price-display-result { margin: 6px 0 0; color: var(--amber-bright); font-size: 10.5px; line-height: 1.5; }
+.price-display-result[hidden] { display: none !important; }
 @media (max-width: 680px) {
   .path-health-banner { margin: 8px 12px 0; padding: 8px 10px; flex-wrap: wrap; align-items: flex-start; }
   .path-health-copy { flex-basis: calc(100% - 30px); }

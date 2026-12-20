@@ -184,11 +184,20 @@ namespace TarkovQuestOpsHelper
         public bool AutoCleanScreenshots = false;
         public int AutoCleanIntervalSeconds = 3600;
         public long AutoCleanLastRunUtc = 0;
+        public int PriceDisplayMilliseconds = 1000;
 
         public static int NormalizeAutoCleanInterval(int seconds)
         {
             if (seconds == 3600 || seconds == 21600 || seconds == 86400 || seconds == 259200) return seconds;
             return 3600;
+        }
+
+        public static int NormalizePriceDisplayMilliseconds(int milliseconds)
+        {
+            if (milliseconds <= 0) return 1000;
+            if (milliseconds < 500) milliseconds = 500;
+            if (milliseconds > 10000) milliseconds = 10000;
+            return (int)(Math.Round(milliseconds / 100.0, MidpointRounding.AwayFromZero) * 100);
         }
     }
 
@@ -300,6 +309,12 @@ namespace TarkovQuestOpsHelper
                         long parsedLastRun;
                         if (long.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedLastRun)) cfg.AutoCleanLastRunUtc = parsedLastRun;
                     }
+                    else if (key == "pricedisplaymilliseconds")
+                    {
+                        int parsedPriceDisplay;
+                        if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedPriceDisplay))
+                            cfg.PriceDisplayMilliseconds = HelperConfig.NormalizePriceDisplayMilliseconds(parsedPriceDisplay);
+                    }
                 }
                 if (!HotkeyWindow.IsValidGesture(cfg.HotkeyModifiers, cfg.HotkeyKey))
                 {
@@ -336,6 +351,7 @@ namespace TarkovQuestOpsHelper
                 sb.AppendLine("autoCleanScreenshots=" + (cfg.AutoCleanScreenshots ? "1" : "0"));
                 sb.AppendLine("autoCleanIntervalSeconds=" + HelperConfig.NormalizeAutoCleanInterval(cfg.AutoCleanIntervalSeconds).ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("autoCleanLastRunUtc=" + Math.Max(0L, cfg.AutoCleanLastRunUtc).ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("priceDisplayMilliseconds=" + HelperConfig.NormalizePriceDisplayMilliseconds(cfg.PriceDisplayMilliseconds).ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("logsPath=" + (cfg.LogsPath ?? ""));
                 File.WriteAllText(FilePath, sb.ToString(), Encoding.UTF8);
             }
@@ -1239,6 +1255,38 @@ namespace TarkovQuestOpsHelper
         public int AutoCleanIntervalSeconds
         {
             get { lock (_shotSync) { return _config == null ? 3600 : HelperConfig.NormalizeAutoCleanInterval(_config.AutoCleanIntervalSeconds); } }
+        }
+
+        public int PriceDisplayMilliseconds
+        {
+            get { lock (_shotSync) { return _config == null ? 1000 : HelperConfig.NormalizePriceDisplayMilliseconds(_config.PriceDisplayMilliseconds); } }
+        }
+
+        public bool SetPriceDisplayMilliseconds(int milliseconds, out string error)
+        {
+            error = null;
+            if (milliseconds < 500 || milliseconds > 10000)
+            {
+                error = "价格浮窗显示时间需在 0.5 到 10 秒之间。";
+                return false;
+            }
+            int normalized = HelperConfig.NormalizePriceDisplayMilliseconds(milliseconds);
+            try
+            {
+                lock (_shotSync)
+                {
+                    if (_config == null) { error = "配置尚未加载。"; return false; }
+                    _config.PriceDisplayMilliseconds = normalized;
+                    ConfigStore.Save(_config);
+                }
+                HelperLog.Write("Price display duration changed, milliseconds=" + normalized.ToString(CultureInfo.InvariantCulture));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "保存价格浮窗显示时间失败：" + ex.Message;
+                return false;
+            }
         }
 
         public long AutoCleanLastRunUtc
@@ -2823,7 +2871,7 @@ namespace TarkovQuestOpsHelper
             if (_priceAutoHideTimer == null)
             {
                 _priceAutoHideTimer = new Timer();
-            _priceAutoHideTimer.Interval = 1000;
+                _priceAutoHideTimer.Interval = PriceDisplayMilliseconds;
                 _priceAutoHideTimer.Tick += delegate
                 {
                     _priceAutoHideTimer.Stop();
@@ -3789,6 +3837,7 @@ namespace TarkovQuestOpsHelper
                         st["screenshotDirProblem"] = _ctx.ScreenshotDirProblem;
                         st["autoCleanScreenshots"] = _ctx.AutoCleanScreenshots;
                         st["autoCleanIntervalSeconds"] = _ctx.AutoCleanIntervalSeconds;
+                        st["priceDisplayMilliseconds"] = _ctx.PriceDisplayMilliseconds;
                         st["autoCleanNextRunUtc"] = _ctx.AutoCleanNextRunUtc;
                         st["autoCleanLastRunUtc"] = _ctx.AutoCleanLastRunUtc;
                         st["autoCleanLastSummary"] = _ctx.AutoCleanLastSummary;
@@ -3997,6 +4046,27 @@ namespace TarkovQuestOpsHelper
                             { "ok", detectedOk }, { "changed", changed }, { "dir", after },
                             { "dirExists", _ctx.ScreenshotDirExists }, { "dirValid", _ctx.ScreenshotDirValid },
                             { "problem", _ctx.ScreenshotDirProblem }, { "error", detectError ?? "" }
+                        });
+                        return;
+                    }
+                    if (path == "/api/price-display" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        int milliseconds = 0;
+                        string priceDisplayError = "";
+                        bool priceDisplayOk = false;
+                        try
+                        {
+                            string bodyText = Encoding.UTF8.GetString(body ?? new byte[0]);
+                            Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
+                            if (data == null || !data.ContainsKey("milliseconds")) throw new Exception("缺少显示时间");
+                            milliseconds = Convert.ToInt32(data["milliseconds"], CultureInfo.InvariantCulture);
+                            priceDisplayOk = _ctx.SetPriceDisplayMilliseconds(milliseconds, out priceDisplayError);
+                        }
+                        catch (Exception ex) { priceDisplayError = "无效的显示时间：" + ex.Message; }
+                        SendJson(stream, priceDisplayOk ? 200 : 400, new Dictionary<string, object> {
+                            { "ok", priceDisplayOk }, { "error", priceDisplayError ?? "" },
+                            { "priceDisplayMilliseconds", _ctx.PriceDisplayMilliseconds }
                         });
                         return;
                     }

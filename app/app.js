@@ -111,17 +111,18 @@
       tip: '底部工具栏只有在桌面助手已连接时显示。日志或截图路径异常时，可在启动路径检查里修复，也可到右上角“设置与进度”里用“自动识别路径 / 更改路径”处理。'
     },
     {
-      id: 'settings', nav: '路径、更新与备份', icon: 'shield',
-      title: '路径、更新与备份',
-      intro: '“设置与进度”窗口里放着游戏截图目录、游戏日志目录、自动更新、快捷键和进度备份。',
+      id: 'settings', nav: '显示、路径与更新', icon: 'shield',
+      title: '显示、路径与更新',
+      intro: '“设置与进度”窗口里可以改价格浮窗显示时间、快捷键、游戏截图目录、游戏日志目录、自动更新和进度备份。',
       image: 'settings',
-      imageAlt: '设置窗口中的版本更新、游戏截图目录、游戏日志目录和快捷键设置',
-      caption: '① 版本更新　② 截图 / 日志路径　③ 快捷键设置',
+      imageAlt: '设置窗口中的价格浮窗显示时间、快捷键、游戏截图目录、游戏日志目录和版本更新',
+      caption: '① 价格浮窗显示时间　② 快捷键、路径与版本更新',
       gallery: [
-        { image: 'settings', alt: '设置窗口上半部的版本更新、游戏截图目录、游戏日志目录和快捷键设置', caption: '① 版本更新　② 截图 / 日志路径　③ 快捷键设置' },
-        { image: 'backup', alt: '设置窗口底部的进度备份与迁移区域', caption: '④ 导出进度　⑤ 导入进度 / 清除当前模式进度' }
+        { image: 'settings', alt: '设置窗口中的价格浮窗显示时间、快捷键、游戏截图目录、游戏日志目录和版本更新', caption: '① 价格浮窗显示时间　② 快捷键、路径与版本更新' },
+        { image: 'backup', alt: '设置窗口底部的进度备份与迁移区域', caption: '③ 导出进度　④ 导入进度 / 清除当前模式进度' }
       ],
       steps: [
+        { title: '设置价格浮窗显示时间', text: '在“价格浮窗显示时间”输入 0.5–10 秒（步进 0.1），默认 1 秒；点“保存”立即生效并写入本机配置。“恢复默认 1 秒”可以一键还原。只在最终价格或错误结果出现后计时，“查询中”不计时。' },
         { title: '检查版本更新', text: '点“检查更新”。有新版本时可选择“GitHub 直接更新（官方线路）”或“镜像更新（无需科学上网）”，两种方式都会校验 SHA-256。点“暂不更新”只会跳过本次运行，下次启动仍会提醒，不会永久忽略该版本。' },
         { title: '自动识别或更改路径', text: '游戏截图目录和游戏日志目录各有“自动识别路径 / 更改路径”。启动时会自动检查两项目录；任一无效会弹出“启动路径检查”。自动识别或手动选择且两项都通过后，窗口自动关闭并恢复正常使用；仍有问题会继续提示。日志目录需包含 backend 与 push-notifications 日志。' },
         { title: '改快捷键', text: '展开“快捷键设置”可以改鼠标锁定 / 解锁的全局快捷键；游戏截图目录用于战局定位、清空截图与定时清理，游戏日志目录用于自动同步任务状态。' },
@@ -1781,6 +1782,43 @@
       buttons.forEach(btn => { if (document.contains(btn)) btn.disabled = false; });
     }
   }
+  async function savePriceDisplaySetting(milliseconds) {
+    if (!helperAvailable()) { showToast('桌面悬浮窗助手没有连接，无法修改价格浮窗显示时间。', { type: 'danger', duration: 5500 }); return; }
+    const result = $('[data-price-display-result]');
+    if (result) { result.hidden = false; result.textContent = '正在保存…'; }
+    const buttons = $$('[data-save-price-display], [data-reset-price-display]');
+    buttons.forEach(btn => { btn.disabled = true; });
+    try {
+      const res = await fetch('/api/price-display', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ milliseconds })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error((data && data.error) || '保存价格浮窗显示时间失败');
+      await refreshHelperStatus();
+      if (ui.modal === 'profile') renderModal();
+      showToast('价格浮窗显示时间已设为 ' + priceDisplaySecondsLabel(data.priceDisplayMilliseconds) + ' 秒', { type: 'success', duration: 4500 });
+    } catch (err) {
+      const message = err && err.message ? err.message : String(err);
+      const current = $('[data-price-display-result]');
+      if (current) { current.hidden = false; current.textContent = '保存失败：' + message; }
+      showToast('保存失败：' + message, { type: 'danger', duration: 6500 });
+    } finally {
+      $$('[data-save-price-display], [data-reset-price-display]').forEach(btn => { if (document.contains(btn)) btn.disabled = !helperAvailable(); });
+    }
+  }
+  function savePriceDisplayFromForm() {
+    const input = $('#price-display-seconds');
+    const raw = input ? String(input.value || '').trim() : '';
+    const seconds = Number(raw);
+    if (!raw || !Number.isFinite(seconds) || seconds < 0.5 || seconds > 10) {
+      const result = $('[data-price-display-result]');
+      if (result) { result.hidden = false; result.textContent = '请输入 0.5 到 10 之间的秒数。'; }
+      if (input) { input.focus(); if (input.select) input.select(); }
+      showToast('价格浮窗显示时间需在 0.5 到 10 秒之间', { type: 'danger', duration: 5500 });
+      return;
+    }
+    savePriceDisplaySetting(Math.round(seconds * 1000));
+  }
   async function changeAutoCleanSetting(rawValue) {
     const sel = $('#helper-auto-clean-select');
     if (!sel) return;
@@ -2466,6 +2504,30 @@
   }
   function renderScreenshotSettingsHtml() { return renderPathSettingsHtml('screenshot'); }
   function renderLogSettingsHtml() { return renderPathSettingsHtml('log'); }
+  function priceDisplaySecondsLabel(milliseconds) {
+    const seconds = Math.max(0, Number(milliseconds) || 0) / 1000;
+    return String(Number(seconds.toFixed(2)));
+  }
+  function renderPriceDisplaySettingsHtml() {
+    const helper = ui.helper;
+    const connected = !!helper;
+    const milliseconds = connected && Number.isFinite(Number(helper.priceDisplayMilliseconds)) ? Number(helper.priceDisplayMilliseconds) : 1000;
+    const seconds = priceDisplaySecondsLabel(milliseconds);
+    const disabled = connected ? '' : 'disabled';
+    return `<div class="screenshot-settings price-display-settings">
+      <div class="screenshot-settings-head">
+        <div><strong>价格浮窗显示时间</strong> · <span data-price-display-current>${esc(seconds)} 秒</span></div>
+        <button type="button" class="ghost-btn" data-reset-price-display ${disabled}>恢复默认 1 秒</button>
+      </div>
+      <div class="price-display-row">
+        <label for="price-display-seconds">最终结果出现后停留</label>
+        <span class="price-display-input"><input id="price-display-seconds" type="number" min="0.5" max="10" step="0.1" value="${esc(seconds)}" inputmode="decimal" ${disabled}><span>秒</span></span>
+        <button type="button" class="secondary-btn" data-save-price-display ${disabled}>保存</button>
+      </div>
+      <p class="field-hint">范围 0.5–10 秒，默认 1 秒。只在最终价格或错误结果出现后计时；“查询中”不计时。保存后立即生效并写入本机配置。</p>
+      <p class="price-display-result" data-price-display-result role="status" hidden></p>
+    </div>`;
+  }
 
   async function saveHotkeyFromForm(useDefault, action) {
     const bindingName = HOTKEY_BINDINGS[action] ? action : 'lock';
@@ -2661,6 +2723,7 @@
     if (ui.modal === 'shotBatches') { renderShotBatchesModal(root); return; }
     const mode = currentMode();
     const hotkeySettingsHtml = renderHotkeySettingsHtml();
+    const priceDisplaySettingsHtml = renderPriceDisplaySettingsHtml();
     const screenshotSettingsHtml = renderScreenshotSettingsHtml();
     const logSettingsHtml = renderLogSettingsHtml();
     const updateSettingsHtml = renderUpdateSettingsHtml();
@@ -2670,12 +2733,13 @@
           <div>
             <p class="eyebrow">TOOL SETTINGS</p>
             <h2>设置与进度</h2>
-            <p>快捷键、截图目录、版本更新与进度备份。当前模式：${MODE_LABELS[mode]} · 共 ${DATA.meta.modes[mode]} 个任务</p>
+            <p>快捷键、浮窗显示时间、路径、版本更新与进度备份。当前模式：${MODE_LABELS[mode]} · 共 ${DATA.meta.modes[mode]} 个任务</p>
           </div>
           <button type="button" class="modal-close" data-close-modal aria-label="关闭设置窗口">${icon('x')}</button>
         </div>
           <div class="modal-body">
             ${hotkeySettingsHtml}
+            ${priceDisplaySettingsHtml}
             ${screenshotSettingsHtml}
             ${logSettingsHtml}
             ${updateSettingsHtml}
@@ -3874,6 +3938,8 @@
         });
         return;
       }
+      if (e.target.closest('[data-save-price-display]')) { savePriceDisplayFromForm(); return; }
+      if (e.target.closest('[data-reset-price-display]')) { savePriceDisplaySetting(1000); return; }
       if (e.target.closest('#helper-lock-btn')) { helperLock(); return; }
       if (e.target.closest('#helper-sync-btn')) { helperToggleSync(); return; }
       const openTaskEl = e.target.closest('[data-open-task]');
@@ -4110,6 +4176,7 @@
         return;
       }
       if (e.key === 'Tab') { trapFocus(e); return; }
+      if (e.key === 'Enter' && e.target && e.target.id === 'price-display-seconds') { e.preventDefault(); savePriceDisplayFromForm(); return; }
       const roleBtn = e.target.closest('[role="button"][data-open-task]');
       if (roleBtn && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault(); const fromDrawer = !!roleBtn.closest('.drawer'); if (fromDrawer) ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0;
