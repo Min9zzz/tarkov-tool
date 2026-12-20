@@ -24,7 +24,7 @@
   const mapSvgUrlCache = new Map();
   const HOTKEY_BINDINGS = {
     lock: { label: '鼠标锁定 / 解锁', description: '锁定后网页鼠标穿透、不会误点；用于在锁定与可操作之间切换。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' },
-    mapOnly: { label: '定位模式：切换纯地图', description: '进入定位模式后，按一次隐藏除地图与筛选后标记外的全部界面；再按一次恢复。只在定位模式下生效。', textKey: 'mapOnlyHotkey', modsKey: 'mapOnlyHotkeyModifiers', keyKey: 'mapOnlyHotkeyKey', okKey: 'mapOnlyHotkeyOk', defaultMods: 3, defaultVk: 77, defaultText: 'Ctrl+Alt+M' }
+    mapOnly: { label: '定位模式：切换纯地图', description: '进入定位模式后，按一次隐藏除地图与筛选后标记外的全部界面，并让地图外区域透明、只保留地图；再按一次恢复。只在定位模式下生效。', textKey: 'mapOnlyHotkey', modsKey: 'mapOnlyHotkeyModifiers', keyKey: 'mapOnlyHotkeyKey', okKey: 'mapOnlyHotkeyOk', defaultMods: 3, defaultVk: 77, defaultText: 'Ctrl+Alt+M' }
   };
   const HOTKEY_KEY_CHOICES = (() => {
     const choices = [];
@@ -96,7 +96,7 @@
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
         { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。定位模式会隐藏 Windows 标题栏和最小化 / 最大化 / 关闭按钮，可按住左侧“任务列表”标题或收起状态顶部的“拖动”把手移动窗口；点左侧“常规”或按 Esc 返回完整界面，标题栏会恢复。手动进入只切换界面，不会生成玩家位置。' },
-        { title: '纯地图快捷键', text: '定位模式下按全局快捷键（默认 Ctrl+Alt+M）会隐藏地图以外的全部界面，只留下当前地图和筛选后的标记；再按一次恢复。它不会退出定位模式，普通定位与纯地图都继续使用定位模式的透明度设置。快捷键可在“设置与进度 → 快捷键设置”修改。' }
+        { title: '纯地图快捷键', text: '定位模式下按全局快捷键（默认 Ctrl+Alt+M）会隐藏地图以外的全部界面，并去掉地图外的黑色底，只留下当前地图和筛选后的标记；地图轮廓以外的区域会透出后面的游戏画面。再按一次恢复普通定位界面。它不会退出定位模式，普通定位与纯地图都继续使用定位模式的透明度设置。快捷键可在“设置与进度 → 快捷键设置”修改。' }
       ],
       tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度；顶栏“定位模式”可手动进入，左侧“常规”可随时返回。'
     },
@@ -330,6 +330,8 @@
     bgOpacityDockOpen: false,
     bgOpacityDockTimer: null,
     focusOpacitySyncPending: null,
+    pureMapSyncBusy: false,
+    pureMapSyncWanted: false,
     updateCheckStarted: false,
     updateChecking: false,
     updateInfo: null,
@@ -1394,6 +1396,26 @@
       if (ui.focusOpacitySyncPending === active) ui.focusOpacitySyncPending = null;
     });
   }
+  function syncPureMapWindow() {
+    if (!helperAvailable()) return;
+    const desired = !!(ui.raidFocus && ui.raidMapOnly);
+    if (ui.pureMapSyncBusy) { ui.pureMapSyncWanted = desired; return; }
+    if (!!ui.helper.pureMapMode === desired) return;
+    ui.pureMapSyncBusy = true; ui.pureMapSyncWanted = desired;
+    fetch('/api/window-pure-map', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active: desired })
+    }).then(r => r.json()).then(data => {
+      if (!data || !data.ok || !ui.helper) return;
+      ui.helper.pureMapMode = !!data.pureMapMode;
+      if (data.windowOpacity !== undefined) ui.helper.windowOpacity = Number(data.windowOpacity);
+      if (data.windowOpacityActive !== undefined) ui.helper.windowOpacityActive = !!data.windowOpacityActive;
+    }).catch(() => { }).finally(() => {
+      ui.pureMapSyncBusy = false;
+      if (ui.pureMapSyncWanted !== desired) syncPureMapWindow();
+    });
+  }
   function autoCleanIntervalLabel(seconds) {
     const value = Number(seconds) || 3600;
     return ({ 3600: '每 1 小时', 21600: '每 6 小时', 86400: '每 1 天', 259200: '每 3 天' })[value] || '每 1 小时';
@@ -1540,7 +1562,7 @@
       const res = await fetch('/api/status', { cache: 'no-store' });
       if (!res.ok) return;
       const st = await res.json();
-      if (st && st.helper) { ui.helper = st; consumeHelperMapOnlyHotkey(st.mapOnlyHotkeySequence); updateHelperUI(); handleLiveMapStatus(st.liveMap); updatePathHealthUI(); }
+      if (st && st.helper) { ui.helper = st; consumeHelperMapOnlyHotkey(st.mapOnlyHotkeySequence); updateHelperUI(); syncPureMapWindow(); handleLiveMapStatus(st.liveMap); updatePathHealthUI(); }
     } catch (err) { /* helper temporarily unavailable */ }
   }
   function normalizeSearchText(value) {
@@ -2115,6 +2137,7 @@
       document.title = '塔科夫工具';
       document.body.classList.add('helper-mode');
       updateHelperUI();
+      syncPureMapWindow();
       handleLiveMapStatus(st.liveMap);
       updatePathHealthUI();
       maybePromptStartupPathCheck();
@@ -3854,6 +3877,7 @@
     if (resetSnapshot || !ui.raidFocus || ui.raidFocusMapKey !== mapKey || !Array.isArray(ui.raidFocusTaskIds)) {
       if (resetSnapshot) ui.raidMapOnly = false;
       ui.raidFocus = true;
+      if (resetSnapshot) syncPureMapWindow();
       ui.raidFocusMapKey = mapKey;
       ui.raidFocusTaskIds = getFocusTasks(mapKey).filter(t => isTracked(t.id)).map(t => t.id);
       ui.raidExpandedTaskIds = [];
@@ -4112,6 +4136,7 @@
     if (!ui.raidFocus) return;
     ui.raidFocus = false;
     ui.raidMapOnly = false;
+    syncPureMapWindow();
     ui.raidFocusMapKey = '';
     ui.raidFocusTaskIds = [];
     ui.raidExpandedTaskIds = [];
@@ -4130,6 +4155,7 @@
     const next = typeof force === 'boolean' ? force : !ui.raidMapOnly;
     if (next === ui.raidMapOnly) return true;
     ui.raidMapOnly = next;
+    syncPureMapWindow();
     if (next) {
       ui.drawerId = null; ui.drawerStack = []; ui.drawerScroll = 0;
       ui.modal = null;

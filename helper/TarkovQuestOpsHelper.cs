@@ -1050,6 +1050,7 @@ namespace TarkovQuestOpsHelper
         private Timer _geometryWatchTimer;
         private int _windowOpacity = 100;
         private bool _focusOpacityActive;
+        private bool _pureMapMode;
         private string _opacityApplyDebug = "not-called";
         private long _timerTickCount;
         private bool _exiting;
@@ -1814,6 +1815,7 @@ namespace TarkovQuestOpsHelper
         public bool KeepTopmost { get { lock (_sync) { return _keepTopmost; } } }
         public int WindowOpacity { get { lock (_sync) { return _windowOpacity; } } }
         public bool WindowOpacityActive { get { lock (_sync) { return _focusOpacityActive; } } }
+        public bool PureMapMode { get { lock (_sync) { return _pureMapMode; } } }
         public string WindowOpacityDebug { get { lock (_sync) { return _opacityApplyDebug; } } }
         public long TimerTickCount { get { return _timerTickCount; } }
         public bool HotkeyOk { get { return _hotkeyOk; } }
@@ -2109,6 +2111,22 @@ namespace TarkovQuestOpsHelper
             return (byte)Math.Max(1, Math.Min(255, (int)Math.Round(clamped * 255.0 / 100.0)));
         }
 
+        // CSS fills the pure-map background with rgb(1,2,3). COLORREF is 0x00BBGGRR.
+        private const uint PureMapColorKey = 0x00030201;
+
+        // Caller must hold _sync. LWA_COLORKEY punches the map-surrounding area
+        // through to the desktop/game; LWA_ALPHA keeps the existing opacity
+        // slider working for the map and markers themselves.
+        private bool ApplyLayeredAttributesLocked(IntPtr hwnd)
+        {
+            int opacity = _focusOpacityActive ? _windowOpacity : 100;
+            bool colorKey = _focusOpacityActive && _pureMapMode;
+            uint flags = 0x00000002 | (colorKey ? 0x00000001U : 0U);
+            bool ok = SetLayeredWindowAttributes(hwnd, colorKey ? PureMapColorKey : 0, WindowOpacityAlpha(opacity), flags);
+            _opacityApplyDebug = DateTime.Now.ToString("HH:mm:ss.fff") + " apply active=" + _focusOpacityActive + " pureMap=" + colorKey + " compact=" + _compactWindow + " opacity=" + opacity + " attrOk=" + ok + " err=" + Marshal.GetLastWin32Error() + " hwnd=" + hwnd.ToInt64();
+            return ok;
+        }
+
         // Page “background transparency” is applied to the actual overlay window
         // so the game remains visible behind it in both normal and positioning
         // modes. Caller must hold _sync.
@@ -2116,8 +2134,9 @@ namespace TarkovQuestOpsHelper
         {
             if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return;
             int opacity = _focusOpacityActive ? _windowOpacity : 100;
+            bool colorKey = _focusOpacityActive && _pureMapMode;
             long ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
-            if (opacity >= 100 && (ex & WS_EX_LAYERED) == 0)
+            if (opacity >= 100 && !colorKey && (ex & WS_EX_LAYERED) == 0)
             {
                 _opacityApplyDebug = DateTime.Now.ToString("HH:mm:ss.fff") + " early-return active=" + _focusOpacityActive + " compact=" + _compactWindow + " opacity=" + opacity + " ex=0x" + ex.ToString("X") + " hwnd=" + hwnd.ToInt64();
                 return;
@@ -2127,8 +2146,23 @@ namespace TarkovQuestOpsHelper
                 SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(ex | WS_EX_LAYERED));
                 SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
             }
-            bool attrOk = SetLayeredWindowAttributes(hwnd, 0, WindowOpacityAlpha(opacity), 0x00000002);
-            _opacityApplyDebug = DateTime.Now.ToString("HH:mm:ss.fff") + " apply active=" + _focusOpacityActive + " compact=" + _compactWindow + " opacity=" + opacity + " ex=0x" + ex.ToString("X") + " attrOk=" + attrOk + " err=" + Marshal.GetLastWin32Error() + " hwnd=" + hwnd.ToInt64();
+            ApplyLayeredAttributesLocked(hwnd);
+        }
+
+        public bool SetPureMapMode(bool active, out string error)
+        {
+            lock (_sync)
+            {
+                _pureMapMode = active;
+                IntPtr hwnd = _targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd) ? _targetHwnd : FindOverlayWindow();
+                if (hwnd != IntPtr.Zero)
+                {
+                    _targetHwnd = hwnd;
+                    ApplyWindowOpacityLocked(hwnd);
+                }
+            }
+            error = null;
+            return true;
         }
 
         public bool SetWindowOpacity(int opacity, out string error)
@@ -2158,6 +2192,7 @@ namespace TarkovQuestOpsHelper
             lock (_sync)
             {
                 _focusOpacityActive = active;
+                if (!active) _pureMapMode = false;
                 if (active && titlebarHeightPx > 0) _positioningClipTop = Math.Max(1, Math.Min(120, titlebarHeightPx));
                 IntPtr hwnd = _targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd) ? _targetHwnd : FindOverlayWindow();
                 if (hwnd != IntPtr.Zero)
@@ -2263,7 +2298,7 @@ namespace TarkovQuestOpsHelper
                     _lockedHwnd = hwnd;
                     _locked = true;
                     SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(ex | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE));
-                    SetLayeredWindowAttributes(hwnd, 0, WindowOpacityAlpha(_focusOpacityActive ? _windowOpacity : 100), 0x00000002);
+                    ApplyLayeredAttributesLocked(hwnd);
                     SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
                 }
             }
@@ -3693,6 +3728,10 @@ namespace TarkovQuestOpsHelper
                 string args = "--app=" + url
                     + " --user-data-dir=\"" + profile + "\""
                     + " --no-first-run --no-default-browser-check --disable-sync"
+                    // Software compositing keeps the native layered color-key
+                    // transparency working in pure-map mode (GPU/DirectComposition
+                    // surfaces ignore LWA_COLORKEY).
+                    + " --disable-gpu"
                     + " --disable-features=msEdgeFirstRunExperience,msEdgeSyncPromo,msEdgeOnRamp"
                     + " --disable-session-crashed-bubble --hide-crash-restore-bubble"
                     + " --window-size=" + w + "," + h
@@ -4086,6 +4125,7 @@ namespace TarkovQuestOpsHelper
                         st["keepTopmost"] = _ctx.KeepTopmost;
                         st["windowOpacity"] = _ctx.WindowOpacity;
                     st["windowOpacityActive"] = _ctx.WindowOpacityActive;
+                    st["pureMapMode"] = _ctx.PureMapMode;
                     st["windowBorderless"] = _ctx.WindowBorderless;
                         st["windowOpacityDebug"] = _ctx.WindowOpacityDebug;
                         st["timerTickCount"] = _ctx.TimerTickCount;
@@ -4543,7 +4583,27 @@ namespace TarkovQuestOpsHelper
                         catch (Exception ex) { opacityError = ex.Message; }
                         SendJson(stream, 200, new Dictionary<string, object> {
                             { "ok", opacityOk }, { "windowOpacity", _ctx.WindowOpacity },
-                            { "windowOpacityActive", _ctx.WindowOpacityActive }, { "windowBorderless", _ctx.WindowBorderless }, { "error", opacityError ?? "" }
+                            { "windowOpacityActive", _ctx.WindowOpacityActive }, { "windowBorderless", _ctx.WindowBorderless }, { "pureMapMode", _ctx.PureMapMode }, { "error", opacityError ?? "" }
+                        });
+                        return;
+                    }
+                    if (path == "/api/window-pure-map" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        bool pureOk = true;
+                        string pureError = "";
+                        try
+                        {
+                            string bodyText = Encoding.UTF8.GetString(body ?? new byte[0]);
+                            Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
+                            if (data == null || !data.ContainsKey("active")) throw new Exception("缺少 active");
+                            pureOk = _ctx.SetPureMapMode(Convert.ToBoolean(data["active"]), out pureError);
+                        }
+                        catch (Exception ex) { pureOk = false; pureError = ex.Message; }
+                        SendJson(stream, pureOk ? 200 : 400, new Dictionary<string, object> {
+                            { "ok", pureOk }, { "pureMapMode", _ctx.PureMapMode },
+                            { "windowOpacity", _ctx.WindowOpacity }, { "windowOpacityActive", _ctx.WindowOpacityActive },
+                            { "windowBorderless", _ctx.WindowBorderless }, { "error", pureError ?? "" }
                         });
                         return;
                     }
