@@ -55,6 +55,8 @@
     </div>
   </header>
 
+  <div id="path-health-banner" class="path-health-banner" hidden></div>
+
   <div class="helper-controls" id="helper-controls" hidden>
     <span class="helper-dot" id="helper-dot" title="已连接桌面悬浮窗助手"></span>
     <button type="button" class="helper-btn helper-shot-btn helper-shot-clear-btn" id="helper-shot-clear-btn" title="永久删除游戏截图目录里的全部截图，清空旧截图记录；不会影响任务进度" disabled>清空截图</button>
@@ -227,7 +229,7 @@
         <p class="eyebrow">UPDATE AVAILABLE</p>
         <h2 id="update-notice-title">发现新版本</h2>
       </div>
-      <button type="button" class="update-notice-x" data-update-dismiss aria-label="关闭更新通知" title="关闭此版本的更新通知">×</button>
+      <button type="button" class="update-notice-x" data-update-dismiss aria-label="暂不更新，下次启动再提醒" title="暂不更新，下次启动再提醒">×</button>
     </div>
     <div class="update-notice-version">
       <strong id="update-latest-version"></strong>
@@ -243,7 +245,7 @@
     <p id="update-error" class="update-notice-error" role="alert" hidden></p>
     <div class="update-notice-actions">
       <a id="update-release-link" class="ghost-btn update-release-link" target="_blank" rel="noopener noreferrer">GitHub 发布页</a>
-      <button type="button" class="ghost-btn" data-update-dismiss>关闭通知</button>
+      <button type="button" class="ghost-btn" data-update-dismiss>暂不更新</button>
       <button type="button" class="ghost-btn" id="update-install-btn" data-update-install="direct" title="只通过 GitHub 官方线路下载更新">GitHub 直接更新</button>
       <button type="button" class="primary-btn" id="update-install-mirror-btn" data-update-install="mirror" title="通过 jsDelivr 或 gh-proxy 镜像下载，不需要科学上网">镜像更新（无需科学上网）</button>
     </div>

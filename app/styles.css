@@ -1468,3 +1468,31 @@ a.raid-task-name:hover, a.raid-task-name:focus-visible { color: var(--amber-brig
   .tutorial-step { padding: 8px 8px; grid-template-columns: 21px minmax(0, 1fr); gap: 7px; }
   .tutorial-step-num { width: 20px; height: 20px; font-size: 10px; }
 }
+
+/* Startup path validation and path-card actions */
+.path-health-banner {
+  width: calc(100% - 32px); max-width: 1560px; margin: 10px auto 0; padding: 9px 16px;
+  display: flex; align-items: center; gap: 10px;
+  border: 1px solid rgba(197, 107, 93, .5); border-radius: 8px;
+  background: rgba(87, 35, 28, .34); color: #e4c0b1;
+  font-size: 12px; line-height: 1.5;
+}
+.path-health-banner[hidden] { display: none !important; }
+.path-health-banner > .ic { flex: 0 0 auto; color: #e39b80; font-size: 18px; }
+.path-health-copy { flex: 1 1 300px; min-width: 0; }
+.path-health-copy strong { color: #f0d6c6; }
+.path-health-action { flex: 0 0 auto; padding: 5px 10px !important; font-size: 11px !important; }
+body.raid-focus .path-health-banner { display: none !important; }
+.screenshot-settings-head { flex-wrap: wrap; }
+.path-settings-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.path-settings-actions .secondary-btn { padding: 6px 10px; font-size: 11px; }
+.path-check-modal { width: min(760px, 100%); }
+.path-check-body { display: grid; gap: 12px; }
+.path-check-body .screenshot-settings { margin-bottom: 0; }
+.path-check-note { margin: 0; }
+.path-check-note.is-warning { border-color: rgba(197, 107, 93, .4); background: rgba(197, 107, 93, .1); color: #e1b8aa; }
+@media (max-width: 680px) {
+  .path-health-banner { margin: 8px 12px 0; padding: 8px 10px; flex-wrap: wrap; align-items: flex-start; }
+  .path-health-copy { flex-basis: calc(100% - 30px); }
+  .path-health-action { margin-left: 28px; }
+}

@@ -108,26 +108,27 @@
         { title: '定时清理截图', text: '“定时清理”可以设为关闭、每 1 小时、每 6 小时、每 1 天或每 3 天。默认关闭，只清理游戏截图，不影响任务进度。' },
         { title: '清空截图', text: '“清空截图”会永久删除游戏截图目录里的全部截图，请谨慎使用。截图只用于底图定位与价格查询，不再用于识别任务。' }
       ],
-      tip: '底部工具栏只有在桌面助手已连接时显示。如果日志路径、截图目录或快捷键不正常，可到右上角“设置与进度”里检查或更改。'
+      tip: '底部工具栏只有在桌面助手已连接时显示。日志或截图路径异常时，可在启动路径检查里修复，也可到右上角“设置与进度”里用“自动识别路径 / 更改路径”处理。'
     },
     {
-      id: 'settings', nav: '更新、快捷键与备份', icon: 'shield',
-      title: '更新、快捷键与备份',
-      intro: '“设置与进度”窗口里放着自动更新、快捷键、截图目录和进度备份。任务状态全部由日志同步，不再需要填写档案。',
+      id: 'settings', nav: '路径、更新与备份', icon: 'shield',
+      title: '路径、更新与备份',
+      intro: '“设置与进度”窗口里放着游戏截图目录、游戏日志目录、自动更新、快捷键和进度备份。',
       image: 'settings',
-      imageAlt: '设置窗口中的版本更新、快捷键和游戏截图目录设置',
-      caption: '① 版本更新　② 快捷键与截图目录',
+      imageAlt: '设置窗口中的版本更新、游戏截图目录、游戏日志目录和快捷键设置',
+      caption: '① 版本更新　② 截图 / 日志路径　③ 快捷键设置',
       gallery: [
-        { image: 'settings', alt: '设置窗口上半部的版本更新、快捷键和游戏截图目录', caption: '① 版本更新　② 快捷键与截图目录' },
-        { image: 'backup', alt: '设置窗口底部的进度备份与迁移区域', caption: '③ 导出进度　④ 导入进度 / 清除当前模式进度' }
+        { image: 'settings', alt: '设置窗口上半部的版本更新、游戏截图目录、游戏日志目录和快捷键设置', caption: '① 版本更新　② 截图 / 日志路径　③ 快捷键设置' },
+        { image: 'backup', alt: '设置窗口底部的进度备份与迁移区域', caption: '④ 导出进度　⑤ 导入进度 / 清除当前模式进度' }
       ],
       steps: [
-        { title: '检查版本更新', text: '点“检查更新”。有新版本时会给出“GitHub 直接更新（官方线路）”和“镜像更新（无需科学上网）”两个选项，两种方式都会校验 SHA-256，可以自行选择。' },
-        { title: '改快捷键与截图目录', text: '展开“快捷键设置”可以改鼠标锁定 / 解锁的全局快捷键；“游戏截图目录”用于战局截图定位、清空截图与定时清理，不再用于识别任务。' },
+        { title: '检查版本更新', text: '点“检查更新”。有新版本时可选择“GitHub 直接更新（官方线路）”或“镜像更新（无需科学上网）”，两种方式都会校验 SHA-256。点“暂不更新”只会跳过本次运行，下次启动仍会提醒，不会永久忽略该版本。' },
+        { title: '自动识别或更改路径', text: '游戏截图目录和游戏日志目录各有“自动识别路径 / 更改路径”。启动时会自动检查两项目录；任一无效会弹出“启动路径检查”。自动识别或手动选择且两项都通过后，窗口自动关闭并恢复正常使用；仍有问题会继续提示。日志目录需包含 backend 与 push-notifications 日志。' },
+        { title: '改快捷键', text: '展开“快捷键设置”可以改鼠标锁定 / 解锁的全局快捷键；游戏截图目录用于战局定位、清空截图与定时清理，游戏日志目录用于自动同步任务状态。' },
         { title: '导出进度', text: '在“进度备份与迁移”点“导出进度”生成 JSON 备份，里面包含 PVP 和 PVE 两边的任务标记、携行勾选和日志同步记录。' },
         { title: '导入或清除进度', text: '换电脑时用“导入进度”恢复，导入会覆盖当前本机进度；“清除当前模式进度”只清除当前模式的任务状态和携行勾选，不会改动另一模式的进度。' }
       ],
-      tip: '进度保存在当前浏览器配置中。清理浏览器数据、换电脑或重置系统之前，建议先导出一份进度备份。'
+      tip: '路径修复后会自动保存。如果暂时关闭启动检查，顶部仍会显示“路径检查”提示条，可随时点“立即处理”。进度保存在当前浏览器配置中，换电脑前建议先导出备份。'
     }
   ];
 
@@ -314,6 +315,9 @@
     updateCheckStarted: false,
     updateChecking: false,
     updateInfo: null,
+    updateSkippedVersion: '',
+    pathCheckPrompted: false,
+    pathHealthRenderKey: '',
     updateInstalling: false,
     updatePollTimer: null,
     screenshotBusy: false,
@@ -623,6 +627,8 @@
     const mapDeck = $('#map-deck'); if (mapDeck) mapDeck.hidden = state.tab === 'maps';
     document.body.classList.toggle('raid-focus', !!ui.raidFocus);
     document.body.classList.toggle('raid-sidebar-collapsed', !!(ui.raidFocus && ui.raidSidebarCollapsed));
+    updatePathHealthUI();
+    maybePromptStartupPathCheck();
   }
   function renderMapRail() {
     const rail = $('#map-rail');
@@ -1341,13 +1347,76 @@
     const syncBtn = $('#helper-sync-btn');
     if (syncBtn) {
       const readLogs = !!ui.helper.readLogs;
-      const found = !!ui.helper.logPath;
-      syncBtn.innerHTML = `${icon('refresh')}<span>${readLogs ? (found ? '日志同步：开' : '日志同步：找不到日志') : '日志同步：关'}</span>`;
+      const found = !!ui.helper.logPath && ui.helper.logPathValid !== false;
+      syncBtn.innerHTML = `${icon('refresh')}<span>${readLogs ? (found ? '日志同步：开' : '日志同步：路径有问题') : '日志同步：关'}</span>`;
       syncBtn.setAttribute('aria-pressed', String(readLogs));
-      syncBtn.title = ui.helper.logError || (found ? `读取：${ui.helper.logPath}` : '没有找到 EFT 日志目录，可先启动一次游戏后重试助手');
+      syncBtn.title = ui.helper.logPathProblem || ui.helper.logError || (found ? `读取：${ui.helper.logPath}` : '没有找到可用的 EFT 日志目录，可在设置里识别或更改路径');
     }
     const dot = $('#helper-dot');
     if (dot) dot.title = `桌面悬浮窗助手已连接${ui.helper.logError ? ' · ' + ui.helper.logError : ''}`;
+  }
+  function pathHealthIssues(helper = ui.helper) {
+    const issues = [];
+    if (!helper) return issues;
+    if (!helper.screenshotDir || helper.screenshotDirExists === false) {
+      issues.push({ kind: 'screenshot', label: '游戏截图目录', message: helper.screenshotDirProblem || (helper.screenshotDir ? '目录不可用' : '尚未识别到游戏截图目录') });
+    }
+    if (!helper.logPath || helper.logPathValid === false) {
+      issues.push({ kind: 'log', label: '游戏日志目录', message: helper.logPathProblem || (helper.logPath ? '目录不可用' : '尚未识别到游戏日志目录') });
+    }
+    return issues;
+  }
+  function updatePathHealthUI() {
+    const banner = $('#path-health-banner');
+    if (!banner) return;
+    const issues = pathHealthIssues();
+    const show = issues.length > 0 && !ui.raidFocus;
+    const key = show ? issues.map(item => item.kind + ':' + item.message).join('|') : '';
+    if (ui.pathHealthRenderKey === key) return;
+    ui.pathHealthRenderKey = key;
+    if (!show) { banner.hidden = true; banner.innerHTML = ''; return; }
+    banner.hidden = false;
+    banner.innerHTML = `${icon('alert')}<span class="path-health-copy"><strong>路径检查：</strong>${esc(issues.map(item => item.label + ' · ' + item.message).join('；'))}</span><button type="button" class="ghost-btn path-health-action" data-open-path-check>立即处理</button>`;
+  }
+  function openPathCheckModal() {
+    ui.lastFocus = document.activeElement;
+    ui.modal = 'pathCheck';
+    renderModal();
+    const first = $('.path-check-modal .modal-close, .path-check-modal [data-path-recheck]');
+    if (first) first.focus({ preventScroll: true });
+  }
+  function maybePromptStartupPathCheck() {
+    if (ui.pathCheckPrompted || !helperAvailable()) return;
+    if (ui.raidFocus) return;
+    if (!pathHealthIssues().length) return;
+    ui.pathCheckPrompted = true;
+    openPathCheckModal();
+  }
+  function renderPathCheckModal(root) {
+    const issues = pathHealthIssues();
+    const count = issues.length;
+    root.innerHTML = `<div class="modal-backdrop">
+      <div class="modal-card path-check-modal" role="dialog" aria-modal="true" aria-labelledby="path-check-title">
+        <div class="modal-head">
+          <div>
+            <p class="eyebrow">STARTUP PATH CHECK</p>
+            <h2 id="path-check-title">启动路径检查</h2>
+            <p>${count ? '发现 ' + count + ' 项路径需要处理；修正并检查通过后即可正常使用。' : '游戏截图目录和游戏日志目录都已识别通过，可以正常使用。'}</p>
+          </div>
+          <button type="button" class="modal-close" data-close-modal aria-label="关闭路径检查">${icon('x')}</button>
+        </div>
+        <div class="modal-body path-check-body">
+          <div class="modal-note path-check-note${count ? ' is-warning' : ''}">${icon(count ? 'alert' : 'check')}<span>${count ? '可以点下面的“自动识别路径”重新扫描；仍找不到时，点“更改路径”手动选择。每改一次都会重新检查，两项都有效后窗口会自动关闭。' : '两个路径都有效，可以正常使用。关闭本窗口后仍可到“设置”里随时更改。'}</span></div>
+          ${renderPathSettingsHtml('screenshot')}
+          ${renderPathSettingsHtml('log')}
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="secondary-btn" data-path-recheck>重新检查</button>
+          <button type="button" class="primary-btn" data-close-modal>${count ? '先进入工具' : '进入工具'}</button>
+        </div>
+      </div>
+    </div>`;
+    document.body.classList.add('modal-open');
   }
   async function refreshHelperStatus() {
     if (!helperAvailable()) return;
@@ -1355,7 +1424,7 @@
       const res = await fetch('/api/status', { cache: 'no-store' });
       if (!res.ok) return;
       const st = await res.json();
-      if (st && st.helper) { ui.helper = st; updateHelperUI(); handleLiveMapStatus(st.liveMap); }
+      if (st && st.helper) { ui.helper = st; updateHelperUI(); handleLiveMapStatus(st.liveMap); updatePathHealthUI(); }
     } catch (err) { /* helper temporarily unavailable */ }
   }
   function normalizeSearchText(value) {
@@ -1665,38 +1734,51 @@
       refreshHelperStatus();
     }
   }
-  async function changeScreenshotDirectoryFromSettings() {
-    if (!helperAvailable()) { showToast('桌面悬浮窗助手没有连接，无法更改截图目录。', { type: 'danger', duration: 5500 }); return; }
-    if (ui.helper && ui.helper.screenshotActive) { showToast('请先点“停止截图”，再更改截图目录。', { type: 'danger', duration: 5200 }); return; }
-    const btn = $('[data-select-screenshot-dir]');
-    const result = $('[data-screenshot-dir-result]');
-    if (btn) btn.disabled = true;
-    if (result) { result.hidden = false; result.textContent = '请在弹出的窗口中选择游戏截图目录…'; }
+  async function performPathAction(action, kind) {
+    const isLog = kind === 'log';
+    if (!helperAvailable()) { showToast('桌面悬浮窗助手没有连接，无法修改路径。', { type: 'danger', duration: 5500 }); return; }
+    const card = document.querySelector('[data-path-card="' + kind + '"]');
+    const result = card ? card.querySelector('.screenshot-dir-result') : null;
+    const buttons = card ? Array.from(card.querySelectorAll('button')) : [];
+    buttons.forEach(btn => { btn.disabled = true; });
+    const actionName = action === 'auto' ? '自动识别路径' : '更改路径';
+    if (result) {
+      result.hidden = false;
+      result.textContent = action === 'auto' ? '正在自动识别路径…' : '请在弹出的窗口中选择' + (isLog ? '游戏日志目录' : '游戏截图目录') + '…';
+    }
     try {
-      const res = await fetch('/api/screenshot/select-dir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const url = action === 'auto'
+        ? (isLog ? '/api/logs/auto-detect' : '/api/screenshot/auto-detect')
+        : (isLog ? '/api/logs/select-dir' : '/api/screenshot/select-dir');
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) throw new Error((data && data.error) || '更改截图目录失败');
-      if (ui.helper) {
-        if (data.dir) ui.helper.screenshotDir = data.dir;
-        ui.helper.screenshotDirExists = data.dirExists !== false;
+      if (!res.ok || data.ok === false) throw new Error((data && data.error) || actionName + '失败');
+      await refreshHelperStatus();
+      updatePathHealthUI();
+      if (ui.modal === 'pathCheck') {
+        if (!pathHealthIssues().length) {
+          closeModal();
+          showToast('路径检查通过，可以正常使用', { type: 'success', duration: 5500 });
+          return;
+        }
+        renderModal();
+        showToast(action === 'auto' ? '仍未识别到全部路径，请点“更改路径”手动选择' : '路径仍有问题，请重新检查', { type: 'danger', duration: 6500 });
+        return;
       }
-      const dirEl = $('.screenshot-dir-path'); if (dirEl && data.dir) dirEl.textContent = data.dir;
-      const stateEl = $('.screenshot-dir-state'); if (stateEl) stateEl.textContent = data.dirExists === false ? '目录不可用' : '目录有效';
-      const wrap = $('.screenshot-settings'); if (wrap) wrap.classList.toggle('is-invalid', data.dirExists === false);
-      if (result) {
-        result.hidden = false;
-        result.textContent = data.changed ? '截图目录已更新：' + data.dir : '截图目录未更改，当前仍为：' + (data.dir || '');
-      }
-      if (data.changed) {
-    showToast('游戏截图目录已更新。战局内新截图会使用新的目录定位。', { type: 'success', duration: 5000 });
-        refreshHelperStatus();
-      }
+      if (ui.modal === 'profile') renderModal();
+      const currentPath = isLog ? (data.logPath || '') : (data.dir || '');
+      let message;
+      if (data.changed) message = (isLog ? '游戏日志路径已更新：' : '游戏截图路径已更新：') + currentPath;
+      else if (action === 'auto') message = '自动识别成功，当前路径：' + currentPath;
+      else message = '路径未更改，当前仍为：' + currentPath;
+      showToast(message, { type: 'success', duration: 5500 });
     } catch (err) {
-      const msg = err && err.message ? err.message : err;
-      if (result) { result.hidden = false; result.textContent = '更改截图目录失败：' + msg; }
-      showToast('更改截图目录失败：' + msg, { type: 'danger', duration: 6500 });
+      const message = err && err.message ? err.message : String(err);
+      if (ui.modal === 'pathCheck') renderModal();
+      else if (result) { result.hidden = false; result.textContent = actionName + '失败：' + message; }
+      showToast(actionName + '失败：' + message, { type: 'danger', duration: 6500 });
     } finally {
-      if (btn) btn.disabled = !helperAvailable() || !!(ui.helper && ui.helper.screenshotActive);
+      buttons.forEach(btn => { if (document.contains(btn)) btn.disabled = false; });
     }
   }
   async function changeAutoCleanSetting(rawValue) {
@@ -1852,6 +1934,8 @@
       document.body.classList.add('helper-mode');
       updateHelperUI();
       handleLiveMapStatus(st.liveMap);
+      updatePathHealthUI();
+      maybePromptStartupPathCheck();
       try {
         if (!sessionStorage.getItem('tqo-helper-hint')) {
           sessionStorage.setItem('tqo-helper-hint', '1');
@@ -2181,13 +2265,12 @@
   }
   function dismissUpdateNotice() {
     if (ui.updateInstalling) return;
-    if (ui.updateInfo && ui.updateInfo.latestVersion) {
-      try { localStorage.setItem(UPDATE_DISMISS_KEY, String(ui.updateInfo.latestVersion)); } catch (err) {}
-    }
+    try { localStorage.removeItem(UPDATE_DISMISS_KEY); } catch (err) {}
+    ui.updateSkippedVersion = ui.updateInfo && ui.updateInfo.latestVersion ? String(ui.updateInfo.latestVersion) : '';
     const label = updateVersionLabel(ui.updateInfo && ui.updateInfo.latestVersion);
     hideUpdateNotice();
     const result = $('[data-update-check-result]');
-    if (result) { result.hidden = false; result.textContent = '已关闭 ' + label + ' 的更新通知（此版本不再自动提醒）。'; }
+    if (result) { result.hidden = false; result.textContent = '本次运行暂不更新 ' + label + '，下次启动会再次提醒。'; }
   }
   async function checkForUpdates(manual) {
     if (ui.updateChecking) return;
@@ -2205,9 +2288,7 @@
       if (data.updateAvailable) {
         if (result) result.textContent = '发现新版本 ' + updateVersionLabel(data.latestVersion) + '。';
         if (manual) { showUpdateNotice(data); return; }
-        let dismissed = '';
-        try { dismissed = localStorage.getItem(UPDATE_DISMISS_KEY) || ''; } catch (err) {}
-        if (String(dismissed) !== String(data.latestVersion)) showUpdateNotice(data);
+        if (String(ui.updateSkippedVersion) !== String(data.latestVersion)) showUpdateNotice(data);
       } else if (result) {
         result.textContent = '已是最新版本 ' + updateVersionLabel(data.currentVersion) + '。';
       }
@@ -2343,29 +2424,48 @@
         <div><strong>版本更新</strong> · <span>当前版本 ${esc(version)}</span></div>
         <button type="button" class="secondary-btn" data-update-check>检查更新</button>
       </div>
-      <p class="field-hint">启动时自动检查 GitHub Releases；发现新版本会提醒你选择“GitHub 直接更新”“镜像更新（无需科学上网）”或关闭通知。更新包会校验 SHA-256，下载完成后自动重启。</p>
+      <p class="field-hint">启动时自动检查 GitHub Releases；发现新版本会提醒你选择“GitHub 直接更新”“镜像更新（无需科学上网）”或“暂不更新”。暂不更新只跳过本次运行，下次启动会再次提醒。更新包会校验 SHA-256，下载完成后自动重启。</p>
       <p class="update-check-result" data-update-check-result hidden></p>
     </div>`;
   }
 
-  function renderScreenshotSettingsHtml() {
+  function renderPathSettingsHtml(kind) {
+    const isLog = kind === 'log';
     const helper = ui.helper;
-    const dir = helper && helper.screenshotDir ? String(helper.screenshotDir) : '';
+    const dir = helper && helper[isLog ? 'logPath' : 'screenshotDir'] ? String(helper[isLog ? 'logPath' : 'screenshotDir']) : '';
     const connected = !!helper;
-    const exists = connected && !!dir && helper.screenshotDirExists !== false;
+    const exists = connected && !!dir && (isLog ? helper.logPathValid !== false : helper.screenshotDirExists !== false);
     const disabled = !connected;
     const stateText = !connected ? '未连接助手' : (exists ? '目录有效' : '目录不可用');
-    const buttonTitle = '打开目录选择窗口，重新设置游戏截图保存位置';
-    return `<div class="screenshot-settings${connected && exists ? '' : (connected ? ' is-invalid' : '')}">
+    const problem = isLog ? (helper && (helper.logPathProblem || helper.logError)) || '' : (helper && helper.screenshotDirProblem) || '';
+    const resultClass = isLog ? 'log-dir-result' : 'screenshot-dir-result';
+    const resultAttr = isLog ? 'data-log-dir-result' : 'data-screenshot-dir-result';
+    const stateClass = isLog ? 'log-dir-state' : 'screenshot-dir-state';
+    const label = isLog ? '游戏日志目录' : '游戏截图目录';
+    const emptyText = isLog ? '尚未识别到游戏日志目录' : '尚未设置游戏截图目录';
+    const hint = isLog
+      ? '从本目录读取游戏日志并自动同步任务状态。'
+      : '这里读取游戏内用截图按键保存的带坐标原图，用于战局定位；清空截图和定时清理也使用这个目录。';
+    const hintMore = connected && !exists
+      ? '当前路径不可用' + (problem ? '：' + esc(problem) : '') + '，请点“自动识别路径”或“更改路径”修复。'
+      : '如果路径不对或文件夹被移动，可点“自动识别路径”或“更改路径”。';
+    const autoAttr = isLog ? 'data-auto-log-dir' : 'data-auto-screenshot-dir';
+    const selectAttr = isLog ? 'data-select-log-dir' : 'data-select-screenshot-dir';
+    return `<div class="${isLog ? 'log-settings' : 'screenshot-settings'} screenshot-settings${connected && exists ? '' : (connected ? ' is-invalid' : '')}" data-path-card="${kind}">
       <div class="screenshot-settings-head">
-        <div><strong>游戏截图目录</strong> · <span class="screenshot-dir-state">${esc(stateText)}</span></div>
-        <button type="button" class="secondary-btn" data-select-screenshot-dir ${disabled ? 'disabled' : ''} title="${esc(buttonTitle)}">更改目录</button>
+        <div><strong>${label}</strong> · <span class="${stateClass}">${esc(stateText)}</span></div>
+        <div class="path-settings-actions">
+          <button type="button" class="secondary-btn" ${autoAttr} ${disabled ? 'disabled' : ''} title="自动扫描并识别${isLog ? '游戏日志' : '游戏截图'}保存位置">自动识别路径</button>
+          <button type="button" class="secondary-btn" ${selectAttr} ${disabled ? 'disabled' : ''} title="打开目录选择窗口，重新设置${label}">更改路径</button>
+        </div>
       </div>
-      <div class="screenshot-dir-path">${esc(dir || '尚未设置截图目录')}</div>
-      <p class="field-hint">这里读取游戏内用截图按键保存的带坐标原图，用于战局定位；清空截图和定时清理也使用这个目录。${connected && exists ? '如果路径不对或文件夹被移动，点“更改目录”重新选择。' : '当前目录不可用，请点“更改目录”重新选择游戏截图保存位置。'}</p>
-      <p class="screenshot-dir-result" data-screenshot-dir-result hidden></p>
+      <div class="screenshot-dir-path ${isLog ? 'log-dir-path' : 'screenshot-dir-path'}">${esc(dir || emptyText)}</div>
+      <p class="field-hint">${hint}${hintMore}</p>
+      <p class="${resultClass} screenshot-dir-result" ${resultAttr} hidden></p>
     </div>`;
   }
+  function renderScreenshotSettingsHtml() { return renderPathSettingsHtml('screenshot'); }
+  function renderLogSettingsHtml() { return renderPathSettingsHtml('log'); }
 
   async function saveHotkeyFromForm(useDefault, action) {
     const bindingName = HOTKEY_BINDINGS[action] ? action : 'lock';
@@ -2557,10 +2657,12 @@
       return;
     }
     if (ui.modal === 'tutorial') { renderTutorialModal(root); return; }
+    if (ui.modal === 'pathCheck') { renderPathCheckModal(root); return; }
     if (ui.modal === 'shotBatches') { renderShotBatchesModal(root); return; }
     const mode = currentMode();
     const hotkeySettingsHtml = renderHotkeySettingsHtml();
     const screenshotSettingsHtml = renderScreenshotSettingsHtml();
+    const logSettingsHtml = renderLogSettingsHtml();
     const updateSettingsHtml = renderUpdateSettingsHtml();
     root.innerHTML = `<div class="modal-backdrop">
       <div class="modal-card profile-modal" role="dialog" aria-modal="true" aria-label="设置与进度">
@@ -2575,6 +2677,7 @@
           <div class="modal-body">
             ${hotkeySettingsHtml}
             ${screenshotSettingsHtml}
+            ${logSettingsHtml}
             ${updateSettingsHtml}
             <div class="modal-note">${icon('info')}<span>任务状态由本地游戏日志自动同步：已完成、已接取 / 进行中、已失败。截图只用于战局定位和价格查询，不再用于识别任务。角色等级、阵营、商人等级与声望只作为任务资料，不再需要手动填写；“前置已满足”只按前置任务判断。</span></div>
             <div class="modal-divider"></div>
@@ -3754,7 +3857,23 @@
         return;
       }
       if (e.target.closest('#helper-shot-clear-btn')) { helperClearScreenshots(); return; }
-      if (e.target.closest('[data-select-screenshot-dir]')) { changeScreenshotDirectoryFromSettings(); return; }
+      if (e.target.closest('[data-select-screenshot-dir]')) { performPathAction('select', 'screenshot'); return; }
+      if (e.target.closest('[data-auto-screenshot-dir]')) { performPathAction('auto', 'screenshot'); return; }
+      if (e.target.closest('[data-select-log-dir]')) { performPathAction('select', 'log'); return; }
+      if (e.target.closest('[data-auto-log-dir]')) { performPathAction('auto', 'log'); return; }
+      if (e.target.closest('[data-open-path-check]')) { openPathCheckModal(); return; }
+      if (e.target.closest('[data-path-recheck]')) {
+        refreshHelperStatus().then(() => {
+          updatePathHealthUI();
+          if (ui.modal === 'pathCheck') {
+            if (!pathHealthIssues().length) {
+              closeModal();
+              showToast('路径检查通过，可以正常使用', { type: 'success', duration: 5500 });
+            } else renderModal();
+          }
+        });
+        return;
+      }
       if (e.target.closest('#helper-lock-btn')) { helperLock(); return; }
       if (e.target.closest('#helper-sync-btn')) { helperToggleSync(); return; }
       const openTaskEl = e.target.closest('[data-open-task]');

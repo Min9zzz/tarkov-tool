@@ -1090,6 +1090,153 @@ namespace TarkovQuestOpsHelper
             }
         }
 
+        public string ScreenshotDirProblem
+        {
+            get
+            {
+                string dir = _shotDir;
+                if (string.IsNullOrWhiteSpace(dir)) return "尚未设置游戏截图目录";
+                try
+                {
+                    if (!Directory.Exists(dir)) return "目录不存在或不可用：" + dir;
+                }
+                catch (Exception ex) { return "无法访问截图目录：" + ex.Message; }
+                return "";
+            }
+        }
+
+        public bool ScreenshotDirValid { get { return string.IsNullOrEmpty(ScreenshotDirProblem); } }
+
+        private static string DescribeLogsDirectoryProblem(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return "尚未识别到游戏日志目录";
+            string full;
+            try { full = Path.GetFullPath(path.Trim().Trim('"')); }
+            catch (Exception ex) { return "日志路径无效：" + ex.Message; }
+            try
+            {
+                if (!Directory.Exists(full)) return "目录不存在：" + full;
+            }
+            catch (Exception ex) { return "无法访问日志目录：" + ex.Message; }
+            try
+            {
+                bool hasBackend = false, hasPush = false;
+                foreach (string file in Directory.EnumerateFiles(full, "*.log", SearchOption.AllDirectories))
+                {
+                    string name = Path.GetFileName(file);
+                    if (name.IndexOf("backend", StringComparison.OrdinalIgnoreCase) >= 0) hasBackend = true;
+                    if (name.IndexOf("push-notifications", StringComparison.OrdinalIgnoreCase) >= 0) hasPush = true;
+                    if (hasBackend && hasPush) break;
+                }
+                if (!hasBackend && !hasPush) return "目录里没有找到 EFT 日志文件（backend / push-notifications）";
+                if (!hasBackend) return "目录里没有找到 backend 日志";
+                if (!hasPush) return "目录里没有找到 push-notifications 日志";
+                return "";
+            }
+            catch (Exception ex) { return "无法读取日志目录：" + ex.Message; }
+        }
+
+        public string LogsPathProblem { get { return DescribeLogsDirectoryProblem(LogsPath); } }
+        public bool LogsPathValid { get { return string.IsNullOrEmpty(LogsPathProblem); } }
+
+        private static string NormalizeSelectedLogsPath(string path, out string error)
+        {
+            error = null;
+            if (string.IsNullOrWhiteSpace(path)) { error = "请选择或输入游戏日志目录。"; return ""; }
+            string full;
+            try { full = Path.GetFullPath(path.Trim().Trim('"')); }
+            catch (Exception ex) { error = "日志目录路径无效：" + ex.Message; return ""; }
+            try
+            {
+                if (!Directory.Exists(full)) { error = "选择的日志目录不存在：" + full; return ""; }
+                string[] nested = new string[]
+                {
+                    Path.Combine(full, "build", "Logs"),
+                    Path.Combine(full, "Logs"),
+                    Path.Combine(full, "Escape from Tarkov", "build", "Logs"),
+                    Path.Combine(full, "Escape from Tarkov", "Logs")
+                };
+                foreach (string candidate in nested)
+                {
+                    try { if (Directory.Exists(candidate)) { full = Path.GetFullPath(candidate); break; } }
+                    catch { }
+                }
+            }
+            catch (Exception ex) { error = "日志目录路径无效：" + ex.Message; return ""; }
+            string problem = DescribeLogsDirectoryProblem(full);
+            if (!string.IsNullOrEmpty(problem)) { error = problem; return ""; }
+            return full;
+        }
+
+        private bool SetLogsDirectory(string full, string source, out string error)
+        {
+            error = null;
+            if (_watcher == null) { error = "日志监视器尚未启动。"; return false; }
+            if (_config == null) { error = "配置尚未加载。"; return false; }
+            string problem = DescribeLogsDirectoryProblem(full);
+            if (!string.IsNullOrEmpty(problem)) { error = problem; return false; }
+            string previous = _watcher.LogsPath;
+            _watcher.SetLogsPath(full);
+            _config.LogsPath = full;
+            ConfigStore.Save(_config);
+            HelperLog.Write("Logs directory changed from=" + (previous ?? "") + " to=" + full + ", source=" + source);
+            return true;
+        }
+
+        public bool AutoDetectLogsFolder(out string error)
+        {
+            error = null;
+            string detected;
+            try { detected = LogWatcher.DetectLogsPath(); }
+            catch (Exception ex) { error = "自动识别日志目录失败：" + ex.Message; return false; }
+            if (string.IsNullOrWhiteSpace(detected))
+            {
+                error = "未自动识别到游戏日志目录，请点“更改路径”选择 Escape from Tarkov 的 build\\Logs 或 Logs 目录。";
+                return false;
+            }
+            string localError;
+            string full = NormalizeSelectedLogsPath(detected, out localError);
+            if (!string.IsNullOrEmpty(localError)) { error = "自动识别到的日志目录不可用：" + localError; return false; }
+            return SetLogsDirectory(full, "auto-detect", out error);
+        }
+
+        public bool AutoDetectScreenshotDirectory(out string error)
+        {
+            error = null;
+            try
+            {
+                lock (_shotSync)
+                {
+                    if (_shotActive) { error = "正在监听截图，请先停止截图。"; return false; }
+                }
+                string detected = DetectScreenshotDirectoryFallback();
+                string full = "";
+                if (!string.IsNullOrWhiteSpace(detected))
+                {
+                    try { full = Path.GetFullPath(detected.Trim().Trim('"')); }
+                    catch { full = ""; }
+                }
+                if (string.IsNullOrEmpty(full) || !Directory.Exists(full))
+                {
+                    error = "未自动识别到游戏截图目录，请点“更改路径”选择 Screenshots 目录。";
+                    return false;
+                }
+                lock (_shotSync)
+                {
+                    if (_shotActive) { error = "正在监听截图，请先停止截图。"; return false; }
+                    string previous = _shotDir ?? "";
+                    _shotDir = full;
+                    _shotDirFromEnv = false;
+                    _shotBaseline = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    _config.ScreenshotDir = full;
+                    ConfigStore.Save(_config);
+                    HelperLog.Write("Screenshot directory auto-detected from=" + previous + " to=" + full);
+                }
+                return true;
+            }
+            catch (Exception ex) { error = "自动识别截图目录失败：" + ex.Message; return false; }
+        }
+
         public bool AutoCleanScreenshots
         {
             get { lock (_shotSync) { return _config != null && _config.AutoCleanScreenshots; } }
@@ -1181,6 +1328,49 @@ namespace TarkovQuestOpsHelper
             catch (Exception ex)
             {
                 error = "无法更改截图目录：" + ex.Message;
+                return false;
+            }
+            return string.IsNullOrEmpty(error);
+        }
+
+        public bool SelectLogsFolderFromSettings(out string error)
+        {
+            error = null;
+            string localError = null;
+            try
+            {
+                if (_ui == null || _ui.IsDisposed)
+                {
+                    error = "助手界面不可用，无法打开目录选择窗口。";
+                    return false;
+                }
+                _ui.Invoke((Action)delegate
+                {
+                    try
+                    {
+                        using (FolderBrowserDialog dialog = new FolderBrowserDialog())
+                        {
+                            dialog.Description = "选择 Escape from Tarkov 的 Logs 目录（通常为 ...\\build\\Logs 或 ...\\Escape From Tarkov\\Logs）";
+                            dialog.ShowNewFolderButton = false;
+                            try
+                            {
+                                string current = LogsPath;
+                                if (!string.IsNullOrEmpty(current) && Directory.Exists(current)) dialog.SelectedPath = current;
+                            }
+                            catch { }
+                            if (dialog.ShowDialog() != DialogResult.OK) return;
+                            string full = NormalizeSelectedLogsPath(dialog.SelectedPath, out localError);
+                            if (!string.IsNullOrEmpty(localError)) return;
+                            SetLogsDirectory(full, "dialog", out localError);
+                        }
+                    }
+                    catch (Exception ex) { localError = "更改日志目录失败：" + ex.Message; }
+                });
+                error = localError;
+            }
+            catch (Exception ex)
+            {
+                error = "无法更改日志目录：" + ex.Message;
                 return false;
             }
             return string.IsNullOrEmpty(error);
@@ -3721,6 +3911,8 @@ namespace TarkovQuestOpsHelper
                         st["readLogs"] = _ctx.ReadLogs;
                         st["logPath"] = _ctx.LogsPath;
                         st["logError"] = _ctx.LogsError;
+                        st["logPathValid"] = _ctx.LogsPathValid;
+                        st["logPathProblem"] = _ctx.LogsPathProblem;
                         st["hotkeyOk"] = _ctx.HotkeyOk;
                         st["hotkey"] = _ctx.HotkeyText;
                         st["hotkeyModifiers"] = _ctx.HotkeyModifiers;
@@ -3735,6 +3927,8 @@ namespace TarkovQuestOpsHelper
                         st["gameFound"] = HelperContext.FindGameWindow() != IntPtr.Zero;
                         st["screenshotDir"] = _ctx.ScreenshotDir;
                         st["screenshotDirExists"] = _ctx.ScreenshotDirExists;
+                        st["screenshotDirValid"] = _ctx.ScreenshotDirValid;
+                        st["screenshotDirProblem"] = _ctx.ScreenshotDirProblem;
                         st["autoCleanScreenshots"] = _ctx.AutoCleanScreenshots;
                         st["autoCleanIntervalSeconds"] = _ctx.AutoCleanIntervalSeconds;
                         st["autoCleanNextRunUtc"] = _ctx.AutoCleanNextRunUtc;
@@ -3930,6 +4124,49 @@ namespace TarkovQuestOpsHelper
                         SendJson(stream, 200, new Dictionary<string, object> {
                             { "ok", selectedOk }, { "changed", changed }, { "dir", after },
                             { "dirExists", _ctx.ScreenshotDirExists }, { "error", selectError ?? "" }
+                        });
+                        return;
+                    }
+                    if (path == "/api/screenshot/auto-detect" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string before = _ctx.ScreenshotDir ?? "";
+                        string detectError;
+                        bool detectedOk = _ctx.AutoDetectScreenshotDirectory(out detectError);
+                        string after = _ctx.ScreenshotDir ?? "";
+                        bool changed = detectedOk && !string.Equals(before.TrimEnd('\\'), after.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+                        SendJson(stream, 200, new Dictionary<string, object> {
+                            { "ok", detectedOk }, { "changed", changed }, { "dir", after },
+                            { "dirExists", _ctx.ScreenshotDirExists }, { "dirValid", _ctx.ScreenshotDirValid },
+                            { "problem", _ctx.ScreenshotDirProblem }, { "error", detectError ?? "" }
+                        });
+                        return;
+                    }
+                    if (path == "/api/logs/select-dir" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string before = _ctx.LogsPath ?? "";
+                        string selectError;
+                        bool selectedOk = _ctx.SelectLogsFolderFromSettings(out selectError);
+                        string after = _ctx.LogsPath ?? "";
+                        bool changed = selectedOk && !string.Equals(before.TrimEnd('\\'), after.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+                        SendJson(stream, 200, new Dictionary<string, object> {
+                            { "ok", selectedOk }, { "changed", changed }, { "logPath", after },
+                            { "logPathValid", _ctx.LogsPathValid }, { "logPathProblem", _ctx.LogsPathProblem }, { "error", selectError ?? "" }
+                        });
+                        return;
+                    }
+                    if (path == "/api/logs/auto-detect" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        string before = _ctx.LogsPath ?? "";
+                        string detectError;
+                        bool detectedOk = _ctx.AutoDetectLogsFolder(out detectError);
+                        string after = _ctx.LogsPath ?? "";
+                        bool changed = detectedOk && !string.Equals(before.TrimEnd('\\'), after.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+                        SendJson(stream, 200, new Dictionary<string, object> {
+                            { "ok", detectedOk }, { "changed", changed }, { "logPath", after },
+                            { "logPathValid", _ctx.LogsPathValid }, { "logPathProblem", _ctx.LogsPathProblem }, { "error", detectError ?? "" }
                         });
                         return;
                     }
