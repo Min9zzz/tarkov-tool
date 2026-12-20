@@ -616,6 +616,7 @@ namespace TarkovQuestOpsHelper
         public string file = "";
         public string capturedAt = "";
         public string mapId = "";
+        public string raidId = "";
         public double x, y, z, heading;
         public string error = "";
     }
@@ -2658,9 +2659,22 @@ namespace TarkovQuestOpsHelper
                 LiveMapSnapshot current = _liveMapSnapshot;
                 if (current != null && !current.hasFix && current.reason == "raid-started" && current.mapId == mapId) return;
             }
-            SetLiveMapSnapshot(new LiveMapSnapshot { hasFix = false, reason = "raid-started", mapId = mapId });
+            string logsRoot = _watcher != null ? _watcher.LogsPath : "";
+            SetLiveMapSnapshot(new LiveMapSnapshot { hasFix = false, reason = "raid-started", mapId = mapId, raidId = CurrentRaidId(logsRoot, mapId) });
             HelperLog.Write("Live raid started, map=" + mapId + ", source=" + source);
             SetCompactWindowForRaid(true, "raid-start");
+        }
+
+        private string CurrentRaidId(string logsRoot, string mapId)
+        {
+            if (string.IsNullOrEmpty(mapId)) return "";
+            try
+            {
+                DateTime? start = RaidMapDetector.LastRaidStartUtc(logsRoot);
+                if (start.HasValue) return "raid:" + start.Value.Ticks.ToString(CultureInfo.InvariantCulture) + ":" + mapId;
+            }
+            catch { }
+            return "";
         }
 
         private void MarkRaidEndedFromLog(string source)
@@ -2751,6 +2765,7 @@ namespace TarkovQuestOpsHelper
                 snap.hasFix = true;
                 snap.mapId = mapId;
                 snap.reason = "screenshot";
+                snap.raidId = CurrentRaidId(logsRoot, mapId);
             }
             else
             {
@@ -2962,6 +2977,7 @@ namespace TarkovQuestOpsHelper
                 d["reason"] = snap.reason ?? "";
                 d["error"] = snap.error ?? "";
                 if (!string.IsNullOrEmpty(snap.mapId)) d["mapId"] = snap.mapId;
+                if (!string.IsNullOrEmpty(snap.raidId)) d["raidId"] = snap.raidId;
                 if (!string.IsNullOrEmpty(snap.file))
                 {
                     d["file"] = snap.file;

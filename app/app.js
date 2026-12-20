@@ -11,6 +11,7 @@
   const MODE_LABELS = { pvp: 'PVP', pve: 'PVE' };
   const STORAGE_KEY = 'tarkov-quest-ops-v1';
   const MAP_LABEL_STORAGE_KEY = 'tarkov-quest-ops-map-labels-v1';
+  const RAID_AUTO_FOCUS_STORAGE_KEY = 'tarkov-quest-ops-raid-auto-focus-v1';
   const FOCUS_LIST_AUTO_COLLAPSE_MS = 3000;
   const MAP_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m]));
   const MAP_NAME_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m.n]));
@@ -86,14 +87,15 @@
       intro: '用交互地图查点位、任务标注和撤离点；进战局后，用游戏截图识别当前位置与朝向。',
       image: 'maps',
       imageAlt: '全地图页面的地图与楼层选择、标注筛选和任务筛选',
-      caption: '① 地图与楼层　② 搜索与标注筛选　③ 进入战局后使用游戏内截图按键',
+      caption: '① 地图与楼层　② 搜索与标注筛选　③ 进入战局后使用游戏内截图按键　④ 手动切换定位模式',
       steps: [
         { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮缩放。点击带任务关联的标记会直接打开对应任务 Wiki；点击其他标注查看详情。' },
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。当前任务筛选只过滤任务类标注。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
-        { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' }
+        { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
+        { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。定位模式左侧点“常规”（任务列表收起时在左侧底部也有“常规”），或按 Esc，即可返回完整界面。手动进入只切换界面，不会生成玩家位置。' }
       ],
-      tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度。'
+      tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度；顶栏“定位模式”可手动进入，左侧“常规”可随时返回。'
     },
     {
       id: 'helper', nav: '日志同步与悬浮窗', icon: 'refresh',
@@ -345,6 +347,12 @@
     playerFix: null,
     liveMapSession: '',
     liveMapHandledSeq: 0,
+    liveRaidId: '',
+    autoFocusedRaidId: '',
+    autoFocusSuppressedRaidId: (() => {
+      try { return localStorage.getItem(RAID_AUTO_FOCUS_STORAGE_KEY) || ''; }
+      catch (err) { return ''; }
+    })(),
     raidFocus: false,
     raidFocusMapKey: '',
     raidFocusTaskIds: [],
@@ -3723,6 +3731,17 @@
     showToast('已进入战局 · ' + map.name + '；用游戏设置的截图按键截图显示人物位置', { type: 'success', icon: 'map', duration: 3800 });
     return true;
   }
+  function suppressRaidAutoFocusForCurrentRaid() {
+    const raidId = ui.liveRaidId || '';
+    if (!raidId) return;
+    ui.autoFocusSuppressedRaidId = raidId;
+    try { localStorage.setItem(RAID_AUTO_FOCUS_STORAGE_KEY, raidId); } catch (err) {}
+  }
+  function clearRaidAutoFocusSuppression() {
+    if (!ui.autoFocusSuppressedRaidId) return;
+    ui.autoFocusSuppressedRaidId = '';
+    try { localStorage.removeItem(RAID_AUTO_FOCUS_STORAGE_KEY); } catch (err) {}
+  }
   function handleLiveMapStatus(live) {
     if (!live) return;
     const session = String(live.session || '');
@@ -3730,6 +3749,7 @@
     if (sessionChanged) {
       ui.liveMapSession = session;
       ui.liveMapHandledSeq = 0;
+      ui.autoFocusedRaidId = '';
     }
     const seq = Number(live.sequence) || 0;
     if (seq <= ui.liveMapHandledSeq) {
@@ -3739,11 +3759,26 @@
       return;
     }
     ui.liveMapHandledSeq = seq;
+    const statusRaidId = typeof live.raidId === 'string' ? live.raidId : '';
+    if (statusRaidId) ui.liveRaidId = statusRaidId;
+    const raidId = statusRaidId || ui.liveRaidId || '';
+    const raidFocusSuppressed = !!raidId && ui.autoFocusSuppressedRaidId === raidId;
     if (!live.hasFix) {
-      if (live.reason === 'raid-started' && live.mapId && enterRaidFocusFromStart(live)) return;
+      if (live.reason === 'raid-started' && live.mapId) {
+        // Auto-focus once per raid entry. A manual mode choice for this raid
+        // survives repeated raid-started/screenshot updates and page reloads.
+        if (raidFocusSuppressed || (raidId && ui.autoFocusedRaidId === raidId)) return;
+        if (enterRaidFocusFromStart(live)) {
+          if (raidId) ui.autoFocusedRaidId = raidId;
+          return;
+        }
+      }
       const wasFocus = ui.raidFocus;
       clearPlayerFix();
       if (live.reason === 'raid-ended') {
+        ui.liveRaidId = '';
+        ui.autoFocusedRaidId = '';
+        clearRaidAutoFocusSuppression();
         if (ui.raidFocus) exitRaidFocus();
         if (wasFocus) showToast('战局已结束，已恢复完整界面', { type: 'success', duration: 3600 });
       } else if (live.reason === 'no-coordinates') {
@@ -3775,23 +3810,27 @@
     const mapKey = located.map.k && MAP_BY_KEY[located.map.k] ? located.map.k : currentMap();
     if (MAP_BY_KEY[mapKey]) state.maps[state.mode] = mapKey;
     recompute();
-    setRaidFocusForMap(mapKey);
+    if (!raidFocusSuppressed) {
+      if (raidId) ui.autoFocusedRaidId = raidId;
+      setRaidFocusForMap(mapKey);
+    }
     ui.playerFix = {
       mapId: located.map.id, floorKey: located.floorKey, x: located.x, y: located.y, heading: located.heading,
       file: live.file || '', capturedAt: live.capturedAt || '', receivedAt: Date.now()
     };
-    state.tab = 'maps'; saveState();
+    if (!raidFocusSuppressed) state.tab = 'maps';
+    saveState();
     resetMapViewForLiveLocation(located.map.id, located.floorKey);
     ui.mapRenderedKey = '';
     renderAll();
-    window.scrollTo(0, 0);
+    if (!raidFocusSuppressed) window.scrollTo(0, 0);
     const targetMapId = located.map.id;
     requestAnimationFrame(() => {
       if (state.tab !== 'maps' || !ui.mapView || ui.mapView.mapId !== targetMapId) return;
       fitMapToViewport();
       focusMapOnPlayer();
     });
-    showToast('已按截图定位 · ' + located.map.name + ' · ' + located.floor.name, { type: 'success', icon: 'target', duration: 4200 });
+    showToast('已按截图定位 · ' + located.map.name + ' · ' + located.floor.name + (raidFocusSuppressed ? '（保持常规模式）' : ''), { type: 'success', icon: 'target', duration: 4200 });
   }
 
   function raidTaskObjectiveText(t, mapKey) {
@@ -3846,7 +3885,8 @@
     if (!ui.raidFocus) { host.hidden = true; host.innerHTML = ''; return; }
     host.hidden = false;
     if (ui.raidSidebarCollapsed) {
-      host.innerHTML = `<button type="button" class="raid-task-expand" data-toggle-raid-sidebar title="展开任务列表" aria-label="展开任务列表" aria-expanded="false">${icon('chevronRight')}<span>任务列表</span></button>`;
+      host.innerHTML = `<button type="button" class="raid-task-collapsed-exit" data-exit-raid-focus title="切换到常规模式，显示完整界面" aria-label="切换到常规模式">${icon('x')}<span>常规</span></button>
+        <button type="button" class="raid-task-expand" data-toggle-raid-sidebar title="展开任务列表" aria-label="展开任务列表" aria-expanded="false">${icon('chevronRight')}<span>任务列表</span></button>`;
       return;
     }
     const mapKey = ui.raidFocusMapKey || currentMap();
@@ -3865,7 +3905,7 @@
           <span class="raid-task-map">${esc(map ? map.name : mapName(mapKey))}${floor ? ' · ' + esc(floor.name) : ''} · 完成 ${doneCount}/${tasks.length}</span>
         </div>
         <button type="button" class="raid-task-collapse" data-toggle-raid-sidebar title="收起任务列表" aria-label="收起任务列表" aria-expanded="true">${icon('arrowLeft')}</button>
-        <button type="button" class="raid-task-exit" data-exit-raid-focus title="退出定位模式，显示完整界面" aria-label="退出定位模式">${icon('x')}</button>
+        <button type="button" class="raid-task-exit is-labeled" data-exit-raid-focus title="切换到常规模式，显示完整界面" aria-label="切换到常规模式">${icon('x')}<span>常规</span></button>
       </div>
       <div class="raid-task-list">${listHtml}</div>
       <div class="raid-task-foot">点击任务框展开 · 勾选即保存</div>`;
@@ -3909,6 +3949,57 @@
         if (playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
       }
     });
+  }
+
+  function enterRaidFocusManually() {
+    suppressRaidAutoFocusForCurrentRaid();
+    let mapKey = currentMap();
+    if (state.tab === 'maps') {
+      const shown = WIKI_MAP_BY_ID[ensureMapView().mapId];
+      if (shown && shown.k && MAP_BY_KEY[shown.k]) mapKey = shown.k;
+    }
+    if (!MAP_BY_KEY[mapKey]) {
+      showToast('请先在地图条或全地图页面选择一张具体地图，再进入定位模式。', { type: 'danger', duration: 5200 });
+      return false;
+    }
+    const wikiMap = EFT_MAPS.maps.find(m => m.k === mapKey);
+    if (!wikiMap) {
+      showToast('当前地图资料尚未加载，无法进入定位模式。', { type: 'danger', duration: 5200 });
+      return false;
+    }
+    if (state.maps[state.mode] !== mapKey) {
+      state.maps[state.mode] = mapKey;
+      recompute();
+    }
+    const fixMapKey = ui.playerFix && WIKI_MAP_BY_ID[ui.playerFix.mapId]
+      ? WIKI_MAP_BY_ID[ui.playerFix.mapId].k : '';
+    if (fixMapKey !== mapKey) clearPlayerFix();
+    setRaidFocusForMap(mapKey, true);
+    state.tab = 'maps';
+    saveState();
+    if (!ui.mapView || ui.mapView.mapId !== wikiMap.id) {
+      const firstFloor = wikiMap.floors.find(f => f.key === '1') || wikiMap.floors[0] || {};
+      resetMapViewForLiveLocation(wikiMap.id, firstFloor.key || '');
+      ui.mapRenderedKey = '';
+    }
+    renderAll();
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => {
+      if (state.tab !== 'maps' || !ui.mapView || ui.mapView.mapId !== wikiMap.id) return;
+      fitMapToViewport();
+      if (playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
+    });
+    showToast('已进入定位模式 · ' + wikiMap.name + '；可点“常规”返回完整界面', { type: 'success', icon: 'map', duration: 3800 });
+    return true;
+  }
+  function toggleRaidFocusManually() {
+    suppressRaidAutoFocusForCurrentRaid();
+    if (ui.raidFocus) {
+      exitRaidFocus();
+      showToast('已切换到常规模式', { type: 'success', duration: 3000 });
+      return;
+    }
+    enterRaidFocusManually();
   }
 
   function renderAll() {
@@ -4007,7 +4098,7 @@
       if (raidTaskToggle) { toggleRaidTaskDetail(raidTaskToggle.dataset.raidTaskToggle); return; }
       const raidTaskBox = e.target.closest('.raid-task[data-raid-task]');
       if (raidTaskBox && !e.target.closest('a,button,input,label')) { toggleRaidTaskDetail(raidTaskBox.dataset.raidTask); return; }
-      if (e.target.closest('[data-exit-raid-focus]')) { exitRaidFocus(); return; }
+      if (e.target.closest('[data-exit-raid-focus]')) { toggleRaidFocusManually(); return; }
       const mapMarkerEl = e.target.closest('[data-map-marker]');
       if (mapMarkerEl) {
         const marker = findWikiMapMarker(mapMarkerEl.dataset.mapMarker);
@@ -4104,6 +4195,7 @@
         return;
       }
       if (e.target.closest('#brand-link')) { e.preventDefault(); state.tab = 'quests'; saveState(); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      if (e.target.closest('#focus-mode-toggle')) { enterRaidFocusManually(); return; }
       if (e.target.closest('#empty-clear-btn')) { resetFilters(); return; }
       if (e.target.closest('#clear-filters-btn')) { resetFilters(); return; }
       const mobileFilterBtn = e.target.closest('#mobile-filter-btn');
@@ -4290,7 +4382,7 @@
       if (e.key === 'Escape') {
         if (ui.modal) { closeModal(); return; }
         if (ui.drawerId) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; closeDrawer(); return; }
-        if (ui.raidFocus) { e.preventDefault(); exitRaidFocus(); return; }
+        if (ui.raidFocus) { e.preventDefault(); suppressRaidAutoFocusForCurrentRaid(); exitRaidFocus(); return; }
         return;
       }
       if (e.key === 'Tab') { trapFocus(e); return; }
