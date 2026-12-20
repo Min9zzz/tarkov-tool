@@ -90,7 +90,7 @@
       caption: '① 地图与楼层　② 搜索与标注筛选　③ 进入战局后使用游戏内截图按键　④ 手动切换定位模式',
       steps: [
         { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮缩放。点击带任务关联的标记会直接打开对应任务 Wiki；点击其他标注查看详情。' },
-        { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。当前任务筛选只过滤任务类标注。' },
+        { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。出生点可细分为 Scav、PMC、BOSS、邪教徒和其他敌人出生点；物品刷新点下可细分高级物资，如娃娃、情报、金蛋、气体分析仪及破冰船的高端电子仪器刷新点。当前任务筛选只过滤任务类标注，PVP/PVE 两种模式都可使用这些细分。当前 Wiki 地图数据没有私酒刷新点坐标。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
         { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。定位模式左侧点“常规”（任务列表收起时在左侧底部也有“常规”），或按 Esc，即可返回完整界面。手动进入只切换界面，不会生成玩家位置。' }
@@ -3038,7 +3038,7 @@
       ui.mapView.floorKey = first.key;
     }
     if (map) {
-      const allCategories = mapCategoryRows(map).map(row => row.name);
+      const allCategories = mapCategoryRows(map).map(row => row.id);
       if (!Array.isArray(ui.mapView.categories)) ui.mapView.categories = allCategories;
       else ui.mapView.categories = ui.mapView.categories.filter(name => allCategories.includes(name));
     }
@@ -3084,6 +3084,48 @@
     const chosen = ui.mapLabelSelections[mapId];
     return !!(chosen && chosen[String(markerId)]);
   }
+  const MAP_BOSS_SPAWN_TYPES = new Set([
+    'Glukhar', 'Knight', 'Partisan', 'Reshala', 'Tagilla', 'Sanitar', 'Killa', 'Kollontay',
+    'Wedge', 'Shturman', 'Zryachiy', 'Kaban', 'Shadow of Tagilla', 'BOSS'
+  ]);
+  const MAP_SPAWN_FILTERS = [
+    { id: 'spawn:scav', name: 'Scav出生点', match: v => /scav/i.test(v), title: '当前 Wiki 标注中的狙击手 Scav 出生点' },
+    { id: 'spawn:pmc', name: 'PMC出生点', match: v => v === 'PMC', title: 'PMC 出生点' },
+    { id: 'spawn:boss', name: 'BOSS出生点', match: v => MAP_BOSS_SPAWN_TYPES.has(v), title: 'Glukhar、Knight、Partisan、Reshala、Killa、Tagilla 等 BOSS 出生点' },
+    { id: 'spawn:cultist', name: '邪教徒出生点', match: v => v.includes('邪教'), title: '邪教徒出生点' },
+    { id: 'spawn:other', name: '其他敌人出生点', match: () => true, title: '游荡者、掠夺者、俄军、黑色军团等其他敌对武装出生点' }
+  ];
+  const MAP_LOOT_FILTER_META = {
+    '塔科夫玩偶': { id: 'loot:dolls', name: '娃娃刷新点', title: '塔科夫玩偶与限定玩偶刷新点' },
+    '情报文件夹': { id: 'loot:intel', name: '情报刷新点', title: '情报文件夹刷新点' },
+    '金蛋': { id: 'loot:golden-egg', name: '金蛋刷新点', title: '金蛋刷新点' },
+    '气体分析仪': { id: 'loot:gas-analyzer', name: '气体分析仪刷新点', title: '气体分析仪刷新点' }
+  };
+  const MAP_LOOT_FILTER_ORDER = ['loot:dolls', 'loot:intel', 'loot:golden-egg', 'loot:gas-analyzer'];
+  function mapCategoryDetail(path) {
+    const i = path.indexOf(' - ');
+    return i >= 0 ? path.slice(i + 3).trim() : path;
+  }
+  function mapMarkerFilterInfo(m) {
+    const path = String((m && m.c) || '').trim();
+    const top = mapTopCategory(path);
+    if (top === '出生点') {
+      const detail = mapCategoryDetail(path);
+      const def = MAP_SPAWN_FILTERS.find(f => f.match(detail)) || MAP_SPAWN_FILTERS[MAP_SPAWN_FILTERS.length - 1];
+      return { id: def.id, name: def.name, group: 'spawn', title: def.title || def.name };
+    }
+    if (top === '物品刷新点' || top === '限定玩偶刷点') {
+      const meta = top === '限定玩偶刷点'
+        ? MAP_LOOT_FILTER_META['塔科夫玩偶']
+        : (MAP_LOOT_FILTER_META[mapCategoryDetail(path)] || (() => {
+            const detail = mapCategoryDetail(path);
+            return { id: 'loot:item:' + detail, name: detail + '刷新点', title: detail + '刷新点' };
+          })());
+      return { id: meta.id, name: meta.name, group: 'high_loot', title: meta.title || meta.name };
+    }
+    return { id: top, name: top, group: '', title: top };
+  }
+  function mapMarkerFilterId(m) { return mapMarkerFilterInfo(m).id; }
   function mapViewMarkers(map, mv) {
     const floor = map.floors.find(f => f.key === mv.floorKey) || map.floors[0];
     const floorMarkers = map.markers.filter(m => m.f === floor.key);
@@ -3092,7 +3134,7 @@
     const currentTaskIds = ui.mapCurrentTasksOnly ? mapTrackedTaskIdSet(map) : null;
     const markers = floorMarkers.filter(m => {
       const topCategory = mapTopCategory(m.c);
-      if (!selectedCategories.includes(topCategory)) return false;
+      if (!selectedCategories.includes(mapMarkerFilterId(m))) return false;
       // “当前任务筛选”只收窄“任务相关”这一类，其他标注类型仍按各自勾选显示。
       if (currentTaskIds && topCategory === '任务相关' && (!m.tid || !currentTaskIds.has(String(m.tid)))) return false;
       if (!q) return true;
@@ -3115,14 +3157,49 @@
   }
   function mapCategoryRows(map) {
     const counts = new Map();
-    map.markers.forEach(m => { const cat = mapTopCategory(m.c); counts.set(cat, (counts.get(cat) || 0) + 1); });
-    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
-      .map(row => ({ name: row[0], count: row[1] }));
+    map.markers.forEach(m => {
+      const info = mapMarkerFilterInfo(m);
+      let row = counts.get(info.id);
+      if (!row) {
+        row = { id: info.id, name: info.name, group: info.group, title: info.title || info.name, count: 0 };
+        counts.set(info.id, row);
+      }
+      row.count++;
+    });
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+  }
+  function mapCategoryTopRows(map, rows = mapCategoryRows(map)) {
+    const regular = rows.filter(row => !row.group).map(row => ({ ...row, kind: 'leaf' }));
+    const spawnOrder = id => {
+      const i = MAP_SPAWN_FILTERS.findIndex(def => def.id === id);
+      return i >= 0 ? i : MAP_SPAWN_FILTERS.length;
+    };
+    const spawnChildren = rows.filter(row => row.group === 'spawn').sort((a, b) => spawnOrder(a.id) - spawnOrder(b.id));
+    const lootPriority = id => {
+      const i = MAP_LOOT_FILTER_ORDER.indexOf(id);
+      return i >= 0 ? i : MAP_LOOT_FILTER_ORDER.length;
+    };
+    const lootChildren = rows.filter(row => row.group === 'high_loot').sort((a, b) =>
+      lootPriority(a.id) - lootPriority(b.id) || b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+    const tops = regular.slice();
+    if (spawnChildren.length) {
+      tops.push({
+        kind: 'spawn', id: 'group:spawn', name: '出生点',
+        count: spawnChildren.reduce((sum, row) => sum + row.count, 0), children: spawnChildren
+      });
+    }
+    if (lootChildren.length) {
+      tops.push({
+        kind: 'high_loot', id: 'group:high-loot', name: '物品刷新点',
+        count: lootChildren.reduce((sum, row) => sum + row.count, 0), children: lootChildren
+      });
+    }
+    return tops.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'));
   }
   function mapCategoryMenuHtml(map, mv) {
     const rows = mapCategoryRows(map);
     const chosen = Array.isArray(mv.categories) ? mv.categories : [];
-    const chosenCount = rows.filter(row => chosen.includes(row.name)).length;
+    const chosenCount = rows.filter(row => chosen.includes(row.id)).length;
     const all = rows.length > 0 && chosenCount === rows.length;
     const currentFilterHtml = `<div class="map-category-subwrap">
     <label class="map-category-item map-category-subitem" title="只显示当前任务状态中已接取任务的标注">
@@ -3131,14 +3208,32 @@
         </label>
         <p class="map-category-subhint">只过滤“任务相关”，其他已勾选类型照常显示</p>
       </div>`;
-    let rowsHtml = '';
-    let currentFilterPlaced = false;
-    rows.forEach(row => {
-      rowsHtml += `<label class="map-category-item">
-        <input type="checkbox" data-map-category="${esc(row.name)}" ${chosen.includes(row.name) ? 'checked' : ''}>
+    const leafHtml = (row, extraClass = '') => `<label class="map-category-item${extraClass}" title="${esc(row.title || row.name)}">
+        <input type="checkbox" data-map-category="${esc(row.id)}" ${chosen.includes(row.id) ? 'checked' : ''}>
         <span>${esc(row.name)}</span><span class="map-category-count">${row.count}</span>
       </label>`;
-      if (row.name === '任务相关') { rowsHtml += currentFilterHtml; currentFilterPlaced = true; }
+    let rowsHtml = '';
+    let currentFilterPlaced = false;
+    mapCategoryTopRows(map, rows).forEach(row => {
+      if (row.kind === 'leaf') {
+        rowsHtml += leafHtml(row);
+        if (row.name === '任务相关') { rowsHtml += currentFilterHtml; currentFilterPlaced = true; }
+        return;
+      }
+      if (row.kind === 'spawn') {
+        rowsHtml += `<div class="map-category-group-title"><span>出生点</span><span class="map-category-count">${row.count}</span></div>`;
+        row.children.forEach(child => { rowsHtml += leafHtml(child, ' map-category-child'); });
+        return;
+      }
+      if (row.kind === 'high_loot') {
+        const groupChosen = row.children.filter(child => chosen.includes(child.id)).length;
+        rowsHtml += `<div class="map-category-group-title"><span>物品刷新点</span><span class="map-category-count">${row.count}</span></div>`;
+        rowsHtml += `<label class="map-category-item map-category-child map-category-subgroup" title="勾选 / 取消全部高级物资刷新点子类">
+        <input type="checkbox" data-map-category-group="high_loot" ${groupChosen === row.children.length ? 'checked' : ''}>
+        <span>高级物资刷新点</span><span class="map-category-count">${row.count}</span>
+      </label>`;
+        row.children.forEach(child => { rowsHtml += leafHtml(child, ' map-category-child map-category-deep'); });
+      }
     });
     if (!currentFilterPlaced) rowsHtml += currentFilterHtml;
     return `<label class="map-category-item is-all" title="勾选 / 取消全部标注类型">
@@ -3150,9 +3245,15 @@
   function updateMapCategoryControls(map, mv) {
     const rows = mapCategoryRows(map);
     const chosen = Array.isArray(mv.categories) ? mv.categories : [];
-    const chosenCount = rows.filter(row => chosen.includes(row.name)).length;
+    const chosenCount = rows.filter(row => chosen.includes(row.id)).length;
     document.querySelectorAll('input[data-map-category]').forEach(box => {
       box.checked = chosen.includes(box.dataset.mapCategory);
+    });
+    document.querySelectorAll('input[data-map-category-group]').forEach(box => {
+      const children = rows.filter(row => row.group === box.dataset.mapCategoryGroup);
+      const selected = children.filter(row => chosen.includes(row.id)).length;
+      box.checked = children.length > 0 && selected === children.length;
+      box.indeterminate = selected > 0 && selected < children.length;
     });
     const allBox = $('#map-categories-all');
     if (allBox) {
@@ -4218,7 +4319,21 @@
         const mv = ensureMapView();
         const map = WIKI_MAP_BY_ID[mv.mapId];
         if (!map) return;
-        mv.categories = e.target.checked ? mapCategoryRows(map).map(row => row.name) : [];
+        mv.categories = e.target.checked ? mapCategoryRows(map).map(row => row.id) : [];
+        mv.selectedId = null;
+        renderMapOverlays();
+        return;
+      }
+      const mapCategoryGroup = e.target.closest('[data-map-category-group]');
+      if (mapCategoryGroup) {
+        const mv = ensureMapView();
+        const map = WIKI_MAP_BY_ID[mv.mapId];
+        if (!map) return;
+        const categories = new Set(Array.isArray(mv.categories) ? mv.categories : []);
+        mapCategoryRows(map).filter(row => row.group === mapCategoryGroup.dataset.mapCategoryGroup).forEach(row => {
+          if (mapCategoryGroup.checked) categories.add(row.id); else categories.delete(row.id);
+        });
+        mv.categories = mapCategoryRows(map).map(row => row.id).filter(id => categories.has(id));
         mv.selectedId = null;
         renderMapOverlays();
         return;
@@ -4231,7 +4346,7 @@
         const categories = new Set(Array.isArray(mv.categories) ? mv.categories : []);
         if (mapCategoryChk.checked) categories.add(mapCategoryChk.dataset.mapCategory);
         else categories.delete(mapCategoryChk.dataset.mapCategory);
-        mv.categories = mapCategoryRows(map).map(row => row.name).filter(name => categories.has(name));
+        mv.categories = mapCategoryRows(map).map(row => row.id).filter(id => categories.has(id));
         mv.selectedId = null;
         renderMapOverlays();
         return;
