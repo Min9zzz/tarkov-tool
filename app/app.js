@@ -59,7 +59,7 @@
       caption: '① 筛选任务　② 任务详情　③ 接取 / 完成 / 失败标记',
       steps: [
         { title: '筛选想要的活', text: '用关键词、状态、商人、地图范围筛任务；“只看当前地图”等开关可把列表缩小到本趟相关的任务。' },
-        { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。' },
+        { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。需要在多个地点完成的任务会按地点划分目标，并单独标出“不限地点 / 多地可选”；下图准备里还会提示其他地点。这些只是目标分组，不代表各地点的完成进度。' },
         { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；“接取并追踪 / 加入本趟”等手动按钮用于补充或纠正同步结果。' },
         { title: '需要更多攻略', text: '详情底部可以打开完整 Wiki 攻略。游戏内任务日志和实际进度始终优先，任务数据会随版本更新而变化。' }
       ],
@@ -379,6 +379,39 @@
   }
   function objectiveTextHTML(o) {
     return esc(o.t) + (o.n ? ` <span class="obj-extra">×${o.n}</span>` : '');
+  }
+  function multiLocationObjectiveGroups(t) {
+    const objectives = (t.obj || []).filter(o => o && o.t);
+    if (!objectives.length) return [];
+    const singleMaps = new Set(objectives.filter(o => o.raid && Array.isArray(o.maps) && o.maps.length === 1).map(o => o.maps[0]));
+    if (singleMaps.size < 2) return [];
+    const groups = [];
+    const byKey = {};
+    objectives.forEach(o => {
+      const maps = Array.isArray(o.maps) ? o.maps.filter(Boolean) : [];
+      let key, label, note = '';
+      if (maps.length === 1) {
+        key = 'map:' + maps[0]; label = mapName(maps[0]);
+      } else if (maps.length > 1) {
+        key = 'multi'; label = '多地可选'; note = maps.map(mapName).join('、');
+      } else if (!o.raid) {
+        key = 'nonraid'; label = '战局外 / 不限地点';
+      } else {
+        key = 'any'; label = '不限地点';
+      }
+      if (!byKey[key]) { byKey[key] = { key, label, note, objectives: [] }; groups.push(byKey[key]); }
+      byKey[key].objectives.push(o);
+    });
+    const rank = key => key.indexOf('map:') === 0 ? 0 : (key === 'multi' ? 1 : (key === 'any' ? 2 : 3));
+    groups.sort((a, b) => rank(a.key) - rank(b.key));
+    return groups;
+  }
+  function locationObjectiveGroupsHTML(groups) {
+    return `<div class="location-objective-groups">${groups.map(group => `<section class="location-objective-group">
+      <div class="location-objective-head"><span class="location-objective-badge">${icon('map')}</span><strong>${esc(group.label)}</strong><span class="location-objective-count">${group.objectives.length} 项</span></div>
+      ${group.note ? `<div class="location-objective-note">多地可选：${esc(group.note)}</div>` : ''}
+      <ol class="objective-numbered location-objective-list">${group.objectives.map((o, i) => `<li><span class="obj-num">${i + 1}</span><span>${objectiveTextHTML(o)}${o.optional ? ' <span class="tag">可选</span>' : ''}</span></li>`).join('')}</ol>
+    </section>`).join('')}</div>`;
   }
 
   function reqInfo(r, ctx) {
@@ -918,6 +951,10 @@
     } else {
       applicableObjectives(t, mapKey).forEach(o => objItems.push({ text: o.t, n: o.n, optional: !!o.optional }));
     }
+    const locationGroups = multiLocationObjectiveGroups(t);
+    const otherLocationGroups = mapKey !== 'all' && locationGroups.length
+      ? locationGroups.filter(g => g.key.indexOf('map:') === 0 && g.key !== 'map:' + mapKey)
+      : [];
     const lock = (!gate.ok && st === 'tracked') || (st === 'locked' && gate.reasons.length)
       ? `<div class="prep-lock">${icon('lock')}<span>${st === 'locked' ? '本图有目标，但前置未满足：' : '已手动追踪，但前置未满足：'}${esc(gate.reasons.map(r => r.text).join('；') || '条件待确认')}</span></div>`
       : '';
@@ -952,6 +989,7 @@
           <div class="prep-obj-label">${icon('target')}本图可推进</div>
           ${objItems.length ? objItems.map((o, i) => `<div class="obj-line ${o.optional ? 'optional' : ''}"><span class="obj-bullet">${o.optional ? '?' : (i + 1)}</span><span>${esc(o.text)}${o.optional ? '（可选）' : ''}${o.n ? ` <span class="obj-extra">×${o.n}</span>` : ''}</span></div>`).join('') : '<div class="obj-line">当前地图没有可直接推进的目标。</div>'}
         </div>
+        ${otherLocationGroups.length ? `<div class="prep-location-more">${icon('map')}<span>其他地点：</span>${otherLocationGroups.map(g => `<span class="prep-location-chip"><strong>${esc(g.label)}</strong> · ${g.objectives.length} 项</span>`).join('')}<button type="button" class="prep-location-open" data-open-task="${esc(t.id)}">按地点查看</button></div>` : ''}
         ${chips.length ? `<div class="prep-res">${shownChips.map(ch => `<span class="res-chip ${ch.kind === 'key' ? 'keys' : (ch.kind === 'bring' ? '' : 'items')}">${icon(ch.kind === 'key' ? 'key' : (ch.kind === 'bring' ? 'backpack' : (ch.kind === 'use' ? 'list' : 'box')))}${esc(ch.text)}${ch.count && ch.count > 1 ? ` ×${ch.count}` : ''}</span>`).join('')}${more > 0 ? `<span class="res-chip">+${more} 项</span>` : ''}</div>` : ''}
       </div>
     </article>`;
@@ -2146,6 +2184,19 @@
 
     const warningsHTML = warnings.length ? warnings.map(w => `<div class="gate-warning">${icon('info')}<span>${esc(w)}</span></div>`).join('') : '';
     const objectivesHTML = (t.wobj || []).length ? `<ol class="objective-numbered">${t.wobj.map((txt, i) => `<li><span class="obj-num">${i + 1}</span><span>${esc(txt)}</span></li>`).join('')}</ol>` : '<div class="pack-empty">Wiki 条目暂时没有目标文本。</div>';
+    const locationGroups = multiLocationObjectiveGroups(t);
+    const groupedObjectiveCount = locationGroups.reduce((total, group) => total + group.objectives.length, 0);
+    const objectivesSectionHTML = locationGroups.length
+      ? `<section class="drawer-section">
+          <h3 class="drawer-section-title">${icon('target')}任务目标 <span class="count">${groupedObjectiveCount}</span><span class="section-kicker">按地点划分</span></h3>
+          <div class="location-group-note">${icon('info')}<span>按任务需求中的地点整理；当前日志只能同步整条任务状态，各地点的完成情况请在游戏内确认。</span></div>
+          ${locationObjectiveGroupsHTML(locationGroups)}
+          ${(t.wobj || []).length ? `<details class="more-box location-wiki-original"><summary>${icon('list')}Wiki 原文目标 <span class="tag">${t.wobj.length} 项</span>${icon('chevron', 'chevron')}</summary><div class="more-box-inner">${objectivesHTML}</div></details>` : ''}
+        </section>`
+      : `<section class="drawer-section">
+          <h3 class="drawer-section-title">${icon('target')}任务目标 <span class="count">${(t.wobj || []).length}</span><span class="section-kicker">Wiki 原文</span></h3>
+          ${objectivesHTML}
+        </section>`;
 
     root.innerHTML = `<div class="drawer-backdrop" data-close-drawer></div>
       <aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(t.name)} 任务详情">
@@ -2193,10 +2244,7 @@
 
           ${(t.intro || '').trim() ? `<details class="brief-more" open><summary>任务简报 ${icon('chevron', 'chevron')}</summary><div class="brief-text">${esc(t.intro.trim())}</div></details>` : ''}
 
-          <section class="drawer-section">
-            <h3 class="drawer-section-title">${icon('target')}任务目标 <span class="count">${(t.wobj || []).length}</span><span class="section-kicker">Wiki 原文</span></h3>
-            ${objectivesHTML}
-          </section>
+          ${objectivesSectionHTML}
 
           <section class="drawer-section">
     <h3 class="drawer-section-title">${icon('lock')}接取条件 <span class="section-kicker">按前置任务判断，其他门槛游戏内确认</span></h3>
