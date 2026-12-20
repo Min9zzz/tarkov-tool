@@ -1336,6 +1336,8 @@ body.raid-focus .raid-map-actions { position: absolute; right: 6px; bottom: 6px;
 body.raid-focus .raid-task-sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 8; display: flex; flex-direction: column; width: var(--raid-side-width); min-width: 0; overflow: hidden; border-right: 1px solid rgba(223, 164, 62, .22); background: linear-gradient(180deg, #111519, #0b0f12); color: var(--text-soft); }
 .raid-task-head { flex: 0 0 auto; display: flex; align-items: flex-start; gap: 3px; padding: 7px 7px 6px 8px; border-bottom: 1px solid var(--line-soft); background: rgba(223, 164, 62, .055); }
 .raid-task-head-copy { flex: 1 1 auto; min-width: 0; }
+.raid-task-head-copy[data-window-drag] { cursor: move; user-select: none; -webkit-user-select: none; touch-action: none; }
+.raid-task-head-copy[data-window-drag]:hover strong { color: #fff1c9; }
 .raid-task-head strong { display: block; color: var(--amber-bright); font-family: var(--font-display); font-size: 12.5px; line-height: 1.25; letter-spacing: .04em; }
 .raid-task-map { display: block; margin-top: 2px; overflow: hidden; color: #a8b09f; font-size: 9.5px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .raid-task-exit { flex: 0 0 auto; display: grid; place-items: center; width: 22px; height: 22px; margin: -1px -1px 0 0; padding: 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #9da694; }
@@ -1353,6 +1355,10 @@ body.raid-focus .raid-task-sidebar { position: absolute; left: 0; top: 0; bottom
 .raid-task-collapsed-exit:hover { background: rgba(223, 164, 62, .08); color: var(--amber-bright); }
 .raid-task-collapsed-exit .ic { flex: 0 0 auto; font-size: 13px; }
 .raid-task-collapsed-exit span { writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap; color: inherit; font-family: var(--font-display); font-size: 10px; line-height: 1.2; letter-spacing: .12em; }
+.raid-task-collapsed-drag { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 6px 2px 5px; border-bottom: 1px solid var(--line-soft); color: #aeb59f; cursor: move; user-select: none; -webkit-user-select: none; touch-action: none; }
+.raid-task-collapsed-drag:hover { background: rgba(223, 164, 62, .08); color: var(--amber-bright); }
+.raid-task-collapsed-drag .ic { flex: 0 0 auto; font-size: 14px; }
+.raid-task-collapsed-drag span { writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap; font-family: var(--font-display); font-size: 9px; line-height: 1.2; letter-spacing: .1em; }
 body.raid-sidebar-collapsed .raid-task-sidebar { border-right-color: rgba(223, 164, 62, .32); background: linear-gradient(180deg, #12171b, #0b0f12); }
 .raid-task-list { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 2px 0 4px; scrollbar-width: thin; scrollbar-color: #625132 transparent; }
 .raid-task { display: flex; align-items: flex-start; gap: 5px; padding: 6px 7px 7px 8px; border-bottom: 1px solid rgba(255, 255, 255, .055); }

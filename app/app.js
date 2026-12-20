@@ -93,7 +93,7 @@
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。出生点可细分为 Scav、PMC、BOSS、邪教徒和其他敌人出生点；物品刷新点下可细分高级物资，如娃娃、情报、金蛋、气体分析仪及破冰船的高端电子仪器刷新点。当前任务筛选只过滤任务类标注，PVP/PVE 两种模式都可使用这些细分。当前 Wiki 地图数据没有私酒刷新点坐标。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
-        { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。定位模式左侧点“常规”（任务列表收起时在左侧底部也有“常规”），或按 Esc，即可返回完整界面。手动进入只切换界面，不会生成玩家位置。' }
+        { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。定位模式会隐藏 Windows 标题栏和最小化 / 最大化 / 关闭按钮，可按住左侧“任务列表”标题或收起状态顶部的“拖动”把手移动窗口；点左侧“常规”或按 Esc 返回完整界面，标题栏会恢复。手动进入只切换界面，不会生成玩家位置。' }
       ],
       tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度；顶栏“定位模式”可手动进入，左侧“常规”可随时返回。'
     },
@@ -158,6 +158,7 @@
     trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="m6 7 1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
     refresh: '<path d="M3 12a9 9 0 0 1 15-6l3 3"/><path d="M21 3v6h-6"/><path d="M21 12a9 9 0 0 1-15 6l-3-3"/><path d="M3 21v-6h6"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>',
+    grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
     gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 1.9"/>',
@@ -1333,10 +1334,13 @@
     if (!!ui.helper.windowOpacityActive === active) return;
     if (ui.focusOpacitySyncPending === active) return;
     ui.focusOpacitySyncPending = active;
+    const horizontalFrame = Math.max(0, window.outerWidth - window.innerWidth);
+    const titlebarHeight = Math.max(0, window.outerHeight - window.innerHeight - horizontalFrame / 2);
+    const clipTop = Math.round(titlebarHeight * (window.devicePixelRatio || 1));
     fetch('/api/window-opacity', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ active: active })
+      body: JSON.stringify({ active: active, clipTop: clipTop })
     }).then(r => r.json()).then(data => {
       if (!data || !data.ok || !ui.helper) return;
       ui.helper.windowOpacityActive = !!data.windowOpacityActive;
@@ -3986,7 +3990,8 @@
     if (!ui.raidFocus) { host.hidden = true; host.innerHTML = ''; return; }
     host.hidden = false;
     if (ui.raidSidebarCollapsed) {
-      host.innerHTML = `<button type="button" class="raid-task-collapsed-exit" data-exit-raid-focus title="切换到常规模式，显示完整界面" aria-label="切换到常规模式">${icon('x')}<span>常规</span></button>
+      host.innerHTML = `<div class="raid-task-collapsed-drag" data-window-drag title="按住拖动窗口" aria-label="按住拖动窗口">${icon('grip')}<span>拖动</span></div>
+        <button type="button" class="raid-task-collapsed-exit" data-exit-raid-focus title="切换到常规模式，显示完整界面" aria-label="切换到常规模式">${icon('x')}<span>常规</span></button>
         <button type="button" class="raid-task-expand" data-toggle-raid-sidebar title="展开任务列表" aria-label="展开任务列表" aria-expanded="false">${icon('chevronRight')}<span>任务列表</span></button>`;
       return;
     }
@@ -4001,7 +4006,7 @@
       ? tasks.map(t => raidTaskHTML(t, mapKey)).join('')
       : `<div class="raid-task-empty">${icon('pin')}<span>本趟还没有重点任务。${allFocusCount ? `本图有 ${allFocusCount} 个可推进任务，` : ''}退出后在任务清单点开任务，在详情里“接取并追踪”即可加入本趟。</span></div>`;
     host.innerHTML = `<div class="raid-task-head">
-        <div class="raid-task-head-copy">
+        <div class="raid-task-head-copy" data-window-drag title="按住拖动窗口">
           <strong>任务列表</strong>
           <span class="raid-task-map">${esc(map ? map.name : mapName(mapKey))}${floor ? ' · ' + esc(floor.name) : ''} · 完成 ${doneCount}/${tasks.length}</span>
         </div>
@@ -4304,6 +4309,28 @@
       if (e.target.closest('#load-more-btn')) { ui.limit += 40; renderTaskList(); return; }
       if (e.target.closest('#filters-toggle')) { toggleFiltersMobile(); return; }
     });
+
+    document.addEventListener('pointerdown', e => {
+      const handle = e.target && e.target.closest ? e.target.closest('[data-window-drag]') : null;
+      if (!handle || e.button !== 0 || !ui.raidFocus || !helperAvailable()) return;
+      e.preventDefault();
+      ui.windowDrag = { pointerId: e.pointerId, lastX: e.screenX, lastY: e.screenY };
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    document.addEventListener('pointermove', e => {
+      const drag = ui.windowDrag;
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const dx = Math.round(e.screenX - drag.lastX);
+      const dy = Math.round(e.screenY - drag.lastY);
+      if (!dx && !dy) return;
+      drag.lastX = e.screenX; drag.lastY = e.screenY;
+      fetch('/api/window-move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dx: dx, dy: dy }) }).catch(() => {});
+    });
+    const endWindowDrag = e => {
+      if (ui.windowDrag && (!e || e.pointerId === ui.windowDrag.pointerId)) ui.windowDrag = null;
+    };
+    document.addEventListener('pointerup', endWindowDrag);
+    document.addEventListener('pointercancel', endWindowDrag);
 
     document.addEventListener('change', e => {
       if (e.target.id === 'helper-auto-clean-select') { changeAutoCleanSetting(e.target.value); return; }

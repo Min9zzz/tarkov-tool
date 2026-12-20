@@ -1018,6 +1018,8 @@ namespace TarkovQuestOpsHelper
         private bool _compactWindowMaximized;
         private bool _compactGeometryInitialized;
         private bool _geometryApplying;
+        private int _positioningClipTop;
+        private bool _positioningRegionApplied;
         private Timer _geometryWatchTimer;
         private int _windowOpacity = 100;
         private bool _focusOpacityActive;
@@ -1803,6 +1805,7 @@ namespace TarkovQuestOpsHelper
                     {
                         SetWindowPos(found, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     }
+                    ApplyPositioningWindowChrome(found, _focusOpacityActive);
                     ApplyWindowOpacityLocked(found);
                 }
             }
@@ -2047,20 +2050,100 @@ namespace TarkovQuestOpsHelper
             return true;
         }
 
-        public void SetFocusOpacityActive(bool active, out string error)
+        public void SetFocusOpacityActive(bool active, int titlebarHeightPx, out string error)
         {
             lock (_sync)
             {
                 _focusOpacityActive = active;
+                if (active && titlebarHeightPx > 0) _positioningClipTop = Math.Max(1, Math.Min(120, titlebarHeightPx));
                 IntPtr hwnd = _targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd) ? _targetHwnd : FindOverlayWindow();
                 if (hwnd != IntPtr.Zero)
                 {
                     _targetHwnd = hwnd;
+                    ApplyPositioningWindowChrome(hwnd, active);
                     ApplyWindowOpacityLocked(hwnd);
                 }
             }
             error = null;
         }
+
+        private void ApplyPositioningWindowChrome(IntPtr hwnd, bool active)
+        {
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return;
+            try
+            {
+                if (active)
+                {
+                    if (_positioningRegionApplied || _positioningClipTop <= 0) return;
+                    RECT rect;
+                    if (!GetWindowRect(hwnd, out rect)) return;
+                    int width = rect.Right - rect.Left;
+                    int height = rect.Bottom - rect.Top;
+                    if (width < 100 || height <= _positioningClipTop + 40) return;
+                    IntPtr region = CreateRoundRectRgn(0, _positioningClipTop, width + 1, height + 1, 16, 16);
+                    if (region == IntPtr.Zero) return;
+                    if (SetWindowRgn(hwnd, region, true) == 0)
+                    {
+                        DeleteObject(region);
+                        HelperLog.Write("Positioning clip failed, hwnd=" + hwnd.ToInt64() + ", error=" + Marshal.GetLastWin32Error());
+                        return;
+                    }
+                    _positioningRegionApplied = true;
+                    SetWindowPos(hwnd, IntPtr.Zero, rect.Left, rect.Top - _positioningClipTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                    HelperLog.Write("Positioning clip applied, hwnd=" + hwnd.ToInt64() + ", clipTop=" + _positioningClipTop + ", rect=" + rect.Left + "," + rect.Top + "," + width + "x" + height);
+                }
+                else if (_positioningRegionApplied)
+                {
+                    RECT rect;
+                    bool hasRect = GetWindowRect(hwnd, out rect);
+                    SetWindowRgn(hwnd, IntPtr.Zero, true);
+                    _positioningRegionApplied = false;
+                    if (hasRect) SetWindowPos(hwnd, IntPtr.Zero, rect.Left, rect.Top + _positioningClipTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                    HelperLog.Write("Positioning clip removed, hwnd=" + hwnd.ToInt64() + ", clipTop=" + _positioningClipTop);
+                    _positioningClipTop = 0;
+                }
+            }
+            catch { }
+        }
+
+        public bool MoveOverlayWindow(int dx, int dy, out string error)
+        {
+            IntPtr hwnd;
+            lock (_sync)
+            {
+                if (_targetHwnd == IntPtr.Zero) _targetHwnd = FindOverlayWindow();
+                hwnd = _targetHwnd;
+            }
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd))
+            {
+                error = "没有找到任务板窗口。";
+                return false;
+            }
+            try
+            {
+                if (dx == 0 && dy == 0) { error = null; return true; }
+                RECT rect;
+                if (!GetWindowRect(hwnd, out rect))
+                {
+                    error = "无法读取任务板窗口位置。";
+                    return false;
+                }
+                if (!SetWindowPos(hwnd, IntPtr.Zero, rect.Left + dx, rect.Top + dy, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
+                {
+                    error = "移动任务板窗口失败，Win32 错误码 " + Marshal.GetLastWin32Error() + "。";
+                    return false;
+                }
+                error = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "不能移动任务板窗口：" + ex.Message;
+                return false;
+            }
+        }
+
+        public bool WindowBorderless { get { lock (_sync) { return _positioningRegionApplied; } } }
 
         public bool LockOverlay(out string error)
         {
@@ -3375,13 +3458,16 @@ namespace TarkovQuestOpsHelper
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
         [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint crKey, byte bAlpha, uint dwFlags);
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int widthEllipse, int heightEllipse);
+        [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr hObject);
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
         [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
@@ -3585,7 +3671,7 @@ namespace TarkovQuestOpsHelper
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
 
@@ -3887,7 +3973,8 @@ namespace TarkovQuestOpsHelper
                         st["liveMap"] = _ctx.GetLiveMapStatus();
                         st["keepTopmost"] = _ctx.KeepTopmost;
                         st["windowOpacity"] = _ctx.WindowOpacity;
-                        st["windowOpacityActive"] = _ctx.WindowOpacityActive;
+                    st["windowOpacityActive"] = _ctx.WindowOpacityActive;
+                    st["windowBorderless"] = _ctx.WindowBorderless;
                         st["windowOpacityDebug"] = _ctx.WindowOpacityDebug;
                         st["timerTickCount"] = _ctx.TimerTickCount;
                         st["gameFound"] = HelperContext.FindGameWindow() != IntPtr.Zero;
@@ -4208,6 +4295,24 @@ namespace TarkovQuestOpsHelper
                         SendJson(stream, autoCleanOk ? 200 : 400, autoCleanResp);
                         return;
                     }
+                    if (path == "/api/window-move" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
+                        int moveDx = 0, moveDy = 0;
+                        string moveError = "";
+                        try
+                        {
+                            string bodyText = Encoding.UTF8.GetString(body ?? new byte[0]);
+                            Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
+                            if (data != null && data.ContainsKey("dx")) moveDx = Convert.ToInt32(data["dx"]);
+                            if (data != null && data.ContainsKey("dy")) moveDy = Convert.ToInt32(data["dy"]);
+                        }
+                        catch (Exception ex) { moveError = ex.Message; }
+                        bool moveOk = string.IsNullOrEmpty(moveError);
+                        if (moveOk) moveOk = _ctx.MoveOverlayWindow(moveDx, moveDy, out moveError);
+                        SendJson(stream, moveOk ? 200 : 409, new Dictionary<string, object> { { "ok", moveOk }, { "error", moveError ?? "" } });
+                        return;
+                    }
                     if (path == "/api/lock" && method == "POST")
                     {
                         if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
@@ -4305,7 +4410,10 @@ namespace TarkovQuestOpsHelper
                             object rawActive;
                             if (data != null && data.TryGetValue("active", out rawActive))
                             {
-                                _ctx.SetFocusOpacityActive(Convert.ToBoolean(rawActive), out opacityError);
+                                int clipTop = 0;
+                                object rawClipTop;
+                                if (data.TryGetValue("clipTop", out rawClipTop)) clipTop = Convert.ToInt32(rawClipTop);
+                                _ctx.SetFocusOpacityActive(Convert.ToBoolean(rawActive), clipTop, out opacityError);
                             }
                             if (data == null || (!data.ContainsKey("opacity") && !data.ContainsKey("active")))
                             {
@@ -4316,7 +4424,7 @@ namespace TarkovQuestOpsHelper
                         catch (Exception ex) { opacityError = ex.Message; }
                         SendJson(stream, 200, new Dictionary<string, object> {
                             { "ok", opacityOk }, { "windowOpacity", _ctx.WindowOpacity },
-                            { "windowOpacityActive", _ctx.WindowOpacityActive }, { "error", opacityError ?? "" }
+                            { "windowOpacityActive", _ctx.WindowOpacityActive }, { "windowBorderless", _ctx.WindowBorderless }, { "error", opacityError ?? "" }
                         });
                         return;
                     }
