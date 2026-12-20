@@ -692,6 +692,7 @@ input[type="search"]::-webkit-search-cancel-button { opacity: 0.5; }
 .pack-linked-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .pack-linked-task { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 3px 6px 3px 7px; border: 1px solid #354047; border-radius: 4px; background: #0e1214; color: #d5d7cc; font: inherit; font-size: 10px; line-height: 1.3; text-align: left; cursor: pointer; }
 .pack-linked-task > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pack-task-qty { flex: 0 0 auto; margin-left: 1px; padding: 0 3px; border-radius: 3px; background: rgba(223, 164, 62, .12); color: #e4c887; font-family: var(--font-mono), Consolas, monospace; font-size: 9px; font-style: normal; line-height: 1.5; }
 .pack-linked-task .ic { flex: 0 0 auto; color: #7f8b82; font-size: 11px; }
 .pack-linked-task:hover, .pack-linked-task:focus-visible { border-color: rgba(223, 164, 62, .55); background: rgba(223, 164, 62, .08); color: var(--amber-bright); }
 .pack-linked-task.is-static { cursor: default; }
@@ -713,6 +714,8 @@ input[type="search"]::-webkit-search-cancel-button { opacity: 0.5; }
 .pack-row:hover .pack-check { border-color: #8c744b; }
 .pack-row.is-checked .pack-name { color: #959c92; text-decoration: line-through; text-decoration-color: rgba(150, 157, 145, 0.45); }
 .pack-row.is-provided { cursor: default; grid-template-columns: 34px minmax(0, 1fr); padding-left: 27px; opacity: 0.86; }
+.pack-provided-section .pack-section-title .ic { color: var(--olive); }
+.pack-provided-section .pack-row.is-provided { padding-left: 4px; opacity: 1; }
 .pack-icon { position: relative; width: 33px; height: 33px; display: grid; place-items: center; border: 1px solid #303a40; border-radius: 6px; background: radial-gradient(circle at 50% 35%, #2d383e, #111518 75%); overflow: hidden; color: #7e8c82; font-size: 16px; flex: 0 0 auto; }
 .pack-icon img { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: contain; z-index: 1; }
 .pack-icon .ic { position: relative; z-index: 0; }
@@ -1204,6 +1207,16 @@ body.raid-focus .toast-stack { left: calc(var(--raid-side-width) + (100vw - var(
 .map-marker:hover { z-index: 4; filter: brightness(1.18); }
 .map-marker.is-selected { z-index: 5; filter: drop-shadow(0 0 6px rgba(241, 189, 90, .9)); }
 .map-marker.is-selected .map-marker-dot { box-shadow: 0 0 0 2px var(--amber-bright); }
+.map-marker-floor-arrow { position: absolute; left: 50%; z-index: 6; display: grid; place-items: center; width: 12px; height: 12px; margin-left: -6px; border: 1px solid rgba(241, 189, 90, .95); border-radius: 50%; background: #151108; box-shadow: 0 1px 3px rgba(0, 0, 0, .9); pointer-events: none; }
+.map-marker-floor-up { top: -12px; }
+.map-marker-floor-down { bottom: -12px; }
+.map-marker-floor-arrow::before { content: ""; display: block; width: 0; height: 0; border-left: 3px solid transparent; border-right: 3px solid transparent; }
+.map-marker-floor-up::before { margin-top: 1px; border-bottom: 4px solid #ffd67a; }
+.map-marker-floor-down::before { margin-bottom: 1px; border-top: 4px solid #ffd67a; }
+.map-marker.has-floor-up, .map-marker.has-floor-down { z-index: 6; }
+.map-marker.has-floor-up:hover, .map-marker.has-floor-down:hover { z-index: 7; }
+.map-marker.has-floor-up.is-selected, .map-marker.has-floor-down.is-selected { z-index: 8; }
+.map-marker.has-floor-down .map-marker-name { top: calc(100% + 12px); }
 .map-marker-name { position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%); max-width: 230px; padding: 1px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid rgba(223, 164, 62, .32); border-radius: 4px; background: rgba(8, 12, 14, .92); color: #f2ebdb; font-size: 10.5px; line-height: 1.35; pointer-events: none; }
 .map-player { position: absolute; z-index: 9; width: 26px; height: 26px; transform: translate(-50%, -50%) scale(var(--map-inv, 1)); pointer-events: none; }
 .map-player-pulse { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; border: 2px solid rgba(155, 227, 106, .6); border-radius: 50%; transform: translate(-50%, -50%); animation: mapPlayerPulse 2.4s ease-out infinite; pointer-events: none; }

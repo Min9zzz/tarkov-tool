@@ -78,7 +78,7 @@
       steps: [
         { title: '选择这趟的地图', text: '上方地图栏选择具体地图；如果选“全地图”，会看到所有地图的可推进任务总览。' },
         { title: '分重点看任务', text: '“本趟重点”汇总已接取和手动追踪的任务；“前置已满足”列出前置任务已经完成、等待接取的任务。' },
-        { title: '核对携行清单', text: '携行清单会去重汇总这个地图的钥匙、需要带入的物品和待带出物品。点物品可以展开它对应的任务，勾选已经准备好的项目。' },
+        { title: '核对携行清单', text: '携行清单会按这个地图汇总钥匙、需要带入的物品和待带出物品。同一物品的多个目标数量会累计，跨任务继续相加；点物品可看每个任务贡献的数量，勾选已经准备好的项目。“任务提供”单列接取后邮件领取的物品和数量，不算作需自带物品。' },
         { title: '复制清单', text: '点复制按钮，把任务与携行清单发到聊天或便签。切换地图或模式后，清单会按新的上下文重新计算。' }
       ],
       tip: '携行清单只依据已接取任务与任务数据计算，进图前请再结合游戏内仓库和实际任务要求核对。'
@@ -95,6 +95,7 @@
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。出生点可细分为 Scav、PMC、BOSS、邪教徒和其他敌人出生点；物品刷新点下可细分高级物资，如娃娃、情报、金蛋、气体分析仪及破冰船的高端电子仪器刷新点。当前任务筛选只过滤任务类标注，PVP/PVE 两种模式都可使用这些细分。当前 Wiki 地图数据没有私酒刷新点坐标。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
+        { title: '任务标记的楼层箭头', text: '同一任务可能在不同楼层都有标记。当前楼层的任务标记上方出现上箭头，表示这个任务在上层还有标记；下方出现下箭头，表示在下层还有标记；上下箭头同时出现表示上下层都有。没有上下箭头的任务标记表示这个任务只在当前这一层。' },
         { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。定位模式会隐藏 Windows 标题栏和最小化 / 最大化 / 关闭按钮，可按住左侧“任务列表”标题或收起状态顶部的“拖动”把手移动窗口；点左侧“常规”或按 Esc 返回完整界面，标题栏会恢复。手动进入只切换界面，不会生成玩家位置。' },
         { title: '纯地图快捷键', text: '定位模式下按全局快捷键（默认 Ctrl+Alt+M）会隐藏地图以外的全部界面，并去掉地图外的黑色底，只留下当前地图和筛选后的标记；地图轮廓以外的区域会透出后面的游戏画面。再按一次恢复普通定位界面。它不会退出定位模式，普通定位与纯地图都继续使用定位模式的透明度设置。快捷键可在“设置与进度 → 快捷键设置”修改。' }
       ],
@@ -663,6 +664,26 @@
     });
     return out;
   }
+  function taskBringRequirements(t, mapKey = null) {
+    const byKey = new Map();
+    (t.obj || []).forEach(o => {
+      if (o.optional || !o.bring) return;
+      if (mapKey && mapKey !== 'all' && !(o.raid && (!o.maps || !o.maps.length || o.maps.includes(mapKey)))) return;
+      const ids = (o.bring.ids || []).filter(Boolean);
+      if (!ids.length) return;
+      if (ids.every(id => isProvidedItem(t, id))) return;
+      const sortedIds = ids.slice().sort();
+      const key = sortedIds.join('+') + (o.bring.any ? ':any' : '');
+      let group = byKey.get(key);
+      if (!group) {
+        group = { key: key, ids: ids.slice(), any: !!o.bring.any, c: 0, maps: [] };
+        byKey.set(key, group);
+      }
+      group.c += o.bring.c || 1;
+      (o.maps || []).forEach(mk => { if (mk && !group.maps.includes(mk)) group.maps.push(mk); });
+    });
+    return Array.from(byKey.values());
+  }
   function mapListText(maps) {
     if (!maps || !maps.length) return '任意地图';
     return maps.map(mapName).join('、');
@@ -826,13 +847,23 @@
     if (!task || !task.name) return;
     if (!tasks.some(x => x.id === task.id)) tasks.push({ id: task.id, name: task.name });
   }
+  function addTaskContribution(tasks, task, count) {
+    if (!task || !task.name) return;
+    const amount = Math.max(1, Number(count) || 1);
+    let ref = tasks.find(x => x.id === task.id);
+    if (!ref) { ref = { id: task.id, name: task.name, c: 0 }; tasks.push(ref); }
+    ref.c = (Number(ref.c) || 0) + amount;
+  }
   function buildPackModel(focus, mapKey) {
     const packState = ensurePackMap(mapKey, false);
     const keys = new Map(), brings = new Map(), collects = new Map(), provided = new Map();
     function addProvided(id, count, task) {
       if (!id) return;
-      if (!provided.has(id)) provided.set(id, { id, c: count || 1, tasks: [] });
-      const p = provided.get(id); p.c = Math.max(p.c, count || 1); addUniqueTask(p.tasks, task);
+      if (!provided.has(id)) provided.set(id, { id, c: 0, tasks: [] });
+      const p = provided.get(id);
+      // startItems already lists the total handed out for the task. Count it
+      // once per task instead of adding every matching objective again.
+      if (task && !p.tasks.some(x => x.id === task.id)) { const amount = count || 1; p.c += amount; addTaskContribution(p.tasks, task, amount); }
     }
     focus.forEach(t => {
       (t.start || []).forEach(s => addProvided(s.id, s.c || 1, t));
@@ -841,24 +872,21 @@
         if (!keys.has(kid)) keys.set(kid, { id: kid, key: 'key:' + kid, tasks: [] });
         addUniqueTask(keys.get(kid).tasks, t);
       });
-      (t.obj || []).forEach(o => {
-        if (o.optional || !o.bring) return;
-        if (!(o.raid && (!o.maps || !o.maps.length || o.maps.includes(mapKey)))) return;
-        const ids = (o.bring.ids || []).filter(Boolean).slice().sort();
-        if (!ids.length) return;
+      taskBringRequirements(t, mapKey).forEach(g => {
+        const ids = g.ids.filter(Boolean).slice().sort();
         if (ids.every(id => isProvidedItem(t, id))) {
-          ids.forEach(id => addProvided(id, o.bring.c || 1, t));
+          ids.forEach(id => addProvided(id, g.c, t));
           return;
         }
-        const key = 'bring:' + ids.join('+') + (o.bring.any ? ':any' : '');
-        if (!brings.has(key)) brings.set(key, { ids: (o.bring.ids || []).slice(), any: !!o.bring.any, c: o.bring.c || 1, key, tasks: [] });
-        const b = brings.get(key); b.c = Math.max(b.c, o.bring.c || 1); addUniqueTask(b.tasks, t);
+        const key = 'bring:' + ids.join('+') + (g.any ? ':any' : '');
+        if (!brings.has(key)) brings.set(key, { ids: g.ids.slice(), any: !!g.any, c: 0, key, tasks: [] });
+        const b = brings.get(key); b.c += g.c; addTaskContribution(b.tasks, t, g.c);
       });
       (t.cols || []).forEach(c => {
         if (!c.id) return;
         if (isProvidedItem(t, c.id)) { addProvided(c.id, c.c || 1, t); return; }
-        if (!collects.has(c.id)) collects.set(c.id, { id: c.id, c: c.c || 1, fir: !!c.fir, tags: c.tags || [], key: 'collect:' + c.id, tasks: [] });
-        const col = collects.get(c.id); col.c = Math.max(col.c, c.c || 1); col.fir = col.fir || !!c.fir; addUniqueTask(col.tasks, t);
+        if (!collects.has(c.id)) collects.set(c.id, { id: c.id, c: 0, fir: !!c.fir, tags: c.tags || [], key: 'collect:' + c.id, tasks: [] });
+        const col = collects.get(c.id); col.c += c.c || 1; col.fir = col.fir || !!c.fir; addTaskContribution(col.tasks, t, c.c || 1);
       });
     });
     const toRows = map => Array.from(map.values()).sort((a, b) => a.tasks.length - b.tasks.length || itemName(a.id || (a.ids && a.ids[0])).localeCompare(itemName(b.id || (b.ids && b.ids[0])), 'zh-Hans-CN'));
@@ -874,8 +902,9 @@
     return (row.tasks || []).map(ref => {
       const name = (ref && ref.name) || (ref && ref.id && currentTasks()[ref.id] ? currentTasks()[ref.id].name : '');
       if (!name) return '';
-      if (!ref || !ref.id) return `<span class="pack-linked-task is-static">${esc(name)}</span>`;
-      return `<button type="button" class="pack-linked-task" data-open-task="${esc(ref.id)}" title="查看 ${esc(name)} 的详情和要求"><span>${esc(name)}</span>${icon('chevronRight')}</button>`;
+      const amount = ref && Number(ref.c) > 0 ? `<em class="pack-task-qty">×${Number(ref.c)}</em>` : '';
+      if (!ref || !ref.id) return `<span class="pack-linked-task is-static"><span>${esc(name)}</span>${amount}</span>`;
+      return `<button type="button" class="pack-linked-task" data-open-task="${esc(ref.id)}" title="查看 ${esc(name)} 的详情和要求"><span>${esc(name)}</span>${amount}${icon('chevronRight')}</button>`;
     }).join('');
   }
   function packRowHTML(row) {
@@ -945,32 +974,31 @@
         ${empty}
         ${packSectionHTML('钥匙', 'key', model.keyRows, model.keyRows.length, 'keys')}
         ${packSectionHTML('带入战局', 'backpack', model.bringRows, model.bringRows.length, 'brings')}
+        ${model.providedRows.length ? `<section class="pack-section pack-provided-section">
+          <h3 class="pack-section-title"><span class="title-main">${icon('gift')}任务提供 <span class="count">接取后邮件领取 · 不用自备</span></span></h3>
+          ${model.providedRows.map(row => `<div class="pack-row is-provided">${packIconHTML([row.id])}<span class="pack-info"><span class="pack-name">${esc(itemName(row.id))}</span><span class="pack-meta">×${row.c} · ${esc(row.tasks.map(x => x.name + (x.c ? ' ×' + x.c : '')).join('、'))}</span></span></div>`).join('')}
+        </section>` : ''}
       </div>
       <div class="pack-foot"><span class="pack-foot-note">点击物品或钥匙展开对应任务；点击任务查看详情和完整要求。左侧方框仅用于标记“已备”。</span></div>
     </section>`;
   }
   function packExtraPanelHTML(model) {
-    const providedHTML = model.providedRows.length ? `<section class="pack-section">
-      <h3 class="pack-section-title"><span class="title-main">${icon('gift')}任务提供 <span class="count">接取后邮件领取</span></span></h3>
-      ${model.providedRows.map(row => `<div class="pack-row is-provided">${packIconHTML([row.id])}<span class="pack-info"><span class="pack-name">${esc(itemName(row.id))}</span><span class="pack-meta">×${row.c} · ${esc(row.tasks.slice(0, 2).map(x => x.name).join('、'))}${row.tasks.length > 2 ? ' 等' : ''}</span></span></div>`).join('')}
-    </section>` : '';
-    const total = model.collectRows.length + model.providedRows.length;
+    const total = model.collectRows.length;
     if (!total) return '';
     return `<details class="pack-extra-details"${ui.packExtraOpen ? ' open' : ''}>
-      <summary>${icon('box')}<span class="pack-extra-summary">其他物品 · 带出 / 上交与任务提供 <span class="section-count">${total}</span></span>${icon('chevron', 'chevron')}</summary>
+      <summary>${icon('box')}<span class="pack-extra-summary">其他物品 · 找到并带出 / 上交 <span class="section-count">${total}</span></span>${icon('chevron', 'chevron')}</summary>
       <section class="pack-panel pack-extra-panel">
         <div class="pack-head">
           <div class="pack-head-top">
             <div>
               <p class="eyebrow">AFTER THE RAID</p>
-              <h2>${icon('box')}找到并带出 · 任务提供</h2>
+              <h2>${icon('box')}找到并带出 / 上交</h2>
               <p class="pack-head-sub">这些不是必须提前带进图的物品；找到后带出或上交即可。</p>
             </div>
           </div>
         </div>
         <div class="pack-scroll">
           ${packSectionHTML('找到并带出 / 上交', 'box', model.collectRows, model.collectRows.length, 'collects')}
-          ${providedHTML}
         </div>
         <div class="pack-foot">
           <button type="button" class="secondary-btn" data-pack-all>全部勾选</button>
@@ -983,20 +1011,17 @@
 
   function prepChipsForTask(t, mapKey) {
     const chips = [];
+    (t.start || []).forEach(s => {
+      if (s.id) chips.push({ kind: 'provided', text: '任务提供：' + itemName(s.id), count: s.c || 1 });
+    });
     const keys = taskKeyIdsForMap(t, mapKey);
     keys.forEach(id => {
       if (isProvidedItem(t, id)) return;
       chips.push({ kind: 'key', id, text: itemName(id), count: null });
     });
-    ((t.obj || [])).forEach(o => {
-      if (o.optional || !o.bring) return;
-      if (!(o.raid && (!o.maps || !o.maps.length || o.maps.includes(mapKey)))) return;
-      const ids = (o.bring.ids || []).filter(Boolean);
-      if (!ids.length) return;
-      const allProvided = ids.every(id => isProvidedItem(t, id));
-      if (allProvided) return;
-      const names = ids.map(itemName).join(' / ');
-      chips.push({ kind: 'bring', ids, text: (o.bring.any ? '任选：' : '带入：') + names, count: o.bring.c || 1 });
+    taskBringRequirements(t, mapKey).forEach(g => {
+      const names = g.ids.map(itemName).join(' / ');
+      chips.push({ kind: 'bring', ids: g.ids, text: (g.any ? '任选：' : '带入：') + names, count: g.c });
     });
     (t.cols || []).forEach(c => {
       if (!c.id || isProvidedItem(t, c.id)) return;
@@ -1058,7 +1083,7 @@
           ${objItems.length ? objItems.map((o, i) => `<div class="obj-line ${o.optional ? 'optional' : ''}"><span class="obj-bullet">${o.optional ? '?' : (i + 1)}</span><span>${esc(o.text)}${o.optional ? '（可选）' : ''}${o.n ? ` <span class="obj-extra">×${o.n}</span>` : ''}</span></div>`).join('') : '<div class="obj-line">当前地图没有可直接推进的目标。</div>'}
         </div>
         ${otherLocationGroups.length ? `<div class="prep-location-more">${icon('map')}<span>其他地点：</span>${otherLocationGroups.map(g => `<span class="prep-location-chip"><strong>${esc(g.label)}</strong> · ${g.objectives.length} 项</span>`).join('')}<button type="button" class="prep-location-open" data-open-task="${esc(t.id)}">按地点查看</button></div>` : ''}
-        ${chips.length ? `<div class="prep-res">${shownChips.map(ch => `<span class="res-chip ${ch.kind === 'key' ? 'keys' : (ch.kind === 'bring' ? '' : 'items')}">${icon(ch.kind === 'key' ? 'key' : (ch.kind === 'bring' ? 'backpack' : (ch.kind === 'use' ? 'list' : 'box')))}${esc(ch.text)}${ch.count && ch.count > 1 ? ` ×${ch.count}` : ''}</span>`).join('')}${more > 0 ? `<span class="res-chip">+${more} 项</span>` : ''}</div>` : ''}
+        ${chips.length ? `<div class="prep-res">${shownChips.map(ch => `<span class="res-chip ${ch.kind === 'key' ? 'keys' : (ch.kind === 'bring' ? '' : 'items')}">${icon(ch.kind === 'key' ? 'key' : (ch.kind === 'bring' ? 'backpack' : (ch.kind === 'provided' ? 'gift' : (ch.kind === 'use' ? 'list' : 'box'))))}${esc(ch.text)}${ch.count && ch.count > 1 ? ` ×${ch.count}` : ''}</span>`).join('')}${more > 0 ? `<span class="res-chip">+${more} 项</span>` : ''}</div>` : ''}
       </div>
     </article>`;
   }
@@ -2274,12 +2299,7 @@
       return `<div class="item-row">${itemIconHTML(id)}<div class="item-copy"><div class="item-name">${esc(itemName(id))}</div><div class="item-tags">${tags.join('')}</div></div></div>`;
     });
     const bringRows = [];
-    const seenBring = new Set();
-    bringGroupsOf(t).forEach(g => {
-      const key = (g.ids || []).slice().sort().join('+') + (g.any ? ':any' : '');
-      if (seenBring.has(key)) return; seenBring.add(key);
-      // Items handed out on acceptance belong in "接取即送", not in the bring list.
-      if ((g.ids || []).length && g.ids.every(id => isProvidedItem(t, id))) return;
+    taskBringRequirements(t).forEach(g => {
       const names = (g.ids || []).map(itemName).join(' / ');
       const tags = [];
       if (g.any) tags.push('<span class="tag amber">任选其一</span>');
@@ -3453,13 +3473,34 @@
     list.hidden = !open;
     if (open) renderMapLabelList();
   }
-  function mapMarkerHtml(m, selected, mv) {
+  function mapTaskFloorRelations(map, floorKey) {
+    const indexByFloor = new Map(map.floors.map((f, i) => [String(f.key), i]));
+    const currentIndex = indexByFloor.has(String(floorKey)) ? indexByFloor.get(String(floorKey)) : 0;
+    const relations = {};
+    map.markers.forEach(m => {
+      if (!m.tid) return;
+      const markerFloor = indexByFloor.get(String(m.f));
+      if (markerFloor === undefined) return;
+      const id = String(m.tid);
+      const rel = relations[id] || (relations[id] = { up: false, down: false });
+      if (markerFloor > currentIndex) rel.up = true;
+      else if (markerFloor < currentIndex) rel.down = true;
+    });
+    return relations;
+  }
+  function mapMarkerHtml(m, selected, mv, floorRelations) {
     const ty = m.ty || 'point';
     const icon = m.ic && EFT_MAPS.icons ? EFT_MAPS.icons[m.ic] : '';
     const label = m.lbl && (mapTopCategory(m.c) === '撤离点' || isMapLabelChosen(mv.mapId, m.id))
       ? `<span class="map-marker-name">${esc(m.t)}</span>` : '';
     const taskWiki = !!m.tid;
-    return `<button type="button" class="map-marker map-marker-${esc(ty)}${taskWiki ? ' map-marker-task-wiki' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(m.t)}" aria-label="${esc(m.t)}">${icon ? `<img class="map-marker-icon" src="${esc(icon)}" alt="">` : '<span class="map-marker-dot"></span>'}${label}</button>`;
+    const floorHint = taskWiki && floorRelations ? floorRelations[String(m.tid)] : null;
+    const hasUp = !!(floorHint && floorHint.up);
+    const hasDown = !!(floorHint && floorHint.down);
+    const arrowHtml = `${hasUp ? '<span class="map-marker-floor-arrow map-marker-floor-up" aria-hidden="true"></span>' : ''}${hasDown ? '<span class="map-marker-floor-arrow map-marker-floor-down" aria-hidden="true"></span>' : ''}`;
+    const hintTitle = [hasUp ? '上层还有同任务标记' : '', hasDown ? '下层还有同任务标记' : ''].filter(Boolean).join('，');
+    const markerTitle = m.t + (hintTitle ? ' · ' + hintTitle : '');
+    return `<button type="button" class="map-marker map-marker-${esc(ty)}${taskWiki ? ' map-marker-task-wiki' : ''}${hasUp ? ' has-floor-up' : ''}${hasDown ? ' has-floor-down' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(markerTitle)}" aria-label="${esc(markerTitle)}">${icon ? `<img class="map-marker-icon" src="${esc(icon)}" alt="">` : '<span class="map-marker-dot"></span>'}${arrowHtml}${label}</button>`;
   }
   function mapMarkerDetailHtml(map, floor, marker) {
     if (!marker) {
@@ -3751,7 +3792,8 @@
     const markersEl = $('#map-markers');
     if (markersEl) {
       const playerHtml = playerFixOnCurrentView(mv) ? mapPlayerMarkerHtml(ui.playerFix) : '';
-      markersEl.innerHTML = markers.map(m => mapMarkerHtml(m, m.id === mv.selectedId, mv)).join('') + playerHtml;
+      const floorRelations = mapTaskFloorRelations(map, floor.key);
+      markersEl.innerHTML = markers.map(m => mapMarkerHtml(m, m.id === mv.selectedId, mv, floorRelations)).join('') + playerHtml;
     }
     const countEl = $('#map-marker-count');
     if (countEl) countEl.textContent = `${markers.length} / ${floorMarkers.length} 个标注`;
