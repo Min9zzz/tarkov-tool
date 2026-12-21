@@ -1195,8 +1195,9 @@ body.raid-focus .toast-stack { left: calc(var(--raid-side-width) + (100vw - var(
 .map-label-empty { grid-column: 1 / -1; padding: 4px; color: var(--dim); font-size: 11px; line-height: 1.5; }
 .map-viewport { position: relative; height: clamp(250px, 56vh, 580px); overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: radial-gradient(circle at 50% 44%, #152028, #090d10 72%); cursor: grab; touch-action: none; user-select: none; }
 .map-viewport.is-dragging { cursor: grabbing; }
-.map-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #0b0f11; will-change: transform; }
+.map-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #0b0f11; }
 .map-floor-img { display: block; width: 100%; height: 100%; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.map-floor-img > svg { display: block; width: 100%; height: 100%; pointer-events: none; }
 .map-areas { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .map-areas polygon { cursor: pointer; pointer-events: auto; vector-effect: non-scaling-stroke; stroke-width: 2px; }
 .map-areas polygon:hover { stroke-width: 3px; }

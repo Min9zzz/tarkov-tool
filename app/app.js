@@ -21,7 +21,7 @@
   const ITEMS = DATA.items || {};
   const EFT_MAPS = (window.EFT_MAPS && Array.isArray(window.EFT_MAPS.maps)) ? window.EFT_MAPS : { maps: [], assets: {}, icons: {}, thumbs: {}, sourceName: '逃离塔科夫中文Wiki', sourceBase: 'https://www.eftarkov.com', sourceIndex: 'https://www.eftarkov.com/map', generatedAt: '' };
   const WIKI_MAP_BY_ID = Object.fromEntries(EFT_MAPS.maps.map(m => [m.id, m]));
-  const mapSvgUrlCache = new Map();
+  const mapSvgTextCache = new Map();
   const HOTKEY_BINDINGS = {
     lock: { label: '鼠标锁定 / 解锁', description: '锁定后网页鼠标穿透、不会误点；用于在锁定与可操作之间切换。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' },
     mapOnly: { label: '定位模式：切换纯地图', description: '进入定位模式后，按一次隐藏除地图与筛选后标记外的全部界面，并让地图外区域透明、只保留地图；再按一次恢复。只在定位模式下生效。', textKey: 'mapOnlyHotkey', modsKey: 'mapOnlyHotkeyModifiers', keyKey: 'mapOnlyHotkeyKey', okKey: 'mapOnlyHotkeyOk', defaultMods: 3, defaultVk: 77, defaultText: 'Ctrl+Alt+M' }
@@ -91,7 +91,7 @@
       imageAlt: '全地图页面的地图与楼层选择、标注筛选和任务筛选',
       caption: '① 地图与楼层　② 搜索与标注筛选　③ 进入战局后使用游戏内截图按键　④ 手动切换定位模式',
       steps: [
-        { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮缩放。点击带任务关联的标记会直接打开对应任务 Wiki；点击其他标注查看详情。' },
+        { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮或按钮放大；底图以矢量 SVG 内联渲染，高倍放大时建筑边界、文字和小图标仍保持清晰。点击带任务关联的标记会直接打开对应任务 Wiki；点击其他标注查看详情。' },
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。出生点可细分为 Scav、PMC、BOSS、邪教徒和其他敌人出生点；物品刷新点下可细分高级物资，如娃娃、情报、金蛋、气体分析仪及破冰船的高端电子仪器刷新点。当前任务筛选只过滤任务类标注，PVP/PVE 两种模式都可使用这些细分。当前 Wiki 地图数据没有私酒刷新点坐标。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
@@ -3739,8 +3739,8 @@
     </div>
     <aside id="raid-task-sidebar" class="raid-task-sidebar" hidden></aside>
     <div class="map-viewport" id="map-viewport" aria-label="${esc(map.name)}互动地图">
-      <div class="map-stage" id="map-stage" style="width:${floor.w}px;height:${floor.h}px">
-        <img id="map-floor-img" class="map-floor-img" width="${floor.w}" height="${floor.h}" alt="${esc(map.name)} ${esc(floor.name)} 地图" draggable="false">
+    <div class="map-stage" id="map-stage" style="width:${floor.w}px;height:${floor.h}px">
+      <div id="map-floor-img" class="map-floor-img" role="img" aria-label="${esc(map.name)} ${esc(floor.name)} 地图"></div>
         <svg id="map-areas" class="map-areas" viewBox="0 0 ${floor.w} ${floor.h}" preserveAspectRatio="none" aria-hidden="true"></svg>
         <div id="map-markers" class="map-markers"></div>
       </div>
@@ -3853,24 +3853,45 @@
     const seq = ++ui.mapImageSeq;
     const key = map.id + '/' + floor.key;
     try {
-      let url = mapSvgUrlCache.get(key);
-      if (!url) {
+      let svgText = mapSvgTextCache.get(key);
+      if (!svgText) {
         const b64 = EFT_MAPS.assets && EFT_MAPS.assets[key];
         if (!b64) throw new Error('缺少地图底图');
         if (typeof DecompressionStream === 'undefined') throw new Error('当前 Edge 版本不支持地图解压');
         const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-        const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-        url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml;charset=utf-8' }));
-        mapSvgUrlCache.set(key, url);
+        svgText = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+        mapSvgTextCache.set(key, svgText);
       }
       if (seq !== ui.mapImageSeq || !ui.mapView || ui.mapView.mapId !== map.id || ui.mapView.floorKey !== floor.key) return;
-      const img = $('#map-floor-img'); if (!img) return;
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = () => reject(new Error('地图图片加载失败'));
-        img.src = url;
-        if (img.complete && img.naturalWidth > 0) resolve();
+      const holder = $('#map-floor-img'); if (!holder) return;
+      const parsed = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+      if (parsed.getElementsByTagName('parsererror').length) throw new Error('地图 SVG 解析失败');
+      const sourceSvg = parsed.documentElement;
+      if (!sourceSvg || sourceSvg.localName !== 'svg') throw new Error('地图底图不是有效的 SVG');
+      // These are trusted offline map assets; strip active content defensively
+      // before bringing the vector DOM into the page.
+      Array.from(parsed.querySelectorAll('script, foreignObject')).forEach(node => node.remove());
+      // The source SVGs use generic ids like "main", "wrapper" and "border".
+      // Prefix every id and its url(#...) reference before inlining so they
+      // cannot collide with the page or with another inline map asset.
+      const idPrefix = 'tqo-map-' + map.id + '-' + String(floor.key).replace(/[^a-zA-Z0-9_-]/g, '_') + '-';
+      const svgIds = new Set();
+      Array.from(parsed.querySelectorAll('[id]')).forEach(node => {
+        const oldId = node.getAttribute('id');
+        if (!oldId) return;
+        svgIds.add(oldId);
+        node.setAttribute('id', idPrefix + oldId);
       });
+      if (svgIds.size) {
+        [sourceSvg, ...Array.from(parsed.querySelectorAll('*'))].forEach(node => {
+          Array.from(node.attributes).forEach(attr => {
+            let value = attr.value.replace(/url\(#([^)]+)\)/g, (whole, id) => svgIds.has(id) ? 'url(#' + idPrefix + id + ')' : whole);
+            if ((attr.localName === 'href' || attr.name === 'xlink:href') && value.charAt(0) === '#' && svgIds.has(value.slice(1))) value = '#' + idPrefix + value.slice(1);
+            if (value !== attr.value) node.setAttribute(attr.name, value);
+          });
+        });
+      }
+      holder.replaceChildren(document.importNode(sourceSvg, true));
       if (seq !== ui.mapImageSeq) return;
       const vp = $('#map-viewport'); if (vp) vp.classList.add('is-ready');
     } catch (err) {
