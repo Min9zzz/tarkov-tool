@@ -54,6 +54,12 @@ namespace TarkovQuestOpsHelper
         public string Error = "";
     }
 
+    internal sealed class StashGridInfo
+    {
+        public double X, Y, CellSize;
+        public int Cols, Rows;
+    }
+
     // Reads a stash/inventory screenshot without touching game memory. Only item
     // art from the bundled tarkov.dev-derived catalog is used for recognition.
     internal static class StashScanner
@@ -221,6 +227,26 @@ namespace TarkovQuestOpsHelper
         }
 
         private sealed class GridInfo { public double Cs, X0, Y0; public int Cols, Rows; }
+
+        public static List<StashGridInfo> DetectGridInfos(byte[] png, out int imageWidth, out int imageHeight)
+        {
+            Frame f = ReadFrame(png);
+            imageWidth = f.W; imageHeight = f.H;
+            List<StashGridInfo> grids = new List<StashGridInfo>();
+            double[][] regions = new double[][]
+            {
+                new double[] { 0.659, 0.0735, 0.989, 0.882 },
+                new double[] { 0.255, 0.075, 0.735, 0.925 }
+            };
+            foreach (double[] q in regions)
+            {
+                int rx0 = (int)Math.Round(q[0] * f.W), ry0 = (int)Math.Round(q[1] * f.H);
+                int rx1 = Math.Min(f.W - 1, (int)Math.Round(q[2] * f.W)), ry1 = Math.Min(f.H - 1, (int)Math.Round(q[3] * f.H));
+                GridInfo g = DetectGrid(f, rx0, ry0, rx1, ry1);
+                grids.Add(new StashGridInfo { X = g.X0, Y = g.Y0, CellSize = g.Cs, Cols = g.Cols, Rows = g.Rows });
+            }
+            return grids;
+        }
 
         private static GridInfo DetectGrid(Frame f, int rx0, int ry0, int rx1, int ry1)
         {

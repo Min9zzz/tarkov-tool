@@ -3335,7 +3335,23 @@ namespace TarkovQuestOpsHelper
             {
                 if (_exiting || !File.Exists(file) || seq != Interlocked.Read(ref _stashScanSeq)) return;
                 byte[] bytes = File.ReadAllBytes(file);
-                StashScanResult scan = StashScanner.Scan(bytes);
+                DateTime scanStarted = DateTime.UtcNow;
+                string ocrError;
+                List<StashFoundItem> ocrItems = StashLabelDetector.Detect(bytes, out ocrError);
+                bool ocrMode = ocrItems.Count > 0;
+                StashScanResult scan;
+                if (ocrMode)
+                {
+                    scan = new StashScanResult { Items = ocrItems };
+                    using (MemoryStream picStream = new MemoryStream(bytes))
+                    using (Bitmap pic = new Bitmap(picStream)) { scan.ImageWidth = pic.Width; scan.ImageHeight = pic.Height; }
+                }
+                else
+                {
+                    // Fallback for screenshots where the game did not render readable
+                    // short labels: the bundled artwork templates are still used.
+                    scan = StashScanner.Scan(bytes);
+                }
                 if (seq != Interlocked.Read(ref _stashScanSeq)) return;
                 if (!string.IsNullOrEmpty(scan.Error))
                 {
@@ -3376,8 +3392,8 @@ namespace TarkovQuestOpsHelper
                         (int)Math.Round(b.Height * desktop.Height / scan.ImageHeight));
                     labels.Add(new StashPriceLabel { ItemId = item.ItemId, ItemName = item.ItemName, PriceText = priceText, ScreenBounds = scr });
                 }
-                _stashLastSummary = "仓库截图识别到 " + scan.Items.Count + " 件物品，标注 " + labels.Count + " 个价格" + (missingPrice > 0 ? "，无价格 " + missingPrice + " 件" : "") + (lowConfidence > 0 ? "，其中相似图标候选 " + lowConfidence + " 件" : "") + "（" + mode.ToUpperInvariant() + "）";
-                HelperLog.Write("Stash price scan: items=" + scan.Items.Count + ", priced=" + labels.Count + ", missing=" + missingPrice + ", lowConfidence=" + lowConfidence
+                _stashLastSummary = "仓库截图识别到 " + scan.Items.Count + " 件物品，标注 " + labels.Count + " 个价格" + (missingPrice > 0 ? "，无价格 " + missingPrice + " 件" : "") + (lowConfidence > 0 ? "，模糊匹配 " + lowConfidence + " 件" : "") + "（" + (ocrMode ? "OCR短名" : "图标模板") + " · " + mode.ToUpperInvariant() + "）";
+                HelperLog.Write("Stash price scan: mode=" + (ocrMode ? "ocr" : "icons") + ", elapsedMs=" + (DateTime.UtcNow - scanStarted).TotalMilliseconds.ToString("0") + ", ocrLinesMatched=" + ocrItems.Count + ", ocrError=" + ocrError + ", items=" + scan.Items.Count + ", priced=" + labels.Count + ", missing=" + missingPrice + ", lowConfidence=" + lowConfidence
                     + ", grid=" + scan.GridX.ToString("0.##", CultureInfo.InvariantCulture) + "," + scan.GridY.ToString("0.##", CultureInfo.InvariantCulture)
                     + " cell=" + scan.CellSize.ToString("0.##", CultureInfo.InvariantCulture) + ", cols=" + scan.Cols + ", rows=" + scan.Rows
                     + ", screen=" + desktop.X + "," + desktop.Y + "," + desktop.Width + "x" + desktop.Height + ", file=" + Path.GetFileName(file));
