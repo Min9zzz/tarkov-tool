@@ -1080,6 +1080,11 @@ namespace TarkovQuestOpsHelper
         private long _priceLookupSeq;
         private WikiPriceOverlayForm _priceOverlay;
         private Timer _priceAutoHideTimer;
+        private HotkeyWindow _stashHotkey;
+        private bool _stashHotkeyOk;
+        private long _stashScanSeq;
+        private StashPriceOverlayForm _stashOverlay;
+        private string _stashLastSummary = "";
 
         public HelperContext(bool noBrowser, bool noTray, bool noGameFocus)
         {
@@ -1326,6 +1331,10 @@ namespace TarkovQuestOpsHelper
         {
             get { lock (_shotSync) { return _config == null ? 1000 : HelperConfig.NormalizePriceDisplayMilliseconds(_config.PriceDisplayMilliseconds); } }
         }
+
+        public bool StashHotkeyOk { get { return _stashHotkeyOk; } }
+        public string StashPriceSummary { get { return _stashLastSummary ?? ""; } }
+        public bool StashPriceActive { get { return _stashOverlay != null && !_stashOverlay.IsDisposed && _stashOverlay.Visible; } }
 
         public bool SetPriceDisplayMilliseconds(int milliseconds, out string error)
         {
@@ -1704,6 +1713,10 @@ namespace TarkovQuestOpsHelper
                 if (mapModifiers == modifiers && mapKey == key) mapModifiers |= HotkeyWindow.MOD_SHIFT;
                 _mapOnlyHotkeyOk = _mapOnlyHotkey.Register(mapModifiers, mapKey);
                 HelperLog.Write("Hotkey mapOnly=" + HotkeyWindow.Format(mapModifiers, mapKey) + " registered=" + _mapOnlyHotkeyOk);
+                _stashHotkey = new HotkeyWindow();
+                _stashHotkey.HotkeyPressed += delegate { HideStashPriceOverlayUi("hotkey"); };
+                _stashHotkeyOk = _stashHotkey.Register(HotkeyWindow.MOD_CONTROL | HotkeyWindow.MOD_ALT, 0x50); // Ctrl+Alt+P
+                HelperLog.Write("Hotkey stashPrices=Ctrl+Alt+P registered=" + _stashHotkeyOk);
             }
             catch (Exception ex)
             {
@@ -2996,9 +3009,15 @@ namespace TarkovQuestOpsHelper
             }
             if (pos == null)
             {
+                // Menu/stash screenshots have no raid coordinates. The same
+                // screenshot watcher now sends the newest one through the offline
+                // stash icon matcher and paints its price overlay.
+                if (added.Count > 0) QueueStashScan(added[0]);
                 SetLiveMapSnapshot(new LiveMapSnapshot { hasFix = false, reason = "no-coordinates" });
                 return;
             }
+            // A real raid screenshot supersedes any menu price labels.
+            HideStashPriceOverlayUi("raid-screenshot");
 
             string logsRoot = _watcher != null ? _watcher.LogsPath : "";
             string presetToken = null;
@@ -3240,6 +3259,164 @@ namespace TarkovQuestOpsHelper
             }
             if (overlay == null) return;
             HelperLog.Write("Price overlay hidden, reason=" + reason);
+        }
+
+        private void HideStashPriceOverlayUi(string reason)
+        {
+            Interlocked.Increment(ref _stashScanSeq);
+            Action close = delegate { CloseStashOverlayForm(reason); };
+            try
+            {
+                if (_ui != null && !_ui.IsDisposed && _ui.InvokeRequired) _ui.BeginInvoke(close);
+                else close();
+            }
+            catch { }
+        }
+
+        private void CloseStashOverlayForm(string reason)
+        {
+            StashPriceOverlayForm overlay = _stashOverlay;
+            _stashOverlay = null;
+            if (overlay != null)
+            {
+                try { overlay.Close(); } catch { }
+                try { overlay.Dispose(); } catch { }
+                HelperLog.Write("Stash price overlay hidden, reason=" + reason);
+            }
+        }
+
+        private void QueueStashScan(string file)
+        {
+            if (_exiting || string.IsNullOrEmpty(file)) return;
+            long seq = Interlocked.Increment(ref _stashScanSeq);
+            Action hideOld = delegate
+            {
+                if (seq == Interlocked.Read(ref _stashScanSeq)) CloseStashOverlayForm("replaced");
+            };
+            try
+            {
+                if (_ui != null && !_ui.IsDisposed)
+                {
+                    if (_ui.InvokeRequired) _ui.BeginInvoke(hideOld); else hideOld();
+                }
+            }
+            catch { }
+            HelperLog.Write("Stash price scan queued, file=" + Path.GetFileName(file));
+            ThreadPool.QueueUserWorkItem(delegate { RunStashScan(file, seq); });
+        }
+
+        private Rectangle GetStashScreenshotScreenRect(int shotWidth, int shotHeight)
+        {
+            try
+            {
+                IntPtr game = FindGameWindow();
+                if (game != IntPtr.Zero && IsWindow(game) && !IsIconic(game))
+                {
+                    RECT rc;
+                    POINT origin = new POINT();
+                    if (GetClientRect(game, out rc) && rc.Right > 100 && rc.Bottom > 100 && ClientToScreen(game, ref origin))
+                        return new Rectangle(origin.X, origin.Y, rc.Right, rc.Bottom);
+                }
+            }
+            catch { }
+            Screen best = Screen.PrimaryScreen;
+            double target = (double)shotWidth / Math.Max(1, shotHeight), bestDelta = double.MaxValue;
+            foreach (Screen screen in Screen.AllScreens)
+            {
+                double delta = Math.Abs((double)screen.Bounds.Width / Math.Max(1, screen.Bounds.Height) - target);
+                if (delta < bestDelta - 0.001) { best = screen; bestDelta = delta; }
+            }
+            return best.Bounds;
+        }
+
+        private void RunStashScan(string file, long seq)
+        {
+            try
+            {
+                if (_exiting || !File.Exists(file) || seq != Interlocked.Read(ref _stashScanSeq)) return;
+                byte[] bytes = File.ReadAllBytes(file);
+                StashScanResult scan = StashScanner.Scan(bytes);
+                if (seq != Interlocked.Read(ref _stashScanSeq)) return;
+                if (!string.IsNullOrEmpty(scan.Error))
+                {
+                    _stashLastSummary = "仓库截图识别失败：" + scan.Error;
+                    HelperLog.Write("Stash price scan failed: " + scan.Error + ", file=" + Path.GetFileName(file));
+                    return;
+                }
+                string logsRoot = _watcher != null ? _watcher.LogsPath : "";
+                string mode = ItemPriceService.DetectMode(logsRoot);
+                Rectangle desktop = GetStashScreenshotScreenRect(scan.ImageWidth, scan.ImageHeight);
+                List<StashPriceLabel> labels = new List<StashPriceLabel>();
+                Dictionary<string, string> priced = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                int missingPrice = 0, lowConfidence = 0;
+                foreach (StashFoundItem item in scan.Items)
+                {
+                    if (seq != Interlocked.Read(ref _stashScanSeq)) return;
+                    // Similar keys/ammo packs can be almost pixel-identical. Do not
+                    // put another item's price on an icon when the runner-up is close.
+                    if (item.Ambiguous > 1 || item.Score > 24.0) { lowConfidence++; continue; }
+                    string priceText;
+                    if (!priced.TryGetValue(item.ItemId, out priceText))
+                    {
+                        ItemPriceQuote quote = ItemPriceService.Lookup(new ItemTooltipMatch { ItemId = item.ItemId, ItemName = item.ItemName }, logsRoot);
+                        double value = string.Equals(quote.Winner, "trader", StringComparison.OrdinalIgnoreCase) ? quote.TraderPrice : quote.FleaPrice;
+                        priceText = value > 0 ? ((long)Math.Round(value)).ToString("N0", CultureInfo.InvariantCulture) + " ₽" : "";
+                        priced[item.ItemId] = priceText;
+                    }
+                    if (priceText.Length == 0) { missingPrice++; continue; }
+                    RectangleF b = item.Bounds;
+                    Rectangle scr = new Rectangle(
+                        desktop.Left + (int)Math.Round(b.X * desktop.Width / scan.ImageWidth),
+                        desktop.Top + (int)Math.Round(b.Y * desktop.Height / scan.ImageHeight),
+                        (int)Math.Round(b.Width * desktop.Width / scan.ImageWidth),
+                        (int)Math.Round(b.Height * desktop.Height / scan.ImageHeight));
+                    labels.Add(new StashPriceLabel { ItemId = item.ItemId, ItemName = item.ItemName, PriceText = priceText, ScreenBounds = scr });
+                }
+                _stashLastSummary = "仓库截图识别到 " + scan.Items.Count + " 件物品，标注 " + labels.Count + " 个价格" + (missingPrice > 0 ? "，无价格 " + missingPrice + " 件" : "") + (lowConfidence > 0 ? "，相似图标置信不足未标 " + lowConfidence + " 件" : "") + "（" + mode.ToUpperInvariant() + "）";
+                HelperLog.Write("Stash price scan: items=" + scan.Items.Count + ", priced=" + labels.Count + ", missing=" + missingPrice + ", lowConfidence=" + lowConfidence
+                    + ", grid=" + scan.GridX.ToString("0.##", CultureInfo.InvariantCulture) + "," + scan.GridY.ToString("0.##", CultureInfo.InvariantCulture)
+                    + " cell=" + scan.CellSize.ToString("0.##", CultureInfo.InvariantCulture) + ", cols=" + scan.Cols + ", rows=" + scan.Rows
+                    + ", screen=" + desktop.X + "," + desktop.Y + "," + desktop.Width + "x" + desktop.Height + ", file=" + Path.GetFileName(file));
+                foreach (StashFoundItem item in scan.Items)
+                    HelperLog.Write("Stash item id=" + item.ItemId + ", name=" + item.ItemName + ", cell=" + item.Col + "," + item.Row + " " + item.CellsW + "x" + item.CellsH
+                        + ", score=" + item.Score.ToString("0.0", CultureInfo.InvariantCulture) + ", amb=" + item.Ambiguous);
+                if (labels.Count > 0) PostStashPriceOverlay(seq, labels);
+            }
+            catch (Exception ex)
+            {
+                _stashLastSummary = "仓库价格识别失败：" + ex.Message;
+                HelperLog.Write("Stash price scan exception: " + ex);
+            }
+        }
+
+        private void PostStashPriceOverlay(long seq, List<StashPriceLabel> labels)
+        {
+            try
+            {
+                if (_ui == null || _ui.IsDisposed) return;
+                _ui.BeginInvoke((Action)delegate
+                {
+                    if (_exiting || seq != Interlocked.Read(ref _stashScanSeq)) return;
+                    if (_stashOverlay == null || _stashOverlay.IsDisposed)
+                    {
+                        _stashOverlay = new StashPriceOverlayForm();
+                        _stashOverlay.FormClosed += delegate(object sender, FormClosedEventArgs args)
+                        {
+                            if (!ReferenceEquals(_stashOverlay, sender)) return;
+                            _stashOverlay = null;
+                        };
+                    }
+                    _stashOverlay.SetLabels(labels);
+                    if (!_stashOverlay.Visible)
+                    {
+                        _stashOverlay.Show();
+                        _stashOverlay.SetLabels(labels);
+                    }
+                    _stashOverlay.TopMost = true;
+                    HelperLog.Write("Stash price overlay shown, labels=" + labels.Count);
+                });
+            }
+            catch (Exception ex) { HelperLog.Write("Stash price overlay show failed: " + ex.Message); }
         }
 
         public Dictionary<string, object> GetLiveMapStatus()
@@ -3497,6 +3674,7 @@ namespace TarkovQuestOpsHelper
             try { if (_liveMapTimer != null) { _liveMapTimer.Stop(); _liveMapTimer.Dispose(); } } catch { }
             try { if (_hotkey != null) _hotkey.Dispose(); } catch { }
                 try { if (_mapOnlyHotkey != null) _mapOnlyHotkey.Dispose(); } catch { }
+            try { if (_stashHotkey != null) _stashHotkey.Dispose(); } catch { }
             try { if (_server != null) _server.Stop(); } catch { }
             try { if (_watcher != null) _watcher.Dispose(); } catch { }
             try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
@@ -3560,6 +3738,8 @@ namespace TarkovQuestOpsHelper
                 try { if (_liveMapTimer != null) { _liveMapTimer.Stop(); _liveMapTimer.Dispose(); } } catch { }
                 try { if (_hotkey != null) _hotkey.Dispose(); } catch { }
                 try { if (_mapOnlyHotkey != null) _mapOnlyHotkey.Dispose(); } catch { }
+                try { HideStashPriceOverlayUi("dispose"); } catch { }
+                try { if (_stashHotkey != null) _stashHotkey.Dispose(); } catch { }
                 try { if (_server != null) _server.Stop(); } catch { }
                 try { if (_watcher != null) _watcher.Dispose(); } catch { }
                 try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
@@ -3654,6 +3834,9 @@ namespace TarkovQuestOpsHelper
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+        [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+        [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
+        private struct POINT { public int X, Y; }
         [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
@@ -4195,6 +4378,10 @@ namespace TarkovQuestOpsHelper
                         st["autoCleanScreenshots"] = _ctx.AutoCleanScreenshots;
                         st["autoCleanIntervalSeconds"] = _ctx.AutoCleanIntervalSeconds;
                         st["priceDisplayMilliseconds"] = _ctx.PriceDisplayMilliseconds;
+                        st["stashPriceHotkey"] = "Ctrl+Alt+P";
+                        st["stashPriceHotkeyOk"] = _ctx.StashHotkeyOk;
+                        st["stashPriceSummary"] = _ctx.StashPriceSummary;
+                        st["stashPriceActive"] = _ctx.StashPriceActive;
                         st["autoCleanNextRunUtc"] = _ctx.AutoCleanNextRunUtc;
                         st["autoCleanLastRunUtc"] = _ctx.AutoCleanLastRunUtc;
                         st["autoCleanLastSummary"] = _ctx.AutoCleanLastSummary;

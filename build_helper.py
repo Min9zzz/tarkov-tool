@@ -16,10 +16,11 @@ args = [
     r'/r:C:\Windows\System32\WinMetadata\Windows.Storage.winmd',
     '/resource:' + str(root / '塔科夫任务行动板.html') + ',TarkovQuestOpsPage.html',
     '/resource:' + str(root / 'helper' / 'price_item_names.tsv') + ',TarkovQuestOpsItemNames.tsv',
+    '/resource:' + str(root / 'helper' / 'stash_items.bin') + ',TarkovQuestOpsStashIcons.bin',
     '/win32icon:' + str(root / 'assets' / 'tarkov-tool.ico'),
     '/out:' + str(out), str(src), str(root / 'helper' / 'ScreenOcr.cs'), str(root / 'helper' / 'MerchantLoyalty.cs'), str(root / 'helper' / 'TaskListDetector.cs'),
     str(root / 'helper' / 'ItemTooltipDetector.cs'), str(root / 'helper' / 'ItemPriceService.cs'), str(root / 'helper' / 'UpdateService.cs'), str(root / 'helper' / 'PriceOverlay.cs'),
-    str(root / 'helper' / 'ScreenshotDirectorySetup.cs')
+    str(root / 'helper' / 'ScreenshotDirectorySetup.cs'), str(root / 'helper' / 'StashScanner.cs'), str(root / 'helper' / 'StashPriceOverlay.cs')
 ]
 r = subprocess.run(args, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
 log = f'exit={r.returncode}\nSTDOUT:\n{r.stdout}\nSTDERR:\n{r.stderr}\n'

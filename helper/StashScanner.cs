@@ -1,0 +1,420 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Reflection;
+using System.Text;
+
+namespace TarkovQuestOpsHelper
+{
+    internal sealed class StashIcon
+    {
+        public string Id;
+        public int CellsW, CellsH;
+        public byte[] Pixels;
+        public byte[] Alpha;
+        public bool Rotated;
+        public double Reliability;
+    }
+
+    internal sealed class StashScoredIcon
+    {
+        public StashIcon Icon;
+        public double Score;
+        public double Quality;
+        public double Correlation;
+    }
+
+    internal sealed class StashCandidate
+    {
+        public int Row, Col, W, H;
+        public List<StashScoredIcon> Top = new List<StashScoredIcon>();
+    }
+
+    internal sealed class StashFoundItem
+    {
+        public string ItemId = "";
+        public string ItemName = "";
+        public int Col, Row, CellsW, CellsH;
+        public RectangleF Bounds;
+        public double Score;
+        public double Quality;
+        public double Correlation;
+        public int Ambiguous;
+    }
+
+    internal sealed class StashScanResult
+    {
+        public int ImageWidth, ImageHeight;
+        public double CellSize, GridX, GridY;
+        public int Cols, Rows;
+        public List<StashFoundItem> Items = new List<StashFoundItem>();
+        public string Error = "";
+    }
+
+    // Reads a stash/inventory screenshot without touching game memory. Only item
+    // art from the bundled tarkov.dev-derived catalog is used for recognition.
+    internal static class StashScanner
+    {
+        private const int S = 16;
+        private const double MaxQuality = 34;
+        private static readonly object Sync = new object();
+        private static List<StashIcon> _icons;
+        private static Dictionary<string, List<StashIcon>> _bySize;
+        private static Dictionary<string, string> _names;
+
+        private static void Load()
+        {
+            if (_icons != null) return;
+            lock (Sync)
+            {
+                if (_icons != null) return;
+                List<StashIcon> icons = new List<StashIcon>();
+                Assembly asm = typeof(StashScanner).Assembly;
+                using (Stream input = asm.GetManifestResourceStream("TarkovQuestOpsStashIcons.bin"))
+                {
+                    if (input == null) throw new InvalidOperationException("缺少仓库图标资源");
+                    using (BinaryReader br = new BinaryReader(input, Encoding.ASCII))
+                    {
+                        string magic = Encoding.ASCII.GetString(br.ReadBytes(5));
+                        if (magic != "TQSI1") throw new InvalidOperationException("仓库图标资源版本不匹配");
+                        int count = br.ReadInt32();
+                        for (int i = 0; i < count; i++)
+                        {
+                            int len = br.ReadUInt16();
+                            string id = Encoding.ASCII.GetString(br.ReadBytes(len));
+                            int w = br.ReadByte(), h = br.ReadByte();
+                            int width = w * S, height = h * S;
+                            byte[] rgb = br.ReadBytes(width * height * 3);
+                            if (rgb.Length != width * height * 3) throw new InvalidOperationException("仓库图标资源不完整");
+                            icons.Add(MakeIcon(id, w, h, rgb, false));
+                            if (w != h) icons.Add(MakeIcon(id, w, h, Rotate90(rgb, width, height), true));
+                        }
+                    }
+                }
+                Dictionary<string, List<StashIcon>> groups = new Dictionary<string, List<StashIcon>>();
+                foreach (StashIcon icon in icons)
+                {
+                    string key = icon.CellsW + "x" + icon.CellsH;
+                    List<StashIcon> group;
+                    if (!groups.TryGetValue(key, out group)) groups[key] = group = new List<StashIcon>();
+                    group.Add(icon);
+                }
+                Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                using (Stream stream = asm.GetManifestResourceStream("TarkovQuestOpsItemNames.tsv"))
+                using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        int tab = line.IndexOf('\t');
+                        if (tab > 0) names[line.Substring(0, tab)] = line.Substring(tab + 1).Trim();
+                    }
+                }
+                _names = names;
+                _bySize = groups;
+                _icons = icons;
+            }
+        }
+
+        private static StashIcon MakeIcon(string id, int w, int h, byte[] rgb, bool rotated)
+        {
+            StashIcon icon = new StashIcon();
+            icon.Id = id; icon.CellsW = rotated ? h : w; icon.CellsH = rotated ? w : h;
+            icon.Rotated = rotated; icon.Pixels = rgb; icon.Alpha = new byte[rgb.Length / 3];
+            int strong = 0;
+            for (int i = 0, j = 0; i < rgb.Length; i += 3, j++)
+            {
+                int mx = Math.Max(rgb[i], Math.Max(rgb[i + 1], rgb[i + 2]));
+                icon.Alpha[j] = (byte)Math.Min(255, mx * 255 / 70);
+                if (mx >= 36) strong++;
+            }
+            icon.Reliability = (double)strong / Math.Max(1, rgb.Length / 3);
+            return icon;
+        }
+
+        private static byte[] Rotate90(byte[] rgb, int W, int H)
+        {
+            byte[] result = new byte[rgb.Length];
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int src = (y * W + x) * 3;
+                    int dst = (x * H + (H - 1 - y)) * 3;
+                    result[dst] = rgb[src]; result[dst + 1] = rgb[src + 1]; result[dst + 2] = rgb[src + 2];
+                }
+            return result;
+        }
+
+        private sealed class Frame
+        {
+            public int W, H, Stride;
+            public int[] IR, IG, IB;
+            public byte[] Luma;
+            public byte[] Rgb;
+            public int[] Sum(int x0, int y0, int x1, int y1)
+            {
+                // x1/y1 are exclusive.
+                return new int[]
+                {
+                    IR[y1 * Stride + x1] - IR[y0 * Stride + x1] - IR[y1 * Stride + x0] + IR[y0 * Stride + x0],
+                    IG[y1 * Stride + x1] - IG[y0 * Stride + x1] - IG[y1 * Stride + x0] + IG[y0 * Stride + x0],
+                    IB[y1 * Stride + x1] - IB[y0 * Stride + x1] - IB[y1 * Stride + x0] + IB[y0 * Stride + x0]
+                };
+            }
+        }
+
+        private static Frame ReadFrame(byte[] png)
+        {
+            using (MemoryStream ms = new MemoryStream(png))
+            using (Bitmap source = new Bitmap(ms))
+            {
+                int W = source.Width, H = source.Height;
+                if (W < 640 || H < 360) throw new InvalidOperationException("截图分辨率过小");
+                Frame f = new Frame { W = W, H = H, Stride = W + 1 };
+                f.Rgb = new byte[W * H * 3];
+                using (Bitmap bmp = new Bitmap(W, H, PixelFormat.Format24bppRgb))
+                {
+                    using (Graphics g = Graphics.FromImage(bmp))
+                    {
+                        g.DrawImageUnscaled(source, 0, 0);
+                    }
+                    BitmapData bd = bmp.LockBits(new Rectangle(0, 0, W, H), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+                    try
+                    {
+                        byte[] row = new byte[W * 3];
+                        for (int y = 0; y < H; y++)
+                        {
+                            System.Runtime.InteropServices.Marshal.Copy(IntPtr.Add(bd.Scan0, y * bd.Stride), row, 0, row.Length);
+                            int d = y * W * 3;
+                            for (int x = 0; x < W; x++)
+                            {
+                                // Format24bppRgb is BGR in memory.
+                                f.Rgb[d++] = row[x * 3 + 2];
+                                f.Rgb[d++] = row[x * 3 + 1];
+                                f.Rgb[d++] = row[x * 3];
+                            }
+                        }
+                    }
+                    finally { bmp.UnlockBits(bd); }
+                }
+                f.Luma = new byte[W * H];
+                for (int i = 0, j = 0; i < f.Rgb.Length; i += 3, j++)
+                    f.Luma[j] = (byte)((299 * f.Rgb[i] + 587 * f.Rgb[i + 1] + 114 * f.Rgb[i + 2]) / 1000);
+                f.IR = new int[(W + 1) * (H + 1)]; f.IG = new int[f.IR.Length]; f.IB = new int[f.IR.Length];
+                for (int y = 1; y <= H; y++)
+                {
+                    int rr = 0, gg = 0, bb = 0;
+                    for (int x = 1; x <= W; x++)
+                    {
+                        int p = ((y - 1) * W + x - 1) * 3;
+                        rr += f.Rgb[p]; gg += f.Rgb[p + 1]; bb += f.Rgb[p + 2];
+                        f.IR[y * f.Stride + x] = f.IR[(y - 1) * f.Stride + x] + rr;
+                        f.IG[y * f.Stride + x] = f.IG[(y - 1) * f.Stride + x] + gg;
+                        f.IB[y * f.Stride + x] = f.IB[(y - 1) * f.Stride + x] + bb;
+                    }
+                }
+                return f;
+            }
+        }
+
+        private sealed class GridInfo { public double Cs, X0, Y0; public int Cols, Rows; }
+
+        private static GridInfo DetectGrid(Frame f, int rx0, int ry0, int rx1, int ry1)
+        {
+            int W = f.W;
+            double[] colP = new double[rx1 - rx0 + 1], rowP = new double[ry1 - ry0 + 1];
+            for (int y = ry0; y < ry1; y += 2)
+                for (int x = rx0; x < rx1; x++)
+                    colP[x - rx0] += Math.Abs(f.Luma[y * W + x + 1] - f.Luma[y * W + x]);
+            for (int x = rx0; x < rx1; x += 2)
+                for (int y = ry0; y < ry1; y++)
+                    rowP[y - ry0] += Math.Abs(f.Luma[(y + 1) * W + x] - f.Luma[y * W + x]);
+            double cs0 = 63.0 * f.H / 1080.0;
+            double bxS = -1, byS = -1;
+            double bxCs = cs0, byCs = cs0, bxOff = 0, byOff = 0;
+            for (double cs = cs0 * 0.94; cs <= cs0 * 1.06; cs += 0.1)
+            {
+                for (double off = 0; off < cs; off += 0.5)
+                {
+                    double sx = 0, sy = 0; int n = 0, m = 0;
+                    for (int k = 0; off + k * cs < colP.Length - 1; k++) { sx += colP[(int)Math.Round(off + k * cs)]; n++; }
+                    for (int k = 0; off + k * cs < rowP.Length - 1; k++) { sy += rowP[(int)Math.Round(off + k * cs)]; m++; }
+                    if (n > 0) sx /= n;
+                    if (m > 0) sy /= m;
+                    if (sx > bxS) { bxS = sx; bxCs = cs; bxOff = off; }
+                    if (sy > byS) { byS = sy; byCs = cs; byOff = off; }
+                }
+            }
+            Func<double, double, double> wrap = (o, c) => o > c - 6 ? o - c : o;
+            GridInfo grid = new GridInfo();
+            grid.Cs = bxCs;
+            grid.X0 = rx0 + wrap(bxOff, bxCs);
+            grid.Y0 = ry0 + wrap(byOff, byCs);
+            grid.Cols = Math.Max(1, (int)Math.Round((rx1 - rx0) / bxCs));
+            grid.Rows = Math.Max(1, (int)Math.Floor((ry1 - grid.Y0) / byCs));
+            return grid;
+        }
+
+        private static bool CellIsEmpty(Frame f, double x0, double y0, double cs)
+        {
+            double sum = 0, sq = 0; int n = 0;
+            for (double y = y0 + 4; y < y0 + cs - 4; y += 3)
+                for (double x = x0 + 4; x < x0 + cs - 4; x += 3)
+                {
+                    double v = f.Luma[(int)Math.Round(y) * f.W + (int)Math.Round(x)];
+                    sum += v; sq += v * v; n++;
+                }
+            if (n == 0) return true;
+            double mean = sum / n;
+            return (sq / n - mean * mean) < 60;
+        }
+
+        private static byte[] Resample(Frame f, double ax, double ay, double aw, double ah, int dw, int dh)
+        {
+            // Area-average through summed-area tables: equivalent to a high-quality
+            // downscale, without allocating GDI+ bitmaps for every candidate.
+            byte[] result = new byte[dw * dh * 3];
+            double sx = aw / dw, sy = ah / dh;
+            int d = 0;
+            for (int y = 0; y < dh; y++)
+            {
+                int y0 = Math.Max(0, (int)Math.Floor(ay + y * sy));
+                int y1 = Math.Min(f.H, Math.Max(y0 + 1, (int)Math.Ceiling(ay + (y + 1) * sy)));
+                for (int x = 0; x < dw; x++)
+                {
+                    int x0 = Math.Max(0, (int)Math.Floor(ax + x * sx));
+                    int x1 = Math.Min(f.W, Math.Max(x0 + 1, (int)Math.Ceiling(ax + (x + 1) * sx)));
+                    int[] sums = f.Sum(x0, y0, x1, y1);
+                    int area = Math.Max(1, (x1 - x0) * (y1 - y0));
+                    result[d++] = (byte)((sums[0] + area / 2) / area);
+                    result[d++] = (byte)((sums[1] + area / 2) / area);
+                    result[d++] = (byte)((sums[2] + area / 2) / area);
+                }
+            }
+            return result;
+        }
+
+        private static byte[] RingBackground(byte[] crop, int W, int H)
+        {
+            List<byte>[] values = { new List<byte>(), new List<byte>(), new List<byte>() };
+            Action<int> add = p => { values[0].Add(crop[p]); values[1].Add(crop[p + 1]); values[2].Add(crop[p + 2]); };
+            for (int x = 0; x < W; x++) { add(x * 3); add(((H - 1) * W + x) * 3); }
+            for (int y = 1; y < H - 1; y++) { add((y * W) * 3); add((y * W + W - 1) * 3); }
+            byte[] bg = new byte[3];
+            for (int c = 0; c < 3; c++) { values[c].Sort(); bg[c] = values[c][values[c].Count / 2]; }
+            return bg;
+        }
+
+        private static double Score(byte[] crop, StashIcon icon, int W, int H, byte[] bg, out double contrast, out double correlation)
+        {
+            const int T = 48;
+            int sum = 0, n = 0, deviation = 0;
+            double predEnergy = 0, actualEnergy = 0, dot = 0;
+            int brightRows = (int)(S * 0.26);
+            int bottomStart = (int)(H - S * 0.34), rightStart = (int)(W - S * 0.75);
+            for (int y = 0; y < H; y++)
+            {
+                for (int x = 0; x < W; x++)
+                {
+                    if (y < brightRows) continue;
+                    if (y > bottomStart && x > rightStart) continue;
+                    int p = (y * W + x) * 3;
+                    int A = icon.Alpha[y * W + x], B = 255 - A;
+                    int e0 = (icon.Pixels[p] * A + bg[0] * B) >> 8;
+                    int e1 = (icon.Pixels[p + 1] * A + bg[1] * B) >> 8;
+                    int e2 = (icon.Pixels[p + 2] * A + bg[2] * B) >> 8;
+                    deviation += Math.Abs(e0 - bg[0]) + Math.Abs(e1 - bg[1]) + Math.Abs(e2 - bg[2]);
+                    double p0 = e0 - bg[0], p1 = e1 - bg[1], p2 = e2 - bg[2];
+                    double a0 = crop[p] - bg[0], a1 = crop[p + 1] - bg[1], a2 = crop[p + 2] - bg[2];
+                    predEnergy += p0 * p0 + p1 * p1 + p2 * p2;
+                    actualEnergy += a0 * a0 + a1 * a1 + a2 * a2;
+                    dot += p0 * a0 + p1 * a1 + p2 * a2;
+                    int dlt = Math.Abs(crop[p] - e0) + Math.Abs(crop[p + 1] - e1) + Math.Abs(crop[p + 2] - e2);
+                    sum += dlt < T ? dlt : T; n++;
+                }
+            }
+            contrast = n > 0 ? (double)deviation / n : 0;
+            correlation = predEnergy > 1 && actualEnergy > 1 ? dot / Math.Sqrt(predEnergy * actualEnergy) : 0;
+            return n > 0 ? (double)sum / n : T;
+        }
+
+        public static StashScanResult Scan(byte[] png)
+        {
+            StashScanResult result = new StashScanResult();
+            try
+            {
+                Load();
+                Frame f = ReadFrame(png);
+                result.ImageWidth = f.W; result.ImageHeight = f.H;
+                // Escape from Tarkov stash panel (default UI scale, 16:9). The
+                // fractions match the calibrated area used by tarkov-wayfinder.
+                int rx0 = (int)Math.Round(0.659 * f.W), ry0 = (int)Math.Round(0.0735 * f.H);
+                int rx1 = Math.Min(f.W - 1, (int)Math.Round(0.989 * f.W));
+                int ry1 = Math.Min(f.H - 1, (int)Math.Round(0.882 * f.H));
+                GridInfo grid = DetectGrid(f, rx0, ry0, rx1, ry1);
+                result.CellSize = grid.Cs; result.GridX = grid.X0; result.GridY = grid.Y0; result.Cols = grid.Cols; result.Rows = grid.Rows;
+                List<StashCandidate> candidates = new List<StashCandidate>();
+                for (int r = 0; r < grid.Rows; r++)
+                {
+                    for (int col = 0; col < grid.Cols; col++)
+                    {
+                        double ax = grid.X0 + col * grid.Cs, ay = grid.Y0 + r * grid.Cs;
+                        if (ax < 0 || ay < 0 || ax + grid.Cs >= f.W || ay + grid.Cs >= f.H) continue;
+                        if (CellIsEmpty(f, ax, ay, grid.Cs)) continue;
+                        foreach (KeyValuePair<string, List<StashIcon>> pair in _bySize)
+                        {
+                            StashIcon first = pair.Value[0];
+                            int w = first.CellsW, h = first.CellsH;
+                            if (col + w > grid.Cols || r + h > grid.Rows) continue;
+                            double aw = w * grid.Cs, ah = h * grid.Cs;
+                            if (ax + aw >= f.W || ay + ah >= f.H) continue;
+                            int cw = w * S, ch = h * S;
+                            byte[] crop = Resample(f, ax, ay, aw, ah, cw, ch);
+                            byte[] bg = RingBackground(crop, cw, ch);
+                            StashCandidate cand = new StashCandidate { Row = r, Col = col, W = w, H = h };
+                            foreach (StashIcon icon in pair.Value)
+                            {
+                                // Very dark base art has too little visible signal
+                                // and tends to match every dark stash slot.
+                                if (icon.Reliability < 0.08) continue;
+                                double contrast, correlation;
+                                double sc = Score(crop, icon, cw, ch, bg, out contrast, out correlation);
+                                // A nearly invisible/dark template can fit any flat
+                                // cell background. Require actionable contrast.
+                                if (contrast < 10.0) continue;
+                                double quality = sc + 30.0 * (1.0 - Math.Max(0, Math.Min(1, correlation)));
+                                if (cand.Top.Count < 5 || quality < cand.Top[cand.Top.Count - 1].Quality)
+                                {
+                                    cand.Top.Add(new StashScoredIcon { Icon = icon, Score = sc, Quality = quality, Correlation = correlation });
+                                    cand.Top.Sort((a, b) => a.Quality.CompareTo(b.Quality));
+                                    if (cand.Top.Count > 5) cand.Top.RemoveAt(5);
+                                }
+                            }
+                            if (cand.Top.Count > 0) candidates.Add(cand);
+                        }
+                    }
+                }
+                candidates.Sort((a, b) => a.Top[0].Quality.CompareTo(b.Top[0].Quality));
+                bool[] taken = new bool[grid.Rows * grid.Cols];
+                foreach (StashCandidate c in candidates)
+                {
+                    if (c.Top[0].Quality > MaxQuality) break;
+                    bool clash = false;
+                    for (int y = 0; y < c.H && !clash; y++) for (int x = 0; x < c.W; x++) if (taken[(c.Row + y) * grid.Cols + c.Col + x]) { clash = true; break; }
+                    if (clash) continue;
+                    for (int y = 0; y < c.H; y++) for (int x = 0; x < c.W; x++) taken[(c.Row + y) * grid.Cols + c.Col + x] = true;
+                    StashScoredIcon best = c.Top[0];
+                    StashFoundItem item = new StashFoundItem { ItemId = best.Icon.Id, ItemName = _names.ContainsKey(best.Icon.Id) ? _names[best.Icon.Id] : best.Icon.Id,
+                        Col = c.Col, Row = c.Row, CellsW = c.W, CellsH = c.H, Score = best.Score, Quality = best.Quality, Correlation = best.Correlation,
+                        Bounds = new RectangleF((float)(grid.X0 + c.Col * grid.Cs), (float)(grid.Y0 + c.Row * grid.Cs), (float)(c.W * grid.Cs), (float)(c.H * grid.Cs)) };
+                    foreach (StashScoredIcon s in c.Top) if (s.Quality - best.Quality < 1.5) item.Ambiguous++;
+                    result.Items.Add(item);
+                }
+            }
+            catch (Exception ex) { result.Error = ex.Message; }
+            return result;
+        }
+    }
+}
