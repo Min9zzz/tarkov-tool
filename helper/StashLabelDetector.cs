@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -118,23 +121,23 @@ namespace TarkovQuestOpsHelper
             if (_byName.TryGetValue(norm, out exact)) return new TextMatch { Normalized = norm, Entries = exact, Distance = 0 };
             // OCR often reads only the visible prefix of a long name (for example
             // "GPS" for "GPS放大器"). Prefer that over a same-distance shorter typo.
-            if (norm.Length >= 2)
+            string prefix = null; int prefixCount = 0;
+            foreach (string name in _names)
             {
-                string prefix = null;
-                foreach (string name in _names)
-                {
-                    if (name.Length <= norm.Length || !name.StartsWith(norm, StringComparison.Ordinal)) continue;
-                    if (prefix == null || name.Length < prefix.Length) prefix = name;
-                }
-                if (prefix != null) return new TextMatch { Normalized = prefix, Entries = _byName[prefix], Distance = 1 };
+                if (name.Length <= norm.Length || !name.StartsWith(norm, StringComparison.Ordinal)) continue;
+                prefixCount++;
+                if (prefix == null || name.Length < prefix.Length) prefix = name;
             }
+            // One visible character is safe only when it has a unique expansion.
+            if (prefix != null && (norm.Length >= 2 || prefixCount == 1))
+                return new TextMatch { Normalized = prefix, Entries = _byName[prefix], Distance = 1 };
             int bestDist = int.MaxValue, bestLen = 0;
             string bestName = null;
             foreach (string name in _names)
             {
                 int longest = Math.Max(name.Length, norm.Length);
                 if (Math.Abs(name.Length - norm.Length) > 2 || name.Length < 2) continue;
-                int allowed = longest <= 2 ? 0 : (longest <= 4 ? 1 : 2);
+                int allowed = longest <= 2 ? ((norm.Length == 2 && name.Length == 2 && norm[0] == name[0]) ? 1 : 0) : (longest <= 4 ? 1 : 2);
                 int d = Distance(norm, name, allowed);
                 if (d > allowed) continue;
                 if (d < bestDist || (d == bestDist && name.Length > bestLen))
@@ -181,6 +184,18 @@ namespace TarkovQuestOpsHelper
                     foreach (int li in EnumerableLines(lines, texts, grids[gi]))
                     { MappedLabel tmp; if (MapLine(lines[li], texts[li], grids[gi], li, gi, out tmp)) aligned[gi]++; }
                     if (aligned[gi] > maxAligned) maxAligned = aligned[gi];
+                }
+                // Full-screen OCR merges the top row into the window title. A
+                // contrast-enhanced 3x crop of the two upper rows is recognized
+                // separately and its boxes mapped back to original coordinates.
+                for (int gi = 0; gi < grids.Count; gi++)
+                {
+                    if (aligned[gi] < 2 || aligned[gi] < Math.Max(2, maxAligned * 60 / 100)) continue;
+                    foreach (ScreenOcrLine extra in ReadEnhancedTop(png, grids[gi]))
+                    {
+                        lines.Add(extra);
+                        texts.Add(MatchText(extra.Text));
+                    }
                 }
                 List<MappedLabel> mapped = new List<MappedLabel>();
                 Dictionary<string, MappedLabel> byCell = new Dictionary<string, MappedLabel>();
@@ -237,6 +252,135 @@ namespace TarkovQuestOpsHelper
             }
             catch (Exception ex) { error = ex.Message; }
             return output;
+        }
+
+        private static List<ScreenOcrLine> ReadEnhancedTop(byte[] png, StashGridInfo g)
+        {
+            List<ScreenOcrLine> lines = new List<ScreenOcrLine>();
+            try
+            {
+                using (MemoryStream input = new MemoryStream(png))
+                using (Bitmap src = new Bitmap(input))
+                {
+                    int x0 = Math.Max(0, (int)Math.Floor(g.X - g.CellSize * 0.15));
+                    int y0 = Math.Max(0, (int)Math.Floor(g.Y - g.CellSize * 0.20));
+                    int x1 = Math.Min(src.Width, (int)Math.Ceiling(g.X + g.Cols * g.CellSize + g.CellSize * 0.15));
+                    int y1 = Math.Min(src.Height, (int)Math.Ceiling(g.Y + g.CellSize * 2.05));
+                    int sw = x1 - x0, sh = y1 - y0;
+                    if (sw < 100 || sh < 40) return lines;
+                    int scale = 3;
+                    using (Bitmap enlarged = new Bitmap(sw * scale, sh * scale, PixelFormat.Format24bppRgb))
+                    {
+                        using (Graphics gr = Graphics.FromImage(enlarged))
+                        {
+                            gr.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            gr.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                            gr.CompositingQuality = CompositingQuality.HighQuality;
+                            ColorMatrix cm = new ColorMatrix(new float[][]
+                            {
+                                new float[] {1.22f,0,0,0,0}, new float[] {0,1.22f,0,0,0}, new float[] {0,0,1.22f,0,0},
+                                new float[] {0,0,0,1,0}, new float[] {-0.11f,-0.11f,-0.11f,0,1}
+                            });
+                            using (ImageAttributes attr = new ImageAttributes())
+                            {
+                                attr.SetColorMatrix(cm);
+                                gr.DrawImage(src, new Rectangle(0, 0, sw * scale, sh * scale), x0, y0, sw, sh, GraphicsUnit.Pixel, attr);
+                            }
+                        }
+                        ApplyUnsharp(enlarged, 1.2f);
+                        using (MemoryStream outPng = new MemoryStream())
+                        {
+                            enlarged.Save(outPng, ImageFormat.Png);
+                            string error;
+                            List<ScreenOcrLine> found = ScreenOcr.ReadLines(outPng.ToArray(), out error);
+                            foreach (ScreenOcrLine line in found)
+                            {
+                                line.Left = x0 + line.Left / scale; line.Right = x0 + line.Right / scale;
+                                line.Top = y0 + line.Top / scale; line.Bottom = y0 + line.Bottom / scale;
+                                line.Text = line.Text.Replace(" ", "");
+                                lines.Add(line);
+                            }
+                        }
+                        // Adjacent labels can be glued into one OCR line. Recognize
+                        // the top two rows cell by cell as well; each crop contains
+                        // only the short name belonging to that inventory slot.
+                        for (int r = 0; r < Math.Min(2, g.Rows); r++)
+                        {
+                            for (int c = 0; c < g.Cols; c++)
+                            {
+                                int lx = (int)Math.Ceiling(g.X + c * g.CellSize + 1);
+                                int ty = (int)Math.Floor(g.Y + r * g.CellSize - g.CellSize * 0.06);
+                                int rx = (int)Math.Ceiling(g.X + (c + 1) * g.CellSize - 1);
+                                int by = (int)Math.Ceiling(g.Y + r * g.CellSize + g.CellSize * 0.36);
+                                int ex = (lx - x0) * scale, ey = (ty - y0) * scale;
+                                int ew = (rx - lx) * scale, eh = (by - ty) * scale;
+                                if (ex < 0 || ey < 0 || ex + ew > enlarged.Width || ey + eh > enlarged.Height) continue;
+                                try
+                                {
+                                    using (Bitmap one = enlarged.Clone(new Rectangle(ex, ey, ew, eh), PixelFormat.Format24bppRgb))
+                                    using (MemoryStream onePng = new MemoryStream())
+                                    {
+                                        one.Save(onePng, ImageFormat.Png);
+                                        string err;
+                                        foreach (ScreenOcrLine line in ScreenOcr.ReadLines(onePng.ToArray(), out err))
+                                        {
+                                            line.Left = x0 + (ex + line.Left) / scale; line.Right = x0 + (ex + line.Right) / scale;
+                                            line.Top = y0 + (ey + line.Top) / scale; line.Bottom = y0 + (ey + line.Bottom) / scale;
+                                            line.Text = line.Text.Replace(" ", "");
+                                            lines.Add(line);
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return lines;
+        }
+
+        private static void ApplyUnsharp(Bitmap bmp, float amount)
+        {
+            int w = bmp.Width, h = bmp.Height;
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadWrite, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride, len = stride * h;
+                byte[] raw = new byte[len];
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0, raw, 0, len);
+                float[] tmp = new float[len], blur = new float[len];
+                for (int y = 0; y < h; y++)
+                {
+                    int row = y * stride;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int p = row + x * 3;
+                        int pl = row + Math.Max(0, x - 1) * 3, pr = row + Math.Min(w - 1, x + 1) * 3;
+                        tmp[p] = (raw[pl] + 2f * raw[p] + raw[pr]) * 0.25f;
+                        tmp[p + 1] = (raw[pl + 1] + 2f * raw[p + 1] + raw[pr + 1]) * 0.25f;
+                        tmp[p + 2] = (raw[pl + 2] + 2f * raw[p + 2] + raw[pr + 2]) * 0.25f;
+                    }
+                }
+                for (int y = 0; y < h; y++)
+                {
+                    int row = y * stride, up = Math.Max(0, y - 1) * stride, down = Math.Min(h - 1, y + 1) * stride;
+                    for (int x = 0; x < w * 3; x++)
+                    {
+                        blur[row + x] = (tmp[up + x] + 2f * tmp[row + x] + tmp[down + x]) * 0.25f;
+                        float v = raw[row + x] + amount * (raw[row + x] - blur[row + x]);
+                        raw[row + x] = (byte)Math.Max(0, Math.Min(255, (int)(v + 0.5f)));
+                    }
+                }
+                System.Runtime.InteropServices.Marshal.Copy(raw, 0, data.Scan0, len);
+            }
+            finally { bmp.UnlockBits(data); }
+        }
+
+        internal static List<ScreenOcrLine> DebugEnhanced(byte[] png, StashGridInfo g)
+        {
+            return ReadEnhancedTop(png, g);
         }
 
         private static IEnumerable<int> EnumerableLines(List<ScreenOcrLine> lines, List<TextMatch> texts, StashGridInfo g)
