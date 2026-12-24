@@ -3352,9 +3352,10 @@ namespace TarkovQuestOpsHelper
                 foreach (StashFoundItem item in scan.Items)
                 {
                     if (seq != Interlocked.Read(ref _stashScanSeq)) return;
-                    // Similar keys/ammo packs can be almost pixel-identical. Do not
-                    // put another item's price on an icon when the runner-up is close.
-                    if (item.Ambiguous > 1 || item.Score > 24.0) { lowConfidence++; continue; }
+                    // The scanner already applied the contrast/quality threshold.
+                    // Similar icons are still shown with the best match so the stash
+                    // is not mostly left blank; the ambiguity count stays in logs.
+                    if (item.Ambiguous > 1) lowConfidence++;
                     string priceText;
                     if (!priced.TryGetValue(item.ItemId, out priceText))
                     {
@@ -3364,7 +3365,10 @@ namespace TarkovQuestOpsHelper
                         priced[item.ItemId] = priceText;
                     }
                     if (priceText.Length == 0) { missingPrice++; continue; }
-                    RectangleF b = item.Bounds;
+                    // For multi-cell items the price always belongs to the item's
+                    // own bottom-right cell, not across the whole footprint.
+                    float cell = item.CellSize;
+                    RectangleF b = new RectangleF(item.Bounds.X + (item.CellsW - 1) * cell, item.Bounds.Y + (item.CellsH - 1) * cell, cell, cell);
                     Rectangle scr = new Rectangle(
                         desktop.Left + (int)Math.Round(b.X * desktop.Width / scan.ImageWidth),
                         desktop.Top + (int)Math.Round(b.Y * desktop.Height / scan.ImageHeight),
@@ -3372,7 +3376,7 @@ namespace TarkovQuestOpsHelper
                         (int)Math.Round(b.Height * desktop.Height / scan.ImageHeight));
                     labels.Add(new StashPriceLabel { ItemId = item.ItemId, ItemName = item.ItemName, PriceText = priceText, ScreenBounds = scr });
                 }
-                _stashLastSummary = "仓库截图识别到 " + scan.Items.Count + " 件物品，标注 " + labels.Count + " 个价格" + (missingPrice > 0 ? "，无价格 " + missingPrice + " 件" : "") + (lowConfidence > 0 ? "，相似图标置信不足未标 " + lowConfidence + " 件" : "") + "（" + mode.ToUpperInvariant() + "）";
+                _stashLastSummary = "仓库截图识别到 " + scan.Items.Count + " 件物品，标注 " + labels.Count + " 个价格" + (missingPrice > 0 ? "，无价格 " + missingPrice + " 件" : "") + (lowConfidence > 0 ? "，其中相似图标候选 " + lowConfidence + " 件" : "") + "（" + mode.ToUpperInvariant() + "）";
                 HelperLog.Write("Stash price scan: items=" + scan.Items.Count + ", priced=" + labels.Count + ", missing=" + missingPrice + ", lowConfidence=" + lowConfidence
                     + ", grid=" + scan.GridX.ToString("0.##", CultureInfo.InvariantCulture) + "," + scan.GridY.ToString("0.##", CultureInfo.InvariantCulture)
                     + " cell=" + scan.CellSize.ToString("0.##", CultureInfo.InvariantCulture) + ", cols=" + scan.Cols + ", rows=" + scan.Rows

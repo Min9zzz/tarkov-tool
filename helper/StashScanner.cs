@@ -42,6 +42,7 @@ namespace TarkovQuestOpsHelper
         public double Quality;
         public double Correlation;
         public int Ambiguous;
+        public float CellSize;
     }
 
     internal sealed class StashScanResult
@@ -342,17 +343,52 @@ namespace TarkovQuestOpsHelper
 
         public static StashScanResult Scan(byte[] png)
         {
-            StashScanResult result = new StashScanResult();
+            StashScanResult all = new StashScanResult();
             try
             {
                 Load();
                 Frame f = ReadFrame(png);
+                all.ImageWidth = f.W; all.ImageHeight = f.H;
+                // Right stash panel (calibrated like tarkov-wayfinder) plus the
+                // inventory/container window that can open over the centre while
+                // looting a case. Each area gets its own grid phase detection.
+                List<StashScanResult> parts = new List<StashScanResult>();
+                parts.Add(ScanRegion(f, (int)Math.Round(0.659 * f.W), (int)Math.Round(0.0735 * f.H), Math.Min(f.W - 1, (int)Math.Round(0.989 * f.W)), Math.Min(f.H - 1, (int)Math.Round(0.882 * f.H))));
+                parts.Add(ScanRegion(f, (int)Math.Round(0.255 * f.W), (int)Math.Round(0.075 * f.H), Math.Min(f.W - 1, (int)Math.Round(0.735 * f.W)), Math.Min(f.H - 1, (int)Math.Round(0.925 * f.H))));
+                List<StashFoundItem> accepted = new List<StashFoundItem>();
+                foreach (StashScanResult part in parts)
+                {
+                    if (!string.IsNullOrEmpty(part.Error)) { all.Error = part.Error; continue; }
+                    foreach (StashFoundItem item in part.Items)
+                    {
+                        bool duplicate = false;
+                        foreach (StashFoundItem prior in accepted)
+                        {
+                            float ix = Math.Max(item.Bounds.Left, prior.Bounds.Left), iy = Math.Max(item.Bounds.Top, prior.Bounds.Top);
+                            float ir = Math.Min(item.Bounds.Right, prior.Bounds.Right), ib = Math.Min(item.Bounds.Bottom, prior.Bounds.Bottom);
+                            if (ir > ix && ib > iy)
+                            {
+                                float overlap = (ir - ix) * (ib - iy);
+                                if (overlap > 0.25f * Math.Min(item.Bounds.Width * item.Bounds.Height, prior.Bounds.Width * prior.Bounds.Height)) { duplicate = true; break; }
+                            }
+                        }
+                        if (duplicate) continue;
+                        accepted.Add(item);
+                    }
+                    if (all.CellSize <= 0) { all.CellSize = part.CellSize; all.GridX = part.GridX; all.GridY = part.GridY; all.Cols = part.Cols; all.Rows = part.Rows; }
+                }
+                all.Items = accepted;
+            }
+            catch (Exception ex) { all.Error = ex.Message; }
+            return all;
+        }
+
+        private static StashScanResult ScanRegion(Frame f, int rx0, int ry0, int rx1, int ry1)
+        {
+            StashScanResult result = new StashScanResult();
+            try
+            {
                 result.ImageWidth = f.W; result.ImageHeight = f.H;
-                // Escape from Tarkov stash panel (default UI scale, 16:9). The
-                // fractions match the calibrated area used by tarkov-wayfinder.
-                int rx0 = (int)Math.Round(0.659 * f.W), ry0 = (int)Math.Round(0.0735 * f.H);
-                int rx1 = Math.Min(f.W - 1, (int)Math.Round(0.989 * f.W));
-                int ry1 = Math.Min(f.H - 1, (int)Math.Round(0.882 * f.H));
                 GridInfo grid = DetectGrid(f, rx0, ry0, rx1, ry1);
                 result.CellSize = grid.Cs; result.GridX = grid.X0; result.GridY = grid.Y0; result.Cols = grid.Cols; result.Rows = grid.Rows;
                 List<StashCandidate> candidates = new List<StashCandidate>();
@@ -408,6 +444,7 @@ namespace TarkovQuestOpsHelper
                     StashScoredIcon best = c.Top[0];
                     StashFoundItem item = new StashFoundItem { ItemId = best.Icon.Id, ItemName = _names.ContainsKey(best.Icon.Id) ? _names[best.Icon.Id] : best.Icon.Id,
                         Col = c.Col, Row = c.Row, CellsW = c.W, CellsH = c.H, Score = best.Score, Quality = best.Quality, Correlation = best.Correlation,
+                        CellSize = (float)grid.Cs,
                         Bounds = new RectangleF((float)(grid.X0 + c.Col * grid.Cs), (float)(grid.Y0 + c.Row * grid.Cs), (float)(c.W * grid.Cs), (float)(c.H * grid.Cs)) };
                     foreach (StashScoredIcon s in c.Top) if (s.Quality - best.Quality < 1.5) item.Ambiguous++;
                     result.Items.Add(item);
