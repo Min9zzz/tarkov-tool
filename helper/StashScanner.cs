@@ -367,6 +367,32 @@ namespace TarkovQuestOpsHelper
             return n > 0 ? (double)sum / n : T;
         }
 
+        // OCR-blind fallback: score only the catalog icons with one specific
+        // footprint at one specific grid rectangle. This never replaces an OCR
+        // result; StashLabelDetector calls it only for still-uncovered cells.
+        internal static List<StashScoredIcon> RecognizeAt(byte[] png, double ax, double ay, double cs, int cellsW, int cellsH)
+        {
+            Load();
+            List<StashScoredIcon> result = new List<StashScoredIcon>();
+            Frame f = ReadFrame(png);
+            List<StashIcon> icons;
+            if (!_bySize.TryGetValue(cellsW + "x" + cellsH, out icons)) return result;
+            int cw = cellsW * S, ch = cellsH * S;
+            byte[] crop = Resample(f, ax, ay, cellsW * cs, cellsH * cs, cw, ch);
+            byte[] bg = RingBackground(crop, cw, ch);
+            foreach (StashIcon icon in icons)
+            {
+                if (icon.Reliability < 0.08) continue;
+                double contrast, correlation;
+                double sc = Score(crop, icon, cw, ch, bg, out contrast, out correlation);
+                if (contrast < 10.0) continue;
+                double quality = sc + 30.0 * (1.0 - Math.Max(0, Math.Min(1, correlation)));
+                result.Add(new StashScoredIcon { Icon = icon, Score = sc, Quality = quality, Correlation = correlation });
+            }
+            result.Sort((a, b) => a.Quality.CompareTo(b.Quality));
+            return result;
+        }
+
         public static StashScanResult Scan(byte[] png)
         {
             StashScanResult all = new StashScanResult();

@@ -86,7 +86,13 @@ namespace TarkovQuestOpsHelper
                 else if (lc == 'o' || lc == 'ø') lc = '0';
                 sb.Append(lc);
             }
-            return sb.ToString();
+            string s = sb.ToString();
+            // Windows OCR commonly reads the U in "U盘" as IJ / I-J.
+            if (s.StartsWith("1j", StringComparison.Ordinal) && s.Length <= 7) return "u盘";
+            if (s == "红子") return "钉子";
+            if (s == "嫘母") return "螺母";
+            if (s.EndsWith("卷尺", StringComparison.Ordinal) && s.Length >= 2) return "测量卷尺";
+            return s;
         }
 
         private static int Distance(string a, string b, int max)
@@ -125,6 +131,18 @@ namespace TarkovQuestOpsHelper
             if (!hasLetter) return null;
             List<ShortEntry> exact;
             if (_byName.TryGetValue(norm, out exact)) return new TextMatch { Normalized = norm, Entries = exact, Distance = 0 };
+            if (norm.Length >= 3)
+            {
+                string trailing = null;
+                foreach (string name in _names)
+                {
+                    if (name.Length < 3 || norm.Length <= name.Length || norm.Length - name.Length > 3 || !norm.StartsWith(name, StringComparison.Ordinal)) continue;
+                    if (trailing == null || name.Length > trailing.Length) trailing = name;
+                }
+                if (trailing != null) return new TextMatch { Normalized = trailing, Entries = _byName[trailing], Distance = 1 };
+            }
+            if ((norm == "髅指" || norm == "骷髅指" || norm.StartsWith("髅指环", StringComparison.Ordinal)) && _byName.ContainsKey("骷髅指环"))
+                return new TextMatch { Normalized = "骷髅指环", Entries = _byName["骷髅指环"], Distance = 1 };
             // OCR often reads only the visible prefix of a long name (for example
             // "GPS" for "GPS放大器"). Prefer that over a same-distance shorter typo.
             string prefix = null; int prefixCount = 0;
@@ -143,7 +161,7 @@ namespace TarkovQuestOpsHelper
             {
                 int longest = Math.Max(name.Length, norm.Length);
                 if (Math.Abs(name.Length - norm.Length) > 2 || name.Length < 2) continue;
-                int allowed = longest <= 2 ? ((norm.Length == 2 && name.Length == 2 && norm[0] == name[0]) ? 1 : 0) : (longest <= 4 ? 1 : 2);
+                int allowed = longest <= 2 ? 1 : (longest <= 4 ? 1 : 2);
                 int d = Distance(norm, name, allowed);
                 if (d > allowed) continue;
                 if (d < bestDist || (d == bestDist && name.Length > bestLen))
@@ -158,6 +176,8 @@ namespace TarkovQuestOpsHelper
             public int GridIndex, LineIndex, Col, Row, W, H, Distance;
             public ShortEntry Entry;
             public double CenterError;
+            public double Similarity;
+            public bool Fallback;
         }
 
         public static List<StashFoundItem> Detect(byte[] png, out string error)
@@ -208,7 +228,13 @@ namespace TarkovQuestOpsHelper
                         MappedLabel old;
                         if (byCell.TryGetValue(key, out old))
                         {
-                            if (m.Distance >= old.Distance) continue;
+                            int oldArea = old.W * old.H, newArea = m.W * m.H;
+                            bool better;
+                            if (m.Distance != old.Distance) better = m.Distance < old.Distance;
+                            else if (Math.Abs(m.Similarity - old.Similarity) > 0.001) better = m.Similarity > old.Similarity;
+                            else if (m.Fallback != old.Fallback) better = !m.Fallback;
+                            else better = newArea < oldArea;
+                            if (!better) continue;
                             mapped.Remove(old);
                         }
                         byCell[key] = m; mapped.Add(m);
@@ -219,7 +245,12 @@ namespace TarkovQuestOpsHelper
                 mapped.Sort(delegate(MappedLabel a, MappedLabel b)
                 {
                     int d = a.Distance.CompareTo(b.Distance);
-                    return d != 0 ? d : a.CenterError.CompareTo(b.CenterError);
+                    if (d != 0) return d;
+                    double s = b.Similarity.CompareTo(a.Similarity);
+                    if (Math.Abs(s) > 0.0001) return b.Similarity.CompareTo(a.Similarity);
+                    if (a.Fallback != b.Fallback) return a.Fallback ? 1 : -1;
+                    int area = (b.W * b.H).CompareTo(a.W * a.H);
+                    return area != 0 ? area : a.CenterError.CompareTo(b.CenterError);
                 });
                 List<MappedLabel> unique = new List<MappedLabel>();
                 foreach (MappedLabel m in mapped)
@@ -236,6 +267,139 @@ namespace TarkovQuestOpsHelper
                     }
                     if (!over) unique.Add(m);
                 }
+                // Some short names refer to different items/sizes (地图 2x1 vs 1x1,
+                // USEC doll 1x2 vs dog tag 1x1, 日记 1x2 vs 1x1). OCR alone cannot
+                // distinguish them. Let the bundled icon artwork vote between the
+                // concrete catalog variants, keeping the OCR anchor cell fixed.
+                foreach (MappedLabel m in unique)
+                {
+                    List<ShortEntry> variants;
+                    if (!_byName.TryGetValue(m.Entry.Normalized, out variants)) continue;
+                    HashSet<string> dims = new HashSet<string>();
+                    foreach (ShortEntry ve in variants) dims.Add(ve.W + "x" + ve.H);
+                    if (dims.Count < 2) continue;
+                    StashGridInfo gv = grids[m.GridIndex];
+                    int rightCol = m.Col + m.W - 1, topRow = m.Row;
+                    ShortEntry win = null; double winQuality = double.MaxValue;
+                    foreach (ShortEntry ve in variants)
+                    {
+                        int sc = rightCol - ve.W + 1;
+                        if (sc < 0 || sc + ve.W > gv.Cols || topRow >= gv.Rows || topRow + ve.H > gv.Rows) continue;
+                        List<StashScoredIcon> scores = StashScanner.RecognizeAt(png, gv.X + sc * gv.CellSize, gv.Y + topRow * gv.CellSize, gv.CellSize, ve.W, ve.H);
+                        double q = double.MaxValue;
+                        foreach (StashScoredIcon si in scores) if (si.Icon.Id == ve.Id && si.Quality < q) q = si.Quality;
+                        if (q < winQuality) { winQuality = q; win = ve; }
+                    }
+                    if (win != null && winQuality < double.MaxValue && win.Id != m.Entry.Id)
+                    {
+                        m.Entry = win; m.Col = rightCol - win.W + 1; m.W = win.W; m.H = Math.Min(win.H, gv.Rows - topRow);
+                    }
+                }
+                // OCR-blind recovery. Template matching is allowed ONLY inside cells
+                // that no OCR item covers, so it can never displace a readable label.
+                int fgi = -1; int bestAligned = -1;
+                for (int di = 0; di < grids.Count; di++) if (aligned[di] > bestAligned) { bestAligned = aligned[di]; fgi = di; }
+                List<StashFoundItem> extras = new List<StashFoundItem>();
+                StashFoundItem[,] owner = new StashFoundItem[grids[fgi].Rows, grids[fgi].Cols];
+                foreach (MappedLabel m in unique)
+                {
+                    if (m.GridIndex != fgi) continue;
+                    StashGridInfo gm = grids[fgi];
+                    StashFoundItem item = new StashFoundItem { ItemId = m.Entry.Id, ItemName = m.Entry.FullName, Col = m.Col, Row = m.Row, CellsW = m.W, CellsH = m.H, CellSize = (float)gm.CellSize, Score = m.Distance, Quality = m.Distance, Ambiguous = m.Distance, Correlation = 1.0,
+                        Bounds = new System.Drawing.RectangleF((float)(gm.X + m.Col * gm.CellSize), (float)(gm.Y + m.Row * gm.CellSize), (float)(m.W * gm.CellSize), (float)(m.H * gm.CellSize)) };
+                    for (int yy = 0; yy < m.H; yy++) for (int xx = 0; xx < m.W; xx++) owner[m.Row + yy, m.Col + xx] = item;
+                }
+                StashGridInfo fg = grids[fgi];
+                List<string> rawNorms = new List<string>();
+                for (int li = 0; li < lines.Count; li++) if (texts[li] == null) rawNorms.Add(Normalize(lines[li].Text));
+                // Fill a single OCR-blind slot enclosed by the same 1x1 neighbor before
+                // template guesses: for stacks like screws/nuts this is much stronger
+                // evidence than a low-contrast generic dark-icon match.
+                using (MemoryStream preStream = new MemoryStream(png))
+                using (Bitmap preCheck = new Bitmap(preStream))
+                {
+                    for (int r = 0; r < fg.Rows; r++)
+                    {
+                        for (int c = 1; c < fg.Cols - 1; c++)
+                        {
+                            if (owner[r, c] != null) continue;
+                            StashFoundItem a = owner[r, c - 1], b = owner[r, c + 1];
+                            if (a == null || b == null || a.ItemId != b.ItemId || a.CellsW != 1 || a.CellsH != 1) continue;
+                            int lx = (int)(fg.X + c * fg.CellSize) + 3, ty = (int)(fg.Y + r * fg.CellSize) + 3;
+                            int rx = (int)(fg.X + (c + 1) * fg.CellSize) - 3, by = (int)(fg.Y + (r + 1) * fg.CellSize) - 3;
+                            if (!CellLooksOccupied(preCheck, lx, ty, rx, by)) continue;
+                            StashFoundItem fi = new StashFoundItem { ItemId = a.ItemId, ItemName = a.ItemName, Col = c, Row = r, CellsW = 1, CellsH = 1, CellSize = (float)fg.CellSize, Score = 0.5, Quality = 0.5, Ambiguous = 0, Correlation = 1.0,
+                                Bounds = new System.Drawing.RectangleF((float)(fg.X + c * fg.CellSize), (float)(fg.Y + r * fg.CellSize), (float)fg.CellSize, (float)fg.CellSize) };
+                            extras.Add(fi); owner[r, c] = fi;
+                        }
+                    }
+                }
+                // Prefer bigger footprints first at each uncovered top-left cell.
+                int[][] shapes = { new int[] { 2, 1 }, new int[] { 1, 2 }, new int[] { 2, 2 }, new int[] { 3, 1 }, new int[] { 1, 3 }, new int[] { 1, 1 } };
+                for (int r = 0; r < fg.Rows; r++)
+                {
+                    for (int c = 0; c < fg.Cols; c++)
+                    {
+                        if (owner[r, c] != null) continue;
+                        foreach (int[] shape in shapes)
+                        {
+                            int w = shape[0], h = shape[1];
+                            if (c + w > fg.Cols || r + h > fg.Rows) continue;
+                            bool free = true;
+                            for (int yy = 0; yy < h && free; yy++) for (int xx = 0; xx < w; xx++) if (owner[r + yy, c + xx] != null) { free = false; break; }
+                            if (!free) continue;
+                            List<StashScoredIcon> cands = StashScanner.RecognizeAt(png, fg.X + c * fg.CellSize, fg.Y + r * fg.CellSize, fg.CellSize, w, h);
+                            if (cands.Count == 0) continue;
+                            double q0 = cands[0].Quality;
+                            int tied = 0;
+                            while (tied < cands.Count && cands[tied].Quality <= q0 + 0.30) tied++;
+                            double nextQ = tied < cands.Count ? cands[tied].Quality : double.MaxValue;
+                            double margin = nextQ - q0;
+                            bool strong = q0 <= (w * h == 1 ? 36.5 : 35.5) && cands[0].Correlation >= 0.80 && margin >= 8.0;
+                            // Medium-confidence matches are allowed only in the interior
+                            // of the visible grid. The last row/column often contains
+                            // clipped UI glow or the right stash behind the window.
+                            bool interior = c + w <= fg.Cols - 1 && r < fg.Rows - 1;
+                            bool medium = interior && q0 <= 50.0 && cands[0].Correlation >= 0.70 && margin >= 0.8;
+                            if (!strong && !medium) continue; // reject weak generic leather/handle lookalikes
+                            StashScoredIcon chosen = cands[0];
+                            for (int ti = 0; ti < tied; ti++)
+                            {
+                                StashScoredIcon ci = cands[ti];
+                                ShortEntry ie = _entries.Find(e => e.Id == ci.Icon.Id);
+                                if (ie != null && rawNorms.Exists(t => t.Contains(ie.Normalized))) { chosen = ci; break; }
+                            }
+                            ShortEntry fe = _entries.Find(e => e.Id == chosen.Icon.Id);
+                            if (fe == null) continue;
+                            StashFoundItem fi = new StashFoundItem { ItemId = fe.Id, ItemName = fe.FullName, Col = c, Row = r, CellsW = w, CellsH = h, CellSize = (float)fg.CellSize, Score = chosen.Quality, Quality = chosen.Quality, Ambiguous = tied, Correlation = chosen.Correlation,
+                                Bounds = new System.Drawing.RectangleF((float)(fg.X + c * fg.CellSize), (float)(fg.Y + r * fg.CellSize), (float)(w * fg.CellSize), (float)(h * fg.CellSize)) };
+                            extras.Add(fi);
+                            for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) owner[r + yy, c + xx] = fi;
+                            break;
+                        }
+                    }
+                }
+                // A single OCR-blind slot enclosed left and right by the same 1x1 item
+                // is that same stack item. Require visible (non-empty) pixels as well.
+                using (MemoryStream fm = new MemoryStream(png))
+                using (Bitmap check = new Bitmap(fm))
+                {
+                    for (int r = 0; r < fg.Rows; r++)
+                    {
+                        for (int c = 1; c < fg.Cols - 1; c++)
+                        {
+                            if (owner[r, c] != null) continue;
+                            StashFoundItem a = owner[r, c - 1], b = owner[r, c + 1];
+                            if (a == null || b == null || a.ItemId != b.ItemId || a.CellsW != 1 || a.CellsH != 1) continue;
+                            int lx = (int)(fg.X + c * fg.CellSize) + 3, ty = (int)(fg.Y + r * fg.CellSize) + 3;
+                            int rx = (int)(fg.X + (c + 1) * fg.CellSize) - 3, by = (int)(fg.Y + (r + 1) * fg.CellSize) - 3;
+                            if (!CellLooksOccupied(check, lx, ty, rx, by)) continue;
+                            StashFoundItem fi = new StashFoundItem { ItemId = a.ItemId, ItemName = a.ItemName, Col = c, Row = r, CellsW = 1, CellsH = 1, CellSize = (float)fg.CellSize, Score = 0.5, Quality = 0.5, Ambiguous = 0, Correlation = 1.0,
+                                Bounds = new System.Drawing.RectangleF((float)(fg.X + c * fg.CellSize), (float)(fg.Y + r * fg.CellSize), (float)fg.CellSize, (float)fg.CellSize) };
+                            extras.Add(fi); owner[r, c] = fi;
+                        }
+                    }
+                }
                 foreach (MappedLabel m in unique)
                 {
                     StashGridInfo g = grids[m.GridIndex];
@@ -247,8 +411,12 @@ namespace TarkovQuestOpsHelper
                         Bounds = new System.Drawing.RectangleF((float)(g.X + m.Col * g.CellSize), (float)(g.Y + m.Row * g.CellSize), (float)(m.W * g.CellSize), (float)(m.H * g.CellSize))
                     });
                 }
+                output.AddRange(extras);
             }
-            catch (Exception ex) { error = ex.Message; }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+            }
             return output;
         }
 
@@ -362,26 +530,31 @@ namespace TarkovQuestOpsHelper
                 int fx1 = Math.Min(src.Width, rx + 4), fy1 = Math.Min(src.Height, by + 3);
                 int sw = fx1 - fx0, sh = fy1 - fy0; if (sw < 8 || sh < 8) return;
                 const int scale = 4;
-                using (Bitmap bmp = new Bitmap(sw * scale, sh * scale, PixelFormat.Format24bppRgb))
+                for (int variant = 0; variant < 2; variant++)
                 {
-                    using (Graphics gr = Graphics.FromImage(bmp))
+                    using (Bitmap bmp = new Bitmap(sw * scale, sh * scale, PixelFormat.Format24bppRgb))
                     {
-                        gr.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                        gr.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                        gr.DrawImage(src, new Rectangle(0, 0, sw * scale, sh * scale), fx0, fy0, sw, sh, GraphicsUnit.Pixel);
-                    }
-                    MakeGrayContrast(bmp, 1.55f);
-                    ApplyUnsharp(bmp, 1.8f);
-                    using (MemoryStream png = new MemoryStream())
-                    {
-                        bmp.Save(png, ImageFormat.Png);
-                        string err;
-                        foreach (ScreenOcrLine line in ScreenOcr.ReadLines(png.ToArray(), out err))
+                        using (Graphics gr = Graphics.FromImage(bmp))
                         {
-                            line.Left = fx0 + line.Left / scale; line.Right = fx0 + line.Right / scale;
-                            line.Top = fy0 + line.Top / scale; line.Bottom = fy0 + line.Bottom / scale;
-                            line.Text = line.Text.Replace(" ", "");
-                            output.Add(line);
+                            gr.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            gr.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                            gr.DrawImage(src, new Rectangle(0, 0, sw * scale, sh * scale), fx0, fy0, sw, sh, GraphicsUnit.Pixel);
+                        }
+                        if (variant == 0) MakeGrayContrast(bmp, 1.55f);
+                        else MakeGrayFixedContrast(bmp, 1.55f);
+                        ApplyUnsharp(bmp, 1.8f);
+                        using (MemoryStream png = new MemoryStream())
+                        {
+                            bmp.Save(png, ImageFormat.Png);
+                            string err;
+                            foreach (ScreenOcrLine line in ScreenOcr.ReadLines(png.ToArray(), out err))
+                            {
+                                line.Left = fx0 + line.Left / scale; line.Right = fx0 + line.Right / scale;
+                                line.Top = fy0 + line.Top / scale; line.Bottom = fy0 + line.Bottom / scale;
+                                line.Text = line.Text.Replace(" ", "");
+                                line.Language = "fallback";
+                                output.Add(line);
+                            }
                         }
                     }
                 }
@@ -390,6 +563,45 @@ namespace TarkovQuestOpsHelper
         }
 
         private static void MakeGrayContrast(Bitmap bmp, float contrast)
+        {
+            int w = bmp.Width, h = bmp.Height;
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadWrite, PixelFormat.Format24bppRgb);
+            try
+            {
+                int len = data.Stride * h; byte[] raw = new byte[len];
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0, raw, 0, len);
+                int min = 255, max = 0;
+                for (int y = 0; y < h; y += 2)
+                {
+                    int row = y * data.Stride;
+                    for (int x = 0; x < w; x += 2)
+                    {
+                        int p = row + x * 3;
+                        int gray0 = (299 * raw[p + 2] + 587 * raw[p + 1] + 114 * raw[p]) / 1000;
+                        if (gray0 < min) min = gray0;
+                        if (gray0 > max) max = gray0;
+                    }
+                }
+                int range = Math.Max(1, max - min);
+                for (int y = 0; y < h; y++)
+                {
+                    int row = y * data.Stride;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int p = row + x * 3;
+                        int gray0 = (299 * raw[p + 2] + 587 * raw[p + 1] + 114 * raw[p]) / 1000;
+                        int gray = Math.Max(0, Math.Min(255, (gray0 - min) * 255 / range));
+                        int v = (int)((gray - 128) * contrast + 128);
+                        byte b = (byte)Math.Max(0, Math.Min(255, v));
+                        raw[p] = b; raw[p + 1] = b; raw[p + 2] = b;
+                    }
+                }
+                System.Runtime.InteropServices.Marshal.Copy(raw, 0, data.Scan0, len);
+            }
+            finally { bmp.UnlockBits(data); }
+        }
+
+        private static void MakeGrayFixedContrast(Bitmap bmp, float contrast)
         {
             int w = bmp.Width, h = bmp.Height;
             BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadWrite, PixelFormat.Format24bppRgb);
@@ -465,28 +677,35 @@ namespace TarkovQuestOpsHelper
             double offX = (cx - g.X) / cs;
             double offY = (line.Top - g.Y) / cs;
             // Find the best fitting footprint size for this OCR label center.
-            ShortEntry best = null; int bestCol = 0, bestRow = 0; double bestErr = double.MaxValue; int bestArea = int.MaxValue;
+            ShortEntry best = null; int bestCol = 0, bestRow = 0, bestW = 0, bestH = 0; double bestErr = double.MaxValue; int bestArea = int.MaxValue;
             foreach (ShortEntry e in text.Entries)
             {
-                // EFT draws the short name over the RIGHTMOST occupied cell
-                // (for example a 2x1 hose shows "软管" over its right cell).
-                // Locate that right cell first, then extend the footprint left.
-                int rightCol = (int)Math.Round(offX - 0.5);
-                int col = rightCol - e.W + 1;
-                int row = (int)Math.Round(offY);
-                if (col < 0 || row < 0 || col + e.W > g.Cols || row + e.H > g.Rows) continue;
-                double err = Math.Abs(offX - (rightCol + 0.5));
-                // The short name sits in the top band of the footprint.
-                double localY = line.Top - (g.Y + row * cs);
-                // The detected grid phase can differ a few pixels from OCR boxes;
-                // allow the name to straddle the top border slightly.
-                if (localY < -cs * 0.18 || localY > Math.Max(24, e.H * cs * 0.38)) continue;
-                if (line.Width > e.W * cs * 1.06 + 12) continue;
-                int area = e.W * e.H;
-                if (err < bestErr - 0.01 || (Math.Abs(err - bestErr) <= 0.01 && area < bestArea)) { bestErr = err; best = e; bestCol = col; bestRow = row; bestArea = area; }
+                // Items can be rotated in the stash (for example Shus is 1x3 in the
+                // catalog but lies horizontally as 3x1 here). Try both orientations;
+                // an unrotated fully visible footprint is preferred on a tie.
+                for (int orientation = 0; orientation < 2; orientation++)
+                {
+                    if (orientation == 1 && e.W == e.H) continue;
+                    int ew = orientation == 0 ? e.W : e.H, eh = orientation == 0 ? e.H : e.W;
+                    // EFT draws the short name over the RIGHTMOST occupied cell.
+                    int rightCol = (int)Math.Round(offX - 0.5);
+                    int col = rightCol - ew + 1;
+                    int row = (int)Math.Round(offY);
+                    if (col < 0 || row < 0 || col + ew > g.Cols || row >= g.Rows) continue;
+                    double err = Math.Abs(offX - (rightCol + 0.5));
+                    if (row + eh > g.Rows) err += 0.12; // prefer a fully visible orientation
+                    double localY = line.Top - (g.Y + row * cs);
+                    if (localY < -cs * 0.18 || localY > Math.Max(24, eh * cs * 0.38)) continue;
+                    if (line.Width > ew * cs * 1.06 + 12) continue;
+                    int area = ew * eh;
+                    if (err < bestErr - 0.01 || (Math.Abs(err - bestErr) <= 0.01 && area < bestArea)) { bestErr = err; best = e; bestCol = col; bestRow = row; bestW = ew; bestH = eh; bestArea = area; }
+                }
             }
             if (best == null || bestErr > 0.62) return false;
-            result = new MappedLabel { GridIndex = gi, LineIndex = lineIndex, Col = bestCol, Row = bestRow, W = best.W, H = best.H, Distance = text.Distance, Entry = best };
+            int visibleH = Math.Min(bestH, g.Rows - bestRow);
+            result = new MappedLabel { GridIndex = gi, LineIndex = lineIndex, Col = bestCol, Row = bestRow, W = bestW, H = visibleH, Distance = text.Distance, Entry = best,
+                Fallback = string.Equals(line.Language, "fallback", StringComparison.OrdinalIgnoreCase),
+                Similarity = 1.0 - (double)text.Distance / Math.Max(1, Math.Max(text.Normalized.Length, best.ShortName.Length)) };
             result.CenterError = bestErr;
             return true;
         }
