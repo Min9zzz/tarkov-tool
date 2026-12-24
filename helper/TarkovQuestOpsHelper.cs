@@ -1047,6 +1047,7 @@ namespace TarkovQuestOpsHelper
         private bool _geometryApplying;
         private int _positioningClipTop;
         private bool _positioningRegionApplied;
+        private bool _positioningWindowShifted;
         private Timer _geometryWatchTimer;
         private int _windowOpacity = 100;
         private bool _focusOpacityActive;
@@ -1615,7 +1616,7 @@ namespace TarkovQuestOpsHelper
             if (!_noTray) SetupTray();
 
             _timer = new Timer();
-            _timer.Interval = 1800;
+            _timer.Interval = 500;
             _timer.Tick += TimerTick;
             _timer.Start();
             StartLiveMapWatcher();
@@ -2212,7 +2213,13 @@ namespace TarkovQuestOpsHelper
             {
                 if (active)
                 {
-                    if (_positioningRegionApplied || _positioningClipTop <= 0) return;
+                    if (_positioningClipTop <= 0) return;
+                    bool wasShifted = _positioningWindowShifted;
+                    // Chromium can recreate its window or clear the native region
+                    // during resize / restore. Verify the live region instead of
+                    // trusting a one-time flag, and restore it without moving the
+                    // already-shifted window a second time.
+                    if (_positioningRegionApplied && PositioningRegionPresent(hwnd)) return;
                     RECT rect;
                     if (!GetWindowRect(hwnd, out rect)) return;
                     int width = rect.Right - rect.Left;
@@ -2227,21 +2234,45 @@ namespace TarkovQuestOpsHelper
                         return;
                     }
                     _positioningRegionApplied = true;
-                    SetWindowPos(hwnd, IntPtr.Zero, rect.Left, rect.Top - _positioningClipTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-                    HelperLog.Write("Positioning clip applied, hwnd=" + hwnd.ToInt64() + ", clipTop=" + _positioningClipTop + ", rect=" + rect.Left + "," + rect.Top + "," + width + "x" + height);
+                    if (wasShifted)
+                    {
+                        // The window is already in its shifted position; only the
+                        // region was lost, so do not move it a second time.
+                        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                        HelperLog.Write("Positioning clip restored, hwnd=" + hwnd.ToInt64() + ", clipTop=" + _positioningClipTop);
+                    }
+                    else
+                    {
+                        SetWindowPos(hwnd, IntPtr.Zero, rect.Left, rect.Top - _positioningClipTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                        _positioningWindowShifted = true;
+                        HelperLog.Write("Positioning clip applied, hwnd=" + hwnd.ToInt64() + ", clipTop=" + _positioningClipTop + ", rect=" + rect.Left + "," + rect.Top + "," + width + "x" + height);
+                    }
                 }
-                else if (_positioningRegionApplied)
+                else if (_positioningRegionApplied || _positioningWindowShifted)
                 {
                     RECT rect;
                     bool hasRect = GetWindowRect(hwnd, out rect);
-                    SetWindowRgn(hwnd, IntPtr.Zero, true);
+                    if (_positioningRegionApplied || PositioningRegionPresent(hwnd)) SetWindowRgn(hwnd, IntPtr.Zero, true);
                     _positioningRegionApplied = false;
-                    if (hasRect) SetWindowPos(hwnd, IntPtr.Zero, rect.Left, rect.Top + _positioningClipTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                    if (hasRect && _positioningWindowShifted) SetWindowPos(hwnd, IntPtr.Zero, rect.Left, rect.Top + _positioningClipTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                    _positioningWindowShifted = false;
                     HelperLog.Write("Positioning clip removed, hwnd=" + hwnd.ToInt64() + ", clipTop=" + _positioningClipTop);
                     _positioningClipTop = 0;
                 }
             }
             catch { }
+        }
+
+        private bool PositioningRegionPresent(IntPtr hwnd)
+        {
+            IntPtr probe = CreateRectRgn(0, 0, 0, 0);
+            if (probe == IntPtr.Zero) return false;
+            try
+            {
+                int type = GetWindowRgn(hwnd, probe);
+                return type == 2 || type == 3;
+            }
+            finally { DeleteObject(probe); }
         }
 
         public bool MoveOverlayWindow(int dx, int dy, out string error)
@@ -3628,7 +3659,9 @@ namespace TarkovQuestOpsHelper
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+        [DllImport("user32.dll")] private static extern int GetWindowRgn(IntPtr hWnd, IntPtr hRgn);
         [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int widthEllipse, int heightEllipse);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
         [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr hObject);
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
