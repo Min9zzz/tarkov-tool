@@ -1911,7 +1911,9 @@ namespace TarkovQuestOpsHelper
                     {
                         SetWindowPos(found, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     }
-                    ApplyPositioningWindowChrome(found, _focusOpacityActive);
+                    // Keep the normal positioning titlebar. Hide it only while
+                    // the pure-map (Ctrl+Alt+M) mode is actually active.
+                    ApplyPositioningWindowChrome(found, _focusOpacityActive && _pureMapMode);
                     ApplyWindowOpacityLocked(found);
                 }
             }
@@ -2159,6 +2161,7 @@ namespace TarkovQuestOpsHelper
                 if (hwnd != IntPtr.Zero)
                 {
                     _targetHwnd = hwnd;
+                    ApplyPositioningWindowChrome(hwnd, active && _focusOpacityActive);
                     ApplyWindowOpacityLocked(hwnd);
                 }
             }
@@ -2199,9 +2202,10 @@ namespace TarkovQuestOpsHelper
                 if (hwnd != IntPtr.Zero)
                 {
                     _targetHwnd = hwnd;
-                    ApplyPositioningWindowChrome(hwnd, active);
+                    ApplyPositioningWindowChrome(hwnd, active && _pureMapMode);
                     ApplyWindowOpacityLocked(hwnd);
                 }
+                if (!active) _positioningClipTop = 0;
             }
             error = null;
         }
@@ -2257,7 +2261,6 @@ namespace TarkovQuestOpsHelper
                     if (hasRect && _positioningWindowShifted) SetWindowPos(hwnd, IntPtr.Zero, rect.Left, rect.Top + _positioningClipTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
                     _positioningWindowShifted = false;
                     HelperLog.Write("Positioning clip removed, hwnd=" + hwnd.ToInt64() + ", clipTop=" + _positioningClipTop);
-                    _positioningClipTop = 0;
                 }
             }
             catch { }
