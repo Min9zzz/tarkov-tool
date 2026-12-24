@@ -78,7 +78,13 @@ namespace TarkovQuestOpsHelper
             StringBuilder sb = new StringBuilder(text.Length);
             foreach (char c in text)
             {
-                if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
+                if (!char.IsLetterOrDigit(c)) continue;
+                char lc = char.ToLowerInvariant(c);
+                // Canonicalize common OCR confusions (SG-C10 -> "SG;CIØ",
+                // Iridium -> "lridium") equally for names and OCR text.
+                if (lc == 'i' || lc == 'l') lc = '1';
+                else if (lc == 'o' || lc == 'ø') lc = '0';
+                sb.Append(lc);
             }
             return sb.ToString();
         }
@@ -129,7 +135,7 @@ namespace TarkovQuestOpsHelper
                 if (prefix == null || name.Length < prefix.Length) prefix = name;
             }
             // One visible character is safe only when it has a unique expansion.
-            if (prefix != null && (norm.Length >= 2 || prefixCount == 1))
+            if (prefix != null && (norm.Length >= 2 || prefixCount <= 2))
                 return new TextMatch { Normalized = prefix, Entries = _byName[prefix], Distance = 1 };
             int bestDist = int.MaxValue, bestLen = 0;
             string bestName = null;
@@ -145,14 +151,6 @@ namespace TarkovQuestOpsHelper
             }
             if (bestName == null) return null;
             return new TextMatch { Normalized = bestName, Entries = _byName[bestName], Distance = bestDist };
-        }
-
-        internal static string DebugMatch(string text)
-        {
-            Load();
-            TextMatch m = MatchText(text);
-            if (m == null) return "NULL";
-            return m.Normalized + " dist=" + m.Distance + " choices=" + m.Entries.Count + " first=" + m.Entries[0].ShortName + " " + m.Entries[0].W + "x" + m.Entries[0].H;
         }
 
         private sealed class MappedLabel
@@ -190,7 +188,7 @@ namespace TarkovQuestOpsHelper
                 // separately and its boxes mapped back to original coordinates.
                 for (int gi = 0; gi < grids.Count; gi++)
                 {
-                    if (aligned[gi] < 2 || aligned[gi] < Math.Max(2, maxAligned * 60 / 100)) continue;
+                    if (aligned[gi] < 2 || aligned[gi] < maxAligned) continue;
                     foreach (ScreenOcrLine extra in ReadEnhancedTop(png, grids[gi]))
                     {
                         lines.Add(extra);
@@ -201,7 +199,7 @@ namespace TarkovQuestOpsHelper
                 Dictionary<string, MappedLabel> byCell = new Dictionary<string, MappedLabel>();
                 for (int gi = 0; gi < grids.Count; gi++)
                 {
-                    if (aligned[gi] < 2 || aligned[gi] < Math.Max(2, maxAligned * 60 / 100)) continue;
+                    if (aligned[gi] < 2 || aligned[gi] < maxAligned) continue;
                     foreach (int li in EnumerableLines(lines, texts, grids[gi]))
                     {
                         MappedLabel m = null;
@@ -265,7 +263,7 @@ namespace TarkovQuestOpsHelper
                     int x0 = Math.Max(0, (int)Math.Floor(g.X - g.CellSize * 0.15));
                     int y0 = Math.Max(0, (int)Math.Floor(g.Y - g.CellSize * 0.20));
                     int x1 = Math.Min(src.Width, (int)Math.Ceiling(g.X + g.Cols * g.CellSize + g.CellSize * 0.15));
-                    int y1 = Math.Min(src.Height, (int)Math.Ceiling(g.Y + g.CellSize * 2.05));
+                    int y1 = Math.Min(src.Height, (int)Math.Ceiling(g.Y + g.Rows * g.CellSize + g.CellSize * 0.10));
                     int sw = x1 - x0, sh = y1 - y0;
                     if (sw < 100 || sh < 40) return lines;
                     int scale = 3;
@@ -301,10 +299,10 @@ namespace TarkovQuestOpsHelper
                                 lines.Add(line);
                             }
                         }
-                        // Adjacent labels can be glued into one OCR line. Recognize
-                        // the top two rows cell by cell as well; each crop contains
-                        // only the short name belonging to that inventory slot.
-                        for (int r = 0; r < Math.Min(2, g.Rows); r++)
+                        // Adjacent labels can be glued into one OCR line or missed
+                        // entirely. Recognize every cell separately; each crop
+                        // contains only the short name belonging to that slot.
+                        for (int r = 0; r < g.Rows; r++)
                         {
                             for (int c = 0; c < g.Cols; c++)
                             {
@@ -322,13 +320,16 @@ namespace TarkovQuestOpsHelper
                                     {
                                         one.Save(onePng, ImageFormat.Png);
                                         string err;
-                                        foreach (ScreenOcrLine line in ScreenOcr.ReadLines(onePng.ToArray(), out err))
+                                        List<ScreenOcrLine> cellLines = ScreenOcr.ReadLines(onePng.ToArray(), out err);
+                                        foreach (ScreenOcrLine line in cellLines)
                                         {
                                             line.Left = x0 + (ex + line.Left) / scale; line.Right = x0 + (ex + line.Right) / scale;
                                             line.Top = y0 + (ey + line.Top) / scale; line.Bottom = y0 + (ey + line.Bottom) / scale;
                                             line.Text = line.Text.Replace(" ", "");
                                             lines.Add(line);
                                         }
+                                        if (cellLines.Count == 0 && CellLooksOccupied(src, lx, ty, rx, by))
+                                            ReadStrongGrayCell(src, lx, ty, rx, by, lines);
                                     }
                                 }
                                 catch { }
@@ -341,6 +342,78 @@ namespace TarkovQuestOpsHelper
             return lines;
         }
 
+        private static bool CellLooksOccupied(Bitmap src, int lx, int ty, int rx, int by)
+        {
+            int bright = 0;
+            for (int y = Math.Max(0, ty); y < Math.Min(src.Height, by); y += 3)
+                for (int x = Math.Max(0, lx); x < Math.Min(src.Width, rx); x += 3)
+                {
+                    Color p = src.GetPixel(x, y);
+                    if (Math.Max(p.R, Math.Max(p.G, p.B)) > 75) { bright++; if (bright >= 3) return true; }
+                }
+            return false;
+        }
+
+        private static void ReadStrongGrayCell(Bitmap src, int lx, int ty, int rx, int by, List<ScreenOcrLine> output)
+        {
+            try
+            {
+                int fx0 = Math.Max(0, lx - 4), fy0 = Math.Max(0, ty - 4);
+                int fx1 = Math.Min(src.Width, rx + 4), fy1 = Math.Min(src.Height, by + 3);
+                int sw = fx1 - fx0, sh = fy1 - fy0; if (sw < 8 || sh < 8) return;
+                const int scale = 4;
+                using (Bitmap bmp = new Bitmap(sw * scale, sh * scale, PixelFormat.Format24bppRgb))
+                {
+                    using (Graphics gr = Graphics.FromImage(bmp))
+                    {
+                        gr.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        gr.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        gr.DrawImage(src, new Rectangle(0, 0, sw * scale, sh * scale), fx0, fy0, sw, sh, GraphicsUnit.Pixel);
+                    }
+                    MakeGrayContrast(bmp, 1.55f);
+                    ApplyUnsharp(bmp, 1.8f);
+                    using (MemoryStream png = new MemoryStream())
+                    {
+                        bmp.Save(png, ImageFormat.Png);
+                        string err;
+                        foreach (ScreenOcrLine line in ScreenOcr.ReadLines(png.ToArray(), out err))
+                        {
+                            line.Left = fx0 + line.Left / scale; line.Right = fx0 + line.Right / scale;
+                            line.Top = fy0 + line.Top / scale; line.Bottom = fy0 + line.Bottom / scale;
+                            line.Text = line.Text.Replace(" ", "");
+                            output.Add(line);
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private static void MakeGrayContrast(Bitmap bmp, float contrast)
+        {
+            int w = bmp.Width, h = bmp.Height;
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadWrite, PixelFormat.Format24bppRgb);
+            try
+            {
+                int len = data.Stride * h; byte[] raw = new byte[len];
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0, raw, 0, len);
+                for (int y = 0; y < h; y++)
+                {
+                    int row = y * data.Stride;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int p = row + x * 3;
+                        int gray = (raw[p] + raw[p + 1] + raw[p + 2]) / 3;
+                        int v = (int)((gray - 128) * contrast + 128);
+                        byte b = (byte)Math.Max(0, Math.Min(255, v));
+                        raw[p] = b; raw[p + 1] = b; raw[p + 2] = b;
+                    }
+                }
+                System.Runtime.InteropServices.Marshal.Copy(raw, 0, data.Scan0, len);
+            }
+            finally { bmp.UnlockBits(data); }
+        }
+
         private static void ApplyUnsharp(Bitmap bmp, float amount)
         {
             int w = bmp.Width, h = bmp.Height;
@@ -350,7 +423,7 @@ namespace TarkovQuestOpsHelper
                 int stride = data.Stride, len = stride * h;
                 byte[] raw = new byte[len];
                 System.Runtime.InteropServices.Marshal.Copy(data.Scan0, raw, 0, len);
-                float[] tmp = new float[len], blur = new float[len];
+                byte[] tmp = new byte[len], blur = new byte[len];
                 for (int y = 0; y < h; y++)
                 {
                     int row = y * stride;
@@ -358,9 +431,9 @@ namespace TarkovQuestOpsHelper
                     {
                         int p = row + x * 3;
                         int pl = row + Math.Max(0, x - 1) * 3, pr = row + Math.Min(w - 1, x + 1) * 3;
-                        tmp[p] = (raw[pl] + 2f * raw[p] + raw[pr]) * 0.25f;
-                        tmp[p + 1] = (raw[pl + 1] + 2f * raw[p + 1] + raw[pr + 1]) * 0.25f;
-                        tmp[p + 2] = (raw[pl + 2] + 2f * raw[p + 2] + raw[pr + 2]) * 0.25f;
+                        tmp[p] = (byte)((raw[pl] + 2 * raw[p] + raw[pr] + 2) >> 2);
+                        tmp[p + 1] = (byte)((raw[pl + 1] + 2 * raw[p + 1] + raw[pr + 1] + 2) >> 2);
+                        tmp[p + 2] = (byte)((raw[pl + 2] + 2 * raw[p + 2] + raw[pr + 2] + 2) >> 2);
                     }
                 }
                 for (int y = 0; y < h; y++)
@@ -368,7 +441,7 @@ namespace TarkovQuestOpsHelper
                     int row = y * stride, up = Math.Max(0, y - 1) * stride, down = Math.Min(h - 1, y + 1) * stride;
                     for (int x = 0; x < w * 3; x++)
                     {
-                        blur[row + x] = (tmp[up + x] + 2f * tmp[row + x] + tmp[down + x]) * 0.25f;
+                        blur[row + x] = (byte)((tmp[up + x] + 2 * tmp[row + x] + tmp[down + x] + 2) >> 2);
                         float v = raw[row + x] + amount * (raw[row + x] - blur[row + x]);
                         raw[row + x] = (byte)Math.Max(0, Math.Min(255, (int)(v + 0.5f)));
                     }
@@ -376,11 +449,6 @@ namespace TarkovQuestOpsHelper
                 System.Runtime.InteropServices.Marshal.Copy(raw, 0, data.Scan0, len);
             }
             finally { bmp.UnlockBits(data); }
-        }
-
-        internal static List<ScreenOcrLine> DebugEnhanced(byte[] png, StashGridInfo g)
-        {
-            return ReadEnhancedTop(png, g);
         }
 
         private static IEnumerable<int> EnumerableLines(List<ScreenOcrLine> lines, List<TextMatch> texts, StashGridInfo g)
@@ -397,20 +465,25 @@ namespace TarkovQuestOpsHelper
             double offX = (cx - g.X) / cs;
             double offY = (line.Top - g.Y) / cs;
             // Find the best fitting footprint size for this OCR label center.
-            ShortEntry best = null; int bestCol = 0, bestRow = 0; double bestErr = double.MaxValue;
+            ShortEntry best = null; int bestCol = 0, bestRow = 0; double bestErr = double.MaxValue; int bestArea = int.MaxValue;
             foreach (ShortEntry e in text.Entries)
             {
-                int col = (int)Math.Round(offX - e.W / 2.0);
+                // EFT draws the short name over the RIGHTMOST occupied cell
+                // (for example a 2x1 hose shows "软管" over its right cell).
+                // Locate that right cell first, then extend the footprint left.
+                int rightCol = (int)Math.Round(offX - 0.5);
+                int col = rightCol - e.W + 1;
                 int row = (int)Math.Round(offY);
                 if (col < 0 || row < 0 || col + e.W > g.Cols || row + e.H > g.Rows) continue;
-                double err = Math.Abs(offX - (col + e.W / 2.0));
+                double err = Math.Abs(offX - (rightCol + 0.5));
                 // The short name sits in the top band of the footprint.
                 double localY = line.Top - (g.Y + row * cs);
                 // The detected grid phase can differ a few pixels from OCR boxes;
                 // allow the name to straddle the top border slightly.
                 if (localY < -cs * 0.18 || localY > Math.Max(24, e.H * cs * 0.38)) continue;
                 if (line.Width > e.W * cs * 1.06 + 12) continue;
-                if (err < bestErr) { bestErr = err; best = e; bestCol = col; bestRow = row; }
+                int area = e.W * e.H;
+                if (err < bestErr - 0.01 || (Math.Abs(err - bestErr) <= 0.01 && area < bestArea)) { bestErr = err; best = e; bestCol = col; bestRow = row; bestArea = area; }
             }
             if (best == null || bestErr > 0.62) return false;
             result = new MappedLabel { GridIndex = gi, LineIndex = lineIndex, Col = bestCol, Row = bestRow, W = best.W, H = best.H, Distance = text.Distance, Entry = best };
