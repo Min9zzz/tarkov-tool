@@ -4369,6 +4369,10 @@
       }
     });
   }
+  const circleStorageKey = 'tarkov.focus.diameter';
+  function setCircleDiameter(px) {
+    document.documentElement.style.setProperty('--focus-diameter', Math.round(px) + 'px');
+  }
   function toggleRaidMapOnly(force) {
     if (!ui.raidFocus) return false;
     const next = typeof force === 'boolean' ? force : !ui.raidMapOnly;
@@ -4379,6 +4383,11 @@
       y: (vp.clientHeight / 2 - mv.panY) / mv.scale,
       scale: mv.scale
     } : null;
+    if (next) {
+      let saved;
+      try { saved = Number(localStorage.getItem(circleStorageKey)); } catch {}
+      setCircleDiameter(saved >= 160 && saved <= 16384 ? saved : Math.min(innerWidth,innerHeight) - 12);
+    }
     ui.raidMapOnly = next;
     syncPureMapWindow();
     if (next) {
@@ -4837,7 +4846,7 @@
       if (moving || !pendingMotion) return;
       const motion = pendingMotion;
       pendingMotion = null;
-      if (ui.helper?.locked || !ui.raidFocus || (motion.dr && !ui.raidMapOnly)) return;
+      if (ui.helper?.locked || !ui.raidFocus) return;
       moving = true;
       try {
         const res = await fetch('/api/window-move', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -4852,15 +4861,14 @@
         if (pendingMotion) requestAnimationFrame(flushMotion);
       }
     }
-    function queueMotion(dx,dy,dr) {
-      if (!dx && !dy && !dr) return;
-      if (!pendingMotion || !!pendingMotion.dr !== !!dr) {
-        pendingMotion = {dx:0,dy:0,dr:0};
+    function queueMotion(dx,dy) {
+      if (!dx && !dy) return;
+      if (!pendingMotion) {
+        pendingMotion = {dx:0,dy:0};
         requestAnimationFrame(flushMotion);
       }
       pendingMotion.dx += dx;
       pendingMotion.dy += dy;
-      pendingMotion.dr += dr;
     }
     function circlePoint(e,vp) {
       if (!ui.raidFocus || !ui.raidMapOnly || !vp) return null;
@@ -4900,7 +4908,7 @@
       e.preventDefault();
       const target = marker || vp || handle;
       ui.mapDrag = {pointerId:e.pointerId, target, mode, edge, focus:ui.raidFocus, circle:ui.raidMapOnly,
-        lastX:e.screenX,lastY:e.screenY,lastRadius:edge?.radius};
+        lastX:e.screenX,lastY:e.screenY,startDiameter:vp?.clientWidth};
       try { target.setPointerCapture(e.pointerId); } catch {}
     });
     document.addEventListener('pointermove', e => {
@@ -4919,10 +4927,11 @@
       d.lastX += dx; d.lastY += dy;
       if (d.mode === 'resize') {
         const r = Math.hypot(e.screenX-d.edge.cx,e.screenY-d.edge.cy);
-        const dr = Math.round(r-d.lastRadius);
-        d.lastRadius += dr;
-        queueMotion(0,0,dr);
-      } else if (d.mode === 'move') queueMotion(dx,dy,0);
+        const limit = Math.min(innerWidth,innerHeight) - 12;
+        const size = Math.min(limit, Math.max(160, Math.round(d.startDiameter + 2*(r-d.edge.radius))));
+        setCircleDiameter(size);
+        centerResizedCircle(ui.mapView, $('#map-viewport'));
+      } else if (d.mode === 'move') queueMotion(dx,dy);
       else {
         ui.mapView.panX += dx;
         ui.mapView.panY += dy;
@@ -4934,6 +4943,10 @@
       const drag = ui.mapDrag;
       if (!drag || (e && e.pointerId !== drag.pointerId)) return;
       ui.mapDrag = null;
+      if (drag.started && drag.mode === 'resize' && ui.raidMapOnly) {
+        const diameter = $('#map-viewport')?.clientWidth;
+        if (diameter) try { localStorage.setItem(circleStorageKey, String(diameter)); } catch {}
+      }
       blockClick = !!drag.started;
       try { drag.target.releasePointerCapture(drag.pointerId); } catch {}
       drag.target.classList.remove('is-dragging');
@@ -4941,16 +4954,21 @@
     for (const type of ['pointerup','pointercancel','lostpointercapture']) document.addEventListener(type,endMapDrag);
     window.addEventListener('blur', () => endMapDrag());
 
+    function centerResizedCircle(mv,vp) {
+      if (!mv?.circleSize || !vp?.clientWidth || !vp.clientHeight) return;
+      const [w,h] = mv.circleSize;
+      mv.panX += (vp.clientWidth-w)/2;
+      mv.panY += (vp.clientHeight-h)/2;
+      mv.fitScale *= Math.min(vp.clientWidth,vp.clientHeight)/Math.max(1,Math.min(w,h));
+      applyMapTransform();
+    }
+
     window.addEventListener('resize', () => {
       if (state.tab !== 'maps' || !ui.mapView) return;
       clearTimeout(ui.mapResizeTimer);
       const mv = ui.mapView, vp = $('#map-viewport');
       if (ui.raidFocus && ui.raidMapOnly && mv.circleSize && vp?.clientWidth && vp.clientHeight) {
-        const [w,h] = mv.circleSize;
-        mv.panX += (vp.clientWidth-w)/2;
-        mv.panY += (vp.clientHeight-h)/2;
-        mv.fitScale *= Math.min(vp.clientWidth,vp.clientHeight)/Math.max(1,Math.min(w,h));
-        applyMapTransform();
+        centerResizedCircle(mv,vp);
         ui.mapResizeTimer = setTimeout(() => { ui.focusFrameDirty = true; syncFocusWindowOpacity(); },140);
         return;
       }

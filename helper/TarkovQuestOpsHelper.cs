@@ -2059,6 +2059,37 @@ namespace TarkovQuestOpsHelper
             ConfigStore.Save(_config);
         }
 
+        // Reserve a transparent surface once on entry. Dragging the circle must
+        // never resize Chromium or expose an unpainted window frame.
+        private int _focusPadX, _focusPadY;
+        private void ReserveFocusSurface(IntPtr hwnd)
+        {
+            RECT r;
+            if (IsZoomed(hwnd) || !GetWindowRect(hwnd, out r)) return;
+            Rectangle screen = Screen.FromHandle(hwnd).Bounds;
+            int side = Math.Min(screen.Width, screen.Height);
+            int w = r.Right - r.Left, h = r.Bottom - r.Top;
+            int x = Math.Max(0, (side - w) / 2), y = Math.Max(0, (side - h) / 2);
+            if (x == 0 && y == 0) return;
+            if (SetWindowPos(hwnd, IntPtr.Zero, r.Left - x, r.Top - y, w + 2*x, h + 2*y,
+                SWP_NOZORDER | SWP_NOACTIVATE))
+            {
+                _focusPadX = x;
+                _focusPadY = y;
+            }
+        }
+
+        private bool ReadLogicalBounds(IntPtr hwnd, out RECT r)
+        {
+            if (!GetWindowRect(hwnd, out r)) return false;
+            if (hwnd == _focusRegionWindow)
+            {
+                r.Left += _focusPadX; r.Right -= _focusPadX;
+                r.Top += _focusPadY; r.Bottom -= _focusPadY;
+            }
+            return true;
+        }
+
         private void CaptureWindowGeometry(IntPtr hwnd)
         {
             if (_geometryApplying || hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return;
@@ -2074,7 +2105,7 @@ namespace TarkovQuestOpsHelper
                 else
                 {
                     RECT r;
-                    if (!GetWindowRect(hwnd, out r)) return;
+                    if (!ReadLogicalBounds(hwnd, out r)) return;
                     int w = r.Right - r.Left;
                     int h = r.Bottom - r.Top;
                     if (w < 120 || h < 100) return;
@@ -2101,7 +2132,7 @@ namespace TarkovQuestOpsHelper
                 return;
             }
             RECT normalRect;
-            if (!GetWindowRect(hwnd, out normalRect)) return;
+            if (!ReadLogicalBounds(hwnd, out normalRect)) return;
             int nw = normalRect.Right - normalRect.Left;
             int nh = normalRect.Bottom - normalRect.Top;
             if (nw < 120 || nh < 100) return;
@@ -2346,9 +2377,15 @@ namespace TarkovQuestOpsHelper
             {
                 if (IsWindow(_focusRegionWindow))
                 {
+                    RECT original;
+                    if ((_focusPadX != 0 || _focusPadY != 0) && !IsZoomed(_focusRegionWindow) &&
+                        ReadLogicalBounds(_focusRegionWindow, out original))
+                        SetWindowPos(_focusRegionWindow, IntPtr.Zero, original.Left, original.Top,
+                            original.Right - original.Left, original.Bottom - original.Top, SWP_NOZORDER | SWP_NOACTIVATE);
                     SetFocusBorder(_focusRegionWindow, false);
                     SetWindowRgn(_focusRegionWindow, IntPtr.Zero, true);
                 }
+                _focusPadX = _focusPadY = 0;
                 _focusRegionWindow = IntPtr.Zero;
                 _positioningRegionApplied = false;
             }
@@ -2360,6 +2397,7 @@ namespace TarkovQuestOpsHelper
             {
                 SetFocusBorder(hwnd, true);
                 _focusRegionWindow = hwnd;
+                ReserveFocusSurface(hwnd);
             }
             RECT outer, client;
             POINT origin = new POINT();
@@ -2401,18 +2439,18 @@ namespace TarkovQuestOpsHelper
             finally { if (circle != IntPtr.Zero) DeleteObject(circle); }
         }
 
-        public bool MoveOverlayWindow(int dx, int dy, int dr, int outerWidth, out string error)
+        public bool MoveOverlayWindow(int dx, int dy, int outerWidth, out string error)
         {
             bool ok = false;
             string message = null;
             _ui.Invoke((Action)delegate {
-                ok = AdjustOverlayWindow(dx, dy, dr, outerWidth, out message);
+                ok = AdjustOverlayWindow(dx, dy, outerWidth, out message);
             });
             error = message;
             return ok;
         }
 
-        private bool AdjustOverlayWindow(int dx, int dy, int dr, int outerWidth, out string error)
+        private bool AdjustOverlayWindow(int dx, int dy, int outerWidth, out string error)
         {
             IntPtr hwnd;
             lock (_sync)
@@ -2427,10 +2465,10 @@ namespace TarkovQuestOpsHelper
             }
             try
             {
-                if (_locked || !_focusOpacityActive || (dr != 0 && !_pureMapMode))
+                if (_locked || !_focusOpacityActive)
                 { error = "当前模式无法拖动。"; return false; }
                 if (IsZoomed(hwnd)) { error = "请先还原最大化窗口。"; return false; }
-                if (dx == 0 && dy == 0 && dr == 0) { error = null; return true; }
+                if (dx == 0 && dy == 0) { error = null; return true; }
                 RECT rect;
                 if (!GetWindowRect(hwnd, out rect))
                 {
@@ -2441,24 +2479,12 @@ namespace TarkovQuestOpsHelper
                 double ratio = outerWidth > 0 ? Math.Min(4, Math.Max(0.5, (double)w / outerWidth)) : 1;
                 dx = (int)Math.Round(Math.Max(-16384, Math.Min(16384, dx)) * ratio);
                 dy = (int)Math.Round(Math.Max(-16384, Math.Min(16384, dy)) * ratio);
-                uint flags = SWP_NOZORDER | SWP_NOACTIVATE;
-                if (dr != 0)
-                {
-                    Rectangle screen = Screen.FromHandle(hwnd).Bounds;
-                    int min = Math.Min(0, Math.Max((220 - w) / 2, (200 - h) / 2));
-                    int max = Math.Max(0, Math.Min((screen.Width - w) / 2, (screen.Height - h) / 2));
-                    dr = (int)Math.Max(min, Math.Min(max, Math.Round(dr * ratio)));
-                    dx = dy = -dr;
-                    w += 2 * dr;
-                    h += 2 * dr;
-                }
-                else flags |= SWP_NOSIZE;
-                if (!SetWindowPos(hwnd, IntPtr.Zero, rect.Left + dx, rect.Top + dy, w, h, flags))
+                if (!SetWindowPos(hwnd, IntPtr.Zero, rect.Left + dx, rect.Top + dy, 0, 0,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE))
                 {
                     error = "移动任务板窗口失败，Win32 错误码 " + Marshal.GetLastWin32Error() + "。";
                     return false;
                 }
-                if (dr != 0) ApplyPositioningWindowChrome(hwnd, true);
                 error = null;
                 return true;
             }
@@ -2581,7 +2607,11 @@ namespace TarkovQuestOpsHelper
             {
                 CaptureWindowGeometry(hwnd);
                 _compactWindow = false;
-                lock (_sync) { _focusOpacityActive = false; }
+                lock (_sync)
+                {
+                    _focusOpacityActive = false;
+                    ApplyPositioningWindowChrome(hwnd, false);
+                }
                 StopCompactWatch();
                 ApplyWindowGeometry(hwnd, false);
                 lock (_sync) { ApplyWindowOpacityLocked(hwnd); }
@@ -4871,7 +4901,7 @@ namespace TarkovQuestOpsHelper
                     if (path == "/api/window-move" && method == "POST")
                     {
                         if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
-                        int moveDx = 0, moveDy = 0, radiusDelta = 0, outerWidth = 0;
+                        int moveDx = 0, moveDy = 0, outerWidth = 0;
                         string moveError = "";
                         try
                         {
@@ -4879,12 +4909,11 @@ namespace TarkovQuestOpsHelper
                             Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
                             if (data != null && data.ContainsKey("dx")) moveDx = Convert.ToInt32(data["dx"]);
                             if (data != null && data.ContainsKey("dy")) moveDy = Convert.ToInt32(data["dy"]);
-                            if (data != null && data.ContainsKey("dr")) radiusDelta = Convert.ToInt32(data["dr"]);
                             if (data != null && data.ContainsKey("outerWidth")) outerWidth = Convert.ToInt32(data["outerWidth"]);
                         }
                         catch (Exception ex) { moveError = ex.Message; }
                         bool moveOk = string.IsNullOrEmpty(moveError);
-                        if (moveOk) moveOk = _ctx.MoveOverlayWindow(moveDx, moveDy, radiusDelta, outerWidth, out moveError);
+                        if (moveOk) moveOk = _ctx.MoveOverlayWindow(moveDx, moveDy, outerWidth, out moveError);
                         SendJson(stream, moveOk ? 200 : 409, new Dictionary<string, object> { { "ok", moveOk }, { "error", moveError ?? "" } });
                         return;
                     }
