@@ -1559,6 +1559,15 @@ namespace TarkovQuestOpsHelper
                     return;
                 }
                 if (_config.AutoCleanLastRunUtc + interval > now) return;
+                // Do not discard an active batch. Restart the interval instead of
+                // deleting the batch as soon as the user clicks Stop.
+                if (_shotActive)
+                {
+                    _config.AutoCleanLastRunUtc = now;
+                    _autoCleanLastSummary = "正在采集截图，本轮已跳过";
+                    ConfigStore.Save(_config);
+                    return;
+                }
                 if (_autoCleanRunning) return;
                 _autoCleanRunning = true;
                 _config.AutoCleanLastRunUtc = now;
@@ -1574,7 +1583,7 @@ namespace TarkovQuestOpsHelper
             long bytes = 0;
             string error = "";
             bool ok = false;
-            try { ok = ClearScreenshotsCore(true, out deleted, out bytes, out failed, out error); }
+            try { ok = ClearScreenshotsCore(out deleted, out bytes, out failed, out error); }
             catch (Exception ex) { error = ex.Message; }
             string summary = ok ? "已清理 " + deleted + " 张截图" : "清理失败：" + (string.IsNullOrEmpty(error) ? "未知错误" : error);
             lock (_shotSync)
@@ -2746,10 +2755,10 @@ namespace TarkovQuestOpsHelper
 
         public bool ClearScreenshots(out int deleted, out long freedBytes, out int failed, out string error)
         {
-            return ClearScreenshotsCore(false, out deleted, out freedBytes, out failed, out error);
+            return ClearScreenshotsCore(out deleted, out freedBytes, out failed, out error);
         }
 
-        private bool ClearScreenshotsCore(bool allowWhileMonitoring, out int deleted, out long freedBytes, out int failed, out string error)
+        private bool ClearScreenshotsCore(out int deleted, out long freedBytes, out int failed, out string error)
         {
             deleted = 0;
             freedBytes = 0;
@@ -2757,7 +2766,7 @@ namespace TarkovQuestOpsHelper
             error = null;
             lock (_shotSync)
             {
-                if (_shotActive && !allowWhileMonitoring)
+                if (_shotActive)
                 {
                     error = "截图监听还在进行中。请先点“停止截图”，再清空截图。";
                     return false;
@@ -2825,6 +2834,11 @@ namespace TarkovQuestOpsHelper
                 if (!Directory.Exists(_shotDir))
                 {
                     error = "没有找到游戏截图目录：" + _shotDir + "。请在“档案 → 游戏截图目录”中重新选择目录。";
+                    return false;
+                }
+                if (_autoCleanRunning)
+                {
+                    error = "正在清理截图，请稍后再开始采集。";
                     return false;
                 }
                 if (_shotActive)

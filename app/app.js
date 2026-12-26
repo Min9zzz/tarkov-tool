@@ -3041,16 +3041,41 @@
       showToast('进度文件已导出', { type: 'success' });
     } catch (err) { showToast('导出失败：' + err.message, { type: 'danger' }); }
   }
+  // Loading local state is intentionally forgiving. Import replaces both modes,
+  // so validate the file before normalization can turn missing fields into blanks.
+  function validateProgressBackup(parsed) {
+    const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+    const fail = () => { throw new Error('不是有效的塔科夫工具进度备份，现有进度未更改。'); };
+    if (!record(parsed) || (parsed.app != null && parsed.app !== 'tarkov-quest-ops')) fail();
+    if (parsed.app && parsed.version != null && parsed.version !== 1) fail();
+    const src = 'data' in parsed ? parsed.data : parsed;
+    if (!record(src) || !record(src.done)) fail();
+    const flags = obj => record(obj) && Object.values(obj).every(v => typeof v === 'boolean' || v === 0 || v === 1);
+    if (!parsed.app && !record(src.profiles) && !(record(src.maps) && record(src.tracked))) fail();
+    if (src.synced != null && !flags(src.synced)) fail();
+    for (const mode of MODES) {
+      for (const field of ['done', 'tracked', 'failed', 'deferred']) {
+        if (field !== 'done' && !(field in src)) continue;
+        if (!record(src[field]) || !flags(src[field][mode])) fail();
+        const tasks = DATA.tasks[mode] || {};
+        const ids = Object.keys(src[field][mode]).filter(id => src[field][mode][id]);
+        if (ids.length && !ids.some(id => Object.prototype.hasOwnProperty.call(tasks, id))) fail();
+      }
+      if ('pack' in src && (!record(src.pack) || !record(src.pack[mode]) ||
+          !Object.values(src.pack[mode]).every(flags))) fail();
+    }
+  }
+
   function handleImportFile(file) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        const valid = parsed && (parsed.app === 'tarkov-quest-ops' || (parsed.data && typeof parsed.data === 'object') || (parsed.profiles && parsed.done));
-        if (!valid) throw new Error('不是本工具导出的进度文件');
-    if (!window.confirm('导入会覆盖当前浏览器里保存的全部任务进度，确定继续吗？')) return;
+        validateProgressBackup(parsed);
         const next = normalizeSavedState(parsed);
+        const summary = MODES.map(m => MODE_LABELS[m] + ' 已完成 ' + Object.keys(next.done[m]).length + ' 项').join('，');
+        if (!window.confirm(summary + '。导入会覆盖当前浏览器里保存的全部任务进度，确定继续吗？')) return;
         localStorage.setItem(STORAGE_KEY, JSON.stringify(exportableState(next)));
         window.location.reload();
       } catch (err) {
