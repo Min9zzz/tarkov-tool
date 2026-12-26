@@ -11,6 +11,7 @@ namespace TarkovQuestOpsHelper
         public string ItemId = "";
         public string ItemName = "";
         public string PriceText = "";
+        public string Winner = "none";
         public Rectangle ScreenBounds;
     }
 
@@ -39,6 +40,33 @@ namespace TarkovQuestOpsHelper
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             foreach (float size in new float[] { 10f, 9f, 8f, 7f, 6f })
                 _fonts.Add(new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Point));
+        }
+
+        private Color _trader, _flea;
+        public void SetColors(string trader, string flea)
+        {
+            _trader = VisibleColor(trader);
+            _flea = VisibleColor(flea);
+            Invalidate();
+        }
+
+        private Color VisibleColor(string hex)
+        {
+            Color color = ColorTranslator.FromHtml(hex);
+            // Exact magenta is transparent in this window.
+            return color.ToArgb() == ChromaKey.ToArgb() ? Color.FromArgb(255, 0, 254) : color;
+        }
+
+        private static double Linear(byte channel)
+        {
+            double x = channel / 255.0;
+            return x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4);
+        }
+
+        private static Color Ink(Color bg)
+        {
+            double l = 0.2126 * Linear(bg.R) + 0.7152 * Linear(bg.G) + 0.0722 * Linear(bg.B);
+            return l > 0.179 ? Color.Black : Color.White;
         }
 
         public void SetLabels(List<StashPriceLabel> labels)
@@ -90,15 +118,16 @@ namespace TarkovQuestOpsHelper
                     int barWidth = Math.Min(bounds.Width - 4, Math.Max(24, bounds.Width - 4));
                     Rectangle bar = new Rectangle(bounds.X + (bounds.Width - barWidth) / 2, bounds.Bottom - barHeight - 1, barWidth, barHeight);
                     if (!clip.Contains(bar)) bar = Rectangle.Intersect(bar, clip);
-                    using (SolidBrush back = new SolidBrush(Color.FromArgb(22, 24, 22))) g.FillRectangle(back, bar);
-                    using (Pen border = new Pen(Color.FromArgb(223, 164, 62), 1)) g.DrawRectangle(border, bar.X, bar.Y, bar.Width - 1, bar.Height - 1);
+                    Color fill = label.Winner == "trader" ? _trader : label.Winner == "flea" ? _flea : Color.FromArgb(52, 56, 62);
+                    using (SolidBrush back = new SolidBrush(fill)) g.FillRectangle(back, bar);
+                    using (Pen border = new Pen(Color.FromArgb(32, 34, 38), 1)) g.DrawRectangle(border, bar.X, bar.Y, bar.Width - 1, bar.Height - 1);
                     Font chosen = _fonts[_fonts.Count - 1];
                     foreach (Font candidate in _fonts)
                     {
                         if (g.MeasureString(label.PriceText, candidate).Width <= bar.Width - 3) { chosen = candidate; break; }
                     }
-                    StringFormat fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
-                    using (SolidBrush text = new SolidBrush(Color.FromArgb(255, 228, 164))) g.DrawString(label.PriceText, chosen, text, new RectangleF(bar.X, bar.Y - 1, bar.Width, bar.Height + 1), fmt);
+                    using (StringFormat fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
+                    using (SolidBrush text = new SolidBrush(Ink(fill))) g.DrawString(label.PriceText, chosen, text, new RectangleF(bar.X, bar.Y - 1, bar.Width, bar.Height + 1), fmt);
                 }
                 finally { g.Restore(state); }
             }

@@ -24,7 +24,8 @@
   const mapSvgTextCache = new Map();
   const HOTKEY_BINDINGS = {
     lock: { label: '鼠标锁定 / 解锁', description: '锁定后网页鼠标穿透、不会误点；用于在锁定与可操作之间切换。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' },
-    mapOnly: { label: '定位模式：切换纯地图', description: '进入定位模式后，按一次隐藏除地图与筛选后标记外的全部界面，并让地图外区域透明、只保留地图；再按一次恢复。只在定位模式下生效。', textKey: 'mapOnlyHotkey', modsKey: 'mapOnlyHotkeyModifiers', keyKey: 'mapOnlyHotkeyKey', okKey: 'mapOnlyHotkeyOk', defaultMods: 3, defaultVk: 77, defaultText: 'Ctrl+Alt+M' }
+    mapOnly: { label: '定位模式：切换纯地图', description: '进入定位模式后，按一次隐藏除地图与筛选后标记外的全部界面，并让地图外区域透明、只保留地图；再按一次恢复。只在定位模式下生效。', textKey: 'mapOnlyHotkey', modsKey: 'mapOnlyHotkeyModifiers', keyKey: 'mapOnlyHotkeyKey', okKey: 'mapOnlyHotkeyOk', defaultMods: 3, defaultVk: 77, defaultText: 'Ctrl+Alt+M' },
+    stashPrice: { label: '关闭仓库标价', description: '隐藏当前所有仓库价格标签。再次使用游戏截图键可重新标价。', textKey: 'stashPriceHotkey', modsKey: 'stashPriceHotkeyModifiers', keyKey: 'stashPriceHotkeyKey', okKey: 'stashPriceHotkeyOk', defaultMods: 3, defaultVk: 80, defaultText: 'Ctrl+Alt+P' }
   };
   const HOTKEY_KEY_CHOICES = (() => {
     const choices = [];
@@ -131,7 +132,7 @@
         { title: '设置价格浮窗显示时间', text: '在“价格浮窗显示时间”输入 0.5–10 秒（步进 0.1），默认 1 秒；点“保存”立即生效并写入本机配置。“恢复默认 1 秒”可以一键还原。只在最终价格或错误结果出现后计时，“查询中”不计时。' },
         { title: '检查版本更新', text: '点“检查更新”。有新版本时可选择“GitHub 直接更新（官方线路）”或“镜像更新（无需科学上网）”，两种方式都会校验 SHA-256。点“暂不更新”只会跳过本次运行，下次启动仍会提醒，不会永久忽略该版本。' },
         { title: '自动识别或更改路径', text: '游戏截图目录和游戏日志目录各有“自动识别路径 / 更改路径”。启动时会自动检查两项目录；任一无效会弹出“启动路径检查”。自动识别或手动选择且两项都通过后，窗口自动关闭并恢复正常使用；仍有问题会继续提示。日志目录需包含 backend 与 push-notifications 日志。' },
-        { title: '改快捷键', text: '展开“快捷键设置”可以分别修改鼠标锁定 / 解锁（默认 Ctrl+Alt+L）和定位模式：切换纯地图（默认 Ctrl+Alt+M）两个全局快捷键，两个快捷键不能相同；游戏截图目录用于战局定位、清空截图与定时清理，游戏日志目录用于自动同步任务状态。' },
+        { title: '改快捷键', text: '展开“快捷键设置”可以分别修改鼠标锁定 / 解锁（默认 Ctrl+Alt+L）和定位模式：切换纯地图（默认 Ctrl+Alt+M）两个全局快捷键。在“仓库标价”中可调整标签底色和关闭快捷键（默认 Ctrl+Alt+P）。各快捷键不能相同。游戏截图目录用于战局定位、清空截图与定时清理，游戏日志目录用于自动同步任务状态。' },
         { title: '导出进度', text: '在“进度备份与迁移”点“导出进度”生成 JSON 备份，里面包含 PVP 和 PVE 两边的任务标记、携行勾选和日志同步记录。' },
         { title: '导入或清除进度', text: '换电脑时用“导入进度”恢复，导入会覆盖当前本机进度；“清除当前模式进度”只清除当前模式的任务状态和携行勾选，不会改动另一模式的进度。' }
       ],
@@ -2648,9 +2649,71 @@
       <div class="hotkey-settings-body">
         ${renderHotkeyBindingHtml('lock')}
         ${renderHotkeyBindingHtml('mapOnly')}
-        <p class="field-hint">全局快捷键：至少选 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。两个快捷键不能相同；保存后立即生效。纯地图快捷键只在定位模式下切换“只显示地图与筛选后的标记”，不会退出定位模式，窗口透明度照常生效。窗口大小随进入 / 退出战局自动切换，不占用快捷键。<br><strong>仓库截图价格标注：</strong>未进入战局时，在仓库或打开的容器里用游戏截图键截图。助手在本机匹配网格中的物品短名和图标，按当前 PVP / PVE 模式显示跳蚤市场最近低价和商人最高收购价中较高的一项。同一张截图共用一份价格缓存，缓存超过 15 分钟时会在查询时触发后台刷新。每件物品单独标价，多格物品标在右下角可见格。≈ 表示枪械或预设参考价，不含自定义改装估值。无报价表示已识别但未取到有效价格。堆叠数量不乘算。共用图标且文字不清、严重遮挡或未知物品仍可能漏识别或误配。截图不上传。再次截图刷新，进入战局自动关闭。按固定快捷键 <kbd>Ctrl+Alt+P</kbd> 关闭全部价格标注并恢复正常界面。</p>
+        <p class="field-hint">全局快捷键：至少选 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。各快捷键不能相同，保存后立即生效。纯地图快捷键仅在定位模式下生效。关闭仓库标价的快捷键可在下方「仓库标价」中修改。</p>
       </div>
     </details>`;
+  }
+
+  const stashDefaults = { trader: '#1759B6', flea: '#BD293A' };
+  function stashInk(hex) {
+    const [r,g,b] = hex.slice(1).match(/../g).map(pair => {
+      const x = parseInt(pair, 16) / 255;
+      return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4;
+    });
+    return .2126*r + .7152*g + .0722*b > .179 ? '#000' : '#fff';
+  }
+
+  function renderStashSettingsHtml() {
+    const row = (source, label, saved) => {
+      const color = /^#[0-9a-f]{6}$/i.test(saved) ? saved : stashDefaults[source];
+      return `<label class="stash-color-row">
+        <span>${label}</span>
+        <input type="color" aria-label="${label}底色" data-stash-color="${source}" value="${color}">
+        <span class="stash-tag-preview" style="background-color:${color};color:${stashInk(color)}">28,500 ₽</span>
+      </label>`;
+    };
+    return `<details class="hotkey-settings" data-stash-settings>
+      <summary>${icon('clock')}<span>仓库标价</span><span class="hotkey-edit-hint">标签底色与关闭快捷键</span></summary>
+      <div class="hotkey-settings-body">
+        <div class="hotkey-binding">
+          <div class="hotkey-binding-name">价格标签底色</div>
+          <p class="hotkey-desc">点击色块预览。只有一方报价时使用该方颜色，同价时用跳蚤色，无报价时用灰色。</p>
+          ${row('trader', '商人价更高', ui.helper?.stashTraderColor)}
+          ${row('flea', '跳蚤价更高', ui.helper?.stashFleaColor)}
+          <div class="hotkey-key-row">
+            <button type="button" class="secondary-btn" data-stash-save>保存颜色</button>
+            <button type="button" class="ghost-btn" data-stash-reset>恢复默认颜色</button>
+          </div>
+        </div>
+        ${renderHotkeyBindingHtml('stashPrice')}
+        <p class="field-hint">至少选择 Ctrl、Alt 或 Win 之一并搭配主键，F1–F12 可单独使用。保存后立即生效。</p>
+      </div>
+    </details>`;
+  }
+
+  function previewStashColor(input) {
+    const sample = input.closest('.stash-color-row').querySelector('.stash-tag-preview');
+    sample.style.backgroundColor = input.value;
+    sample.style.color = stashInk(input.value);
+  }
+
+  async function saveStashColors(reset) {
+    const panel = $('[data-stash-settings]');
+    if (!panel || !helperAvailable()) { showToast('请连接桌面助手后再保存颜色。', { type: 'danger' }); return; }
+    const inputs = panel.querySelectorAll('[data-stash-color]');
+    const controls = panel.querySelectorAll('[data-stash-save],[data-stash-reset],[data-stash-color]');
+    const colors = {};
+    inputs.forEach(input => { const k = input.dataset.stashColor; colors[k] = reset ? stashDefaults[k] : input.value; });
+    controls.forEach(el => { el.disabled = true; });
+    try {
+      const res = await fetch('/api/stash-colors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(colors) });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || '颜色保存失败');
+      if (ui.helper) Object.assign(ui.helper, { stashTraderColor: data.stashTraderColor, stashFleaColor: data.stashFleaColor });
+      inputs.forEach(input => { input.value = colors[input.dataset.stashColor]; previewStashColor(input); });
+      showToast(reset ? '已恢复默认标价颜色' : '仓库标价颜色已更新', { type: 'success' });
+    } catch (err) { showToast('未能保存颜色，请检查助手连接。', { type: 'danger' }); }
+    finally { controls.forEach(el => { el.disabled = false; }); }
   }
 
   function renderUpdateSettingsHtml() {
@@ -2730,7 +2793,7 @@
   async function saveHotkeyFromForm(useDefault, action) {
     const bindingName = HOTKEY_BINDINGS[action] ? action : 'lock';
     const binding = HOTKEY_BINDINGS[bindingName];
-    const settings = $('[data-hotkey-settings]');
+    const settings = $(bindingName === 'stashPrice' ? '[data-stash-settings]' : '[data-hotkey-settings]');
     const block = settings && settings.querySelector('[data-hotkey-binding="' + bindingName + '"]');
     if (!block) return;
     const errEl = block.querySelector('[data-hotkey-error]');
@@ -2937,6 +3000,7 @@
         </div>
           <div class="modal-body">
             ${hotkeySettingsHtml}
+            ${renderStashSettingsHtml()}
             ${priceDisplaySettingsHtml}
             ${screenshotSettingsHtml}
             ${logSettingsHtml}
@@ -4353,6 +4417,8 @@
         } catch (err) {}
         if (wikiUrl) { e.preventDefault(); openWikiInBrowser(wikiUrl); return; }
       }
+      if (e.target.closest('[data-stash-save]')) { saveStashColors(false); return; }
+      if (e.target.closest('[data-stash-reset]')) { saveStashColors(true); return; }
       const hotkeySaveBtn = e.target.closest('[data-hotkey-save]');
       if (hotkeySaveBtn) { saveHotkeyFromForm(false, hotkeySaveBtn.closest('[data-hotkey-binding]')?.dataset.hotkeyBinding || 'lock'); return; }
       const hotkeyDefaultBtn = e.target.closest('[data-hotkey-default]');
@@ -4631,6 +4697,7 @@
     if (searchEl) searchEl.addEventListener('input', () => { ui.filters.search = searchEl.value; ui.limit = 40; renderTaskList(); });
 
     document.addEventListener('input', e => {
+      if (e.target.matches?.('[data-stash-color]')) { previewStashColor(e.target); return; }
       if (e.target && e.target.matches && e.target.matches('[data-bg-opacity-range]')) {
         setBackgroundOpacityFromSlider(e.target.value);
         return;

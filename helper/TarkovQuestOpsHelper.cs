@@ -171,6 +171,14 @@ namespace TarkovQuestOpsHelper
         public int HotkeyKey = HotkeyWindow.DefaultKey;
         public uint MapOnlyHotkeyModifiers = HotkeyWindow.DefaultMapOnlyModifiers;
         public int MapOnlyHotkeyKey = HotkeyWindow.DefaultMapOnlyKey;
+        public uint StashHotkeyModifiers = HotkeyWindow.MOD_CONTROL | HotkeyWindow.MOD_ALT;
+        public int StashHotkeyKey = 0x50;
+        public string StashTraderColor = "#1759B6";
+        public string StashFleaColor = "#BD293A";
+        public static bool ValidColor(string value)
+        {
+            return value != null && Regex.IsMatch(value, @"\A#[0-9a-fA-F]{6}\z");
+        }
         public int NormalWindowWidth = OverlayLayout.ExpandedWidth;
         public int NormalWindowHeight = OverlayLayout.ExpandedHeight;
         public int NormalWindowX = int.MinValue;
@@ -251,6 +259,10 @@ namespace TarkovQuestOpsHelper
                         int parsedKey;
                         if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedKey)) cfg.HotkeyKey = parsedKey;
                     }
+                    else if (key == "stashtradercolor" && HelperConfig.ValidColor(val)) cfg.StashTraderColor = val;
+                    else if (key == "stashfleacolor" && HelperConfig.ValidColor(val)) cfg.StashFleaColor = val;
+                    else if (key == "stashhotkeymodifiers") { uint m; if (uint.TryParse(val, out m)) cfg.StashHotkeyModifiers = m; }
+                    else if (key == "stashhotkeykey") { int k; if (int.TryParse(val, out k)) cfg.StashHotkeyKey = k; }
                     else if (key == "maponlyhotkeymodifiers")
                     {
                         uint parsedMapMods;
@@ -345,6 +357,11 @@ namespace TarkovQuestOpsHelper
                 }
             }
             catch { }
+            if (!HotkeyWindow.IsValidGesture(cfg.StashHotkeyModifiers, cfg.StashHotkeyKey))
+            {
+                cfg.StashHotkeyModifiers = HotkeyWindow.MOD_CONTROL | HotkeyWindow.MOD_ALT;
+                cfg.StashHotkeyKey = 0x50;
+            }
             return cfg;
         }
 
@@ -358,6 +375,10 @@ namespace TarkovQuestOpsHelper
                 sb.AppendLine("keepTopmost=" + (cfg.KeepTopmost ? "1" : "0"));
                 sb.AppendLine("hotkeyModifiers=" + cfg.HotkeyModifiers.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("hotkeyKey=" + cfg.HotkeyKey.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("stashHotkeyModifiers=" + cfg.StashHotkeyModifiers);
+                sb.AppendLine("stashHotkeyKey=" + cfg.StashHotkeyKey);
+                sb.AppendLine("stashTraderColor=" + cfg.StashTraderColor);
+                sb.AppendLine("stashFleaColor=" + cfg.StashFleaColor);
                 sb.AppendLine("mapOnlyHotkeyModifiers=" + cfg.MapOnlyHotkeyModifiers.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("mapOnlyHotkeyKey=" + cfg.MapOnlyHotkeyKey.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("normalWindowWidth=" + cfg.NormalWindowWidth.ToString(CultureInfo.InvariantCulture));
@@ -1715,14 +1736,32 @@ namespace TarkovQuestOpsHelper
                 HelperLog.Write("Hotkey mapOnly=" + HotkeyWindow.Format(mapModifiers, mapKey) + " registered=" + _mapOnlyHotkeyOk);
                 _stashHotkey = new HotkeyWindow();
                 _stashHotkey.HotkeyPressed += delegate { HideStashPriceOverlayUi("hotkey"); };
-                _stashHotkeyOk = _stashHotkey.Register(HotkeyWindow.MOD_CONTROL | HotkeyWindow.MOD_ALT, 0x50); // Ctrl+Alt+P
-                HelperLog.Write("Hotkey stashPrices=Ctrl+Alt+P registered=" + _stashHotkeyOk);
+                _stashHotkeyOk = _stashHotkey.Register(StashHotkeyModifiers, StashHotkeyKey);
+                HelperLog.Write("Hotkey stashPrices=" + StashHotkeyText + " registered=" + _stashHotkeyOk);
             }
             catch (Exception ex)
             {
                 _hotkeyOk = false;
                 HelperLog.Write("Hotkey setup failed: " + ex.Message);
             }
+        }
+
+        public uint StashHotkeyModifiers { get { return _config.StashHotkeyModifiers; } }
+        public int StashHotkeyKey { get { return _config.StashHotkeyKey; } }
+        public string StashHotkeyText { get { return HotkeyWindow.Format(StashHotkeyModifiers, StashHotkeyKey); } }
+        public string StashTraderColor { get { return _config.StashTraderColor; } }
+        public string StashFleaColor { get { return _config.StashFleaColor; } }
+
+        public void SetStashColors(string trader, string flea)
+        {
+            if (!HelperConfig.ValidColor(trader) || !HelperConfig.ValidColor(flea))
+                throw new ArgumentException("请选择有效的颜色。");
+            _ui.Invoke((Action)delegate {
+                _config.StashTraderColor = trader;
+                _config.StashFleaColor = flea;
+                ConfigStore.Save(_config);
+                if (_stashOverlay != null && !_stashOverlay.IsDisposed) _stashOverlay.SetColors(trader, flea);
+            });
         }
 
         public bool SetHotkey(uint modifiers, int key, out string error)
@@ -1739,6 +1778,11 @@ namespace TarkovQuestOpsHelper
             if (modifiers == MapOnlyHotkeyModifiers && key == MapOnlyHotkeyKey)
             {
                 error = "不能与“定位模式：切换纯地图”的快捷键相同。";
+                return false;
+            }
+            if (modifiers == StashHotkeyModifiers && key == StashHotkeyKey)
+            {
+                error = "不能与关闭仓库标价的快捷键相同。";
                 return false;
             }
             bool registerOk = false;
@@ -1784,6 +1828,11 @@ namespace TarkovQuestOpsHelper
                 error = "不能与“鼠标锁定 / 解锁”的快捷键相同。";
                 return false;
             }
+            if (modifiers == StashHotkeyModifiers && key == StashHotkeyKey)
+            {
+                error = "不能与关闭仓库标价的快捷键相同。";
+                return false;
+            }
             bool registerOk = false;
             try
             {
@@ -1808,6 +1857,26 @@ namespace TarkovQuestOpsHelper
             ConfigStore.Save(_config);
             HelperLog.Write("Hotkey mapOnly changed, shortcut=" + HotkeyWindow.Format(modifiers, key));
             return true;
+        }
+
+        public bool SetStashHotkey(uint modifiers, int key, out string error)
+        {
+            error = null;
+            if (!HotkeyWindow.IsValidGesture(modifiers, key)) { error = "快捷键组合无效。"; return false; }
+            if ((modifiers == HotkeyModifiers && key == HotkeyKey) ||
+                (modifiers == MapOnlyHotkeyModifiers && key == MapOnlyHotkeyKey))
+            { error = "不能与鼠标锁定或纯地图的快捷键相同。"; return false; }
+            bool ok = false;
+            _ui.Invoke((Action)delegate {
+                ok = _stashHotkey.Register(modifiers, key);
+                _stashHotkeyOk = _stashHotkey.Registered;
+                if (!ok) return;
+                _config.StashHotkeyModifiers = modifiers;
+                _config.StashHotkeyKey = key;
+                ConfigStore.Save(_config);
+            });
+            if (!ok) error = "快捷键可能已被占用。" + (_stashHotkeyOk ? "仍使用 " + StashHotkeyText : "请重新设置。");
+            return ok;
         }
 
         private void LaunchBrowser()
@@ -3363,7 +3432,7 @@ namespace TarkovQuestOpsHelper
                 string mode = ItemPriceService.DetectMode(logsRoot);
                 Rectangle desktop = GetStashScreenshotScreenRect(scan.ImageWidth, scan.ImageHeight);
                 List<StashPriceLabel> labels = new List<StashPriceLabel>();
-                Dictionary<string, string> priced = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, ItemPriceQuote> priced = new Dictionary<string, ItemPriceQuote>(StringComparer.OrdinalIgnoreCase);
                 Func<ItemTooltipMatch, ItemPriceQuote> lookup = scan.Items.Count > 0 ? ItemPriceService.BeginStashLookup(mode) : null;
                 int missingPrice = 0, lowConfidence = 0;
                 foreach (StashFoundItem item in scan.Items)
@@ -3373,15 +3442,15 @@ namespace TarkovQuestOpsHelper
                     // Similar icons are still shown with the best match so the stash
                     // is not mostly left blank; the ambiguity count stays in logs.
                     if (item.Ambiguous > 1) lowConfidence++;
-                    string priceText;
-                    if (!priced.TryGetValue(item.ItemId, out priceText))
+                    ItemPriceQuote quote;
+                    if (!priced.TryGetValue(item.ItemId, out quote))
                     {
-                        ItemPriceQuote quote = lookup(new ItemTooltipMatch { ItemId = item.ItemId, ItemName = item.ItemName });
-                        double value = string.Equals(quote.Winner, "trader", StringComparison.OrdinalIgnoreCase) ? quote.TraderPrice : quote.FleaPrice;
-                        priceText = value > 0 ? ((long)Math.Round(value)).ToString("N0", CultureInfo.InvariantCulture) + " ₽" : "";
-                        if (priceText.Length > 0 && StashScanner.IsConfigurable(item.ItemId)) priceText = "≈" + priceText;
-                        priced[item.ItemId] = priceText;
+                        quote = lookup(new ItemTooltipMatch { ItemId = item.ItemId, ItemName = item.ItemName });
+                        priced[item.ItemId] = quote;
                     }
+                    double value = quote.Winner == "trader" ? quote.TraderPrice : quote.FleaPrice;
+                    string priceText = value > 0 ? ((long)Math.Round(value)).ToString("N0", CultureInfo.InvariantCulture) + " ₽" : "";
+                    if (priceText.Length > 0 && StashScanner.IsConfigurable(item.ItemId)) priceText = "≈" + priceText;
                     if (priceText.Length == 0) { missingPrice++; priceText = "无报价"; }
                     // For multi-cell items the price always belongs to the item's
                     // own bottom-right cell, not across the whole footprint.
@@ -3392,7 +3461,7 @@ namespace TarkovQuestOpsHelper
                         desktop.Top + (int)Math.Round(b.Y * desktop.Height / scan.ImageHeight),
                         (int)Math.Round(b.Width * desktop.Width / scan.ImageWidth),
                         (int)Math.Round(b.Height * desktop.Height / scan.ImageHeight));
-                    labels.Add(new StashPriceLabel { ItemId = item.ItemId, ItemName = item.ItemName, PriceText = priceText, ScreenBounds = scr });
+                    labels.Add(new StashPriceLabel { ItemId = item.ItemId, ItemName = item.ItemName, PriceText = priceText, Winner = quote.Winner, ScreenBounds = scr });
                 }
                 _stashLastSummary = "仓库截图识别到 " + scan.Items.Count + " 件物品，标注 " + (labels.Count - missingPrice) + " 个价格" + (missingPrice > 0 ? "，无价格 " + missingPrice + " 件" : "") + (lowConfidence > 0 ? "，模糊匹配 " + lowConfidence + " 件" : "") + "（" + (ocrMode ? "OCR+图标" : "图标模板") + " · " + mode.ToUpperInvariant() + "）";
                 HelperLog.Write("Stash price scan: mode=" + (ocrMode ? "ocr" : "icons") + ", elapsedMs=" + (DateTime.UtcNow - scanStarted).TotalMilliseconds.ToString("0") + ", ocrLinesMatched=" + ocrItems.Count + ", ocrError=" + ocrError + ", items=" + scan.Items.Count + ", priced=" + (labels.Count - missingPrice) + ", missing=" + missingPrice + ", lowConfidence=" + lowConfidence
@@ -3428,6 +3497,7 @@ namespace TarkovQuestOpsHelper
                             _stashOverlay = null;
                         };
                     }
+                    _stashOverlay.SetColors(StashTraderColor, StashFleaColor);
                     _stashOverlay.SetLabels(labels);
                     if (!_stashOverlay.Visible)
                     {
@@ -4400,7 +4470,11 @@ namespace TarkovQuestOpsHelper
                         st["autoCleanScreenshots"] = _ctx.AutoCleanScreenshots;
                         st["autoCleanIntervalSeconds"] = _ctx.AutoCleanIntervalSeconds;
                         st["priceDisplayMilliseconds"] = _ctx.PriceDisplayMilliseconds;
-                        st["stashPriceHotkey"] = "Ctrl+Alt+P";
+                        st["stashPriceHotkey"] = _ctx.StashHotkeyText;
+                        st["stashPriceHotkeyModifiers"] = _ctx.StashHotkeyModifiers;
+                        st["stashPriceHotkeyKey"] = _ctx.StashHotkeyKey;
+                        st["stashTraderColor"] = _ctx.StashTraderColor;
+                        st["stashFleaColor"] = _ctx.StashFleaColor;
                         st["stashPriceHotkeyOk"] = _ctx.StashHotkeyOk;
                         st["stashPriceSummary"] = _ctx.StashPriceSummary;
                         st["stashPriceActive"] = _ctx.StashPriceActive;
@@ -4748,6 +4822,18 @@ namespace TarkovQuestOpsHelper
                         SendJson(stream, 200, new Dictionary<string, object> { { "ok", ok }, { "locked", _ctx.Locked } });
                         return;
                     }
+                    if (path == "/api/stash-colors" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new { ok = false }); return; }
+                        try
+                        {
+                            var data = _json.DeserializeObject(Encoding.UTF8.GetString(body)) as Dictionary<string, object>;
+                            _ctx.SetStashColors(data["trader"] as string, data["flea"] as string);
+                        }
+                        catch { SendJson(stream, 400, new { ok = false, error = "无法保存标价颜色，请检查颜色值。" }); return; }
+                        SendJson(stream, 200, new { ok = true, stashTraderColor = _ctx.StashTraderColor, stashFleaColor = _ctx.StashFleaColor });
+                        return;
+                    }
                     if (path == "/api/hotkey" && method == "POST")
                     {
                         if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
@@ -4767,7 +4853,9 @@ namespace TarkovQuestOpsHelper
                                 uint modifiers = Convert.ToUInt32(data["modifiers"], CultureInfo.InvariantCulture);
                                 int vk = Convert.ToInt32(data["vk"], CultureInfo.InvariantCulture);
                                 string keyAction = data.ContainsKey("action") ? Convert.ToString(data["action"]) : "lock";
-                                keyOk = keyAction == "mapOnly"
+                                keyOk = keyAction == "stashPrice"
+                                    ? _ctx.SetStashHotkey(modifiers, vk, out keyError)
+                                    : keyAction == "mapOnly"
                                     ? _ctx.SetMapOnlyHotkey(modifiers, vk, out keyError)
                                     : _ctx.SetHotkey(modifiers, vk, out keyError);
                             }
@@ -4786,6 +4874,10 @@ namespace TarkovQuestOpsHelper
                         keyResp["mapOnlyHotkeyModifiers"] = _ctx.MapOnlyHotkeyModifiers;
                         keyResp["mapOnlyHotkeyKey"] = _ctx.MapOnlyHotkeyKey;
                         keyResp["mapOnlyHotkeyOk"] = _ctx.MapOnlyHotkeyOk;
+                        keyResp["stashPriceHotkey"] = _ctx.StashHotkeyText;
+                        keyResp["stashPriceHotkeyModifiers"] = _ctx.StashHotkeyModifiers;
+                        keyResp["stashPriceHotkeyKey"] = _ctx.StashHotkeyKey;
+                        keyResp["stashPriceHotkeyOk"] = _ctx.StashHotkeyOk;
                         keyResp["compactWindow"] = _ctx.CompactWindow;
                         SendJson(stream, 200, keyResp);
                         return;

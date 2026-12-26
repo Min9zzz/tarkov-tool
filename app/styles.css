@@ -1604,3 +1604,9 @@ body.raid-focus.raid-map-only #bg-opacity-dock,
 body.raid-focus.raid-map-only #toast-root,
 body.raid-focus.raid-map-only #drawer-root,
 body.raid-focus.raid-map-only #modal-root { display: none !important; }
+
+.stash-color-row { display:grid; grid-template-columns:minmax(75px,1fr) 42px 82px; gap:10px; align-items:center; max-width:340px; margin:9px 0; color:#d7dccd; font-size:12px; cursor:pointer; }
+.stash-color-row input[type=color] { width:42px; min-width:0; height:26px; padding:2px; border-radius:4px; background:#141719; border:1px solid #586051; cursor:pointer; }
+.stash-color-row input::-webkit-color-swatch-wrapper { padding:0; }
+.stash-color-row input::-webkit-color-swatch { border:0; border-radius:2px; }
+.stash-tag-preview { text-align:center; font:700 13px/21px "Segoe UI",sans-serif; border:1px solid #202226; }
