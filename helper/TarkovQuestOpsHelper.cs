@@ -1054,15 +1054,126 @@ namespace TarkovQuestOpsHelper
         }
     }
 
+    // Own the notification key so an Explorer restart or lost registration
+    // can be detected without relying on private WinForms fields.
+    internal sealed class BoardTray : NativeWindow, IDisposable
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+        private struct Data
+        {
+            public int size;
+            public IntPtr hwnd;
+            public int id, flags, message;
+            public IntPtr icon;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string tip;
+            public int state, mask;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst=256)] public string info;
+            public int timeout;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst=64)] public string title;
+            public int kind;
+            public Guid guid;
+            public IntPtr balloon;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Key { public int size; public IntPtr hwnd; public int id; public Guid guid; }
+        [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern bool Shell_NotifyIcon(int op,ref Data data);
+        [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref Key key,out Rectangle bounds);
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
+        private readonly int recreated = RegisterWindowMessage("TaskbarCreated");
+        private const int Callback = 0x8001;
+        private readonly ContextMenuStrip menu;
+        private readonly Action restore;
+        private Data data;
+        private bool disposed, skipUp;
+
+        public BoardTray(ContextMenuStrip menu, Action restore)
+        {
+            this.menu = menu;
+            this.restore = restore;
+            CreateHandle(new CreateParams { Caption = "塔科夫工具通知区域" });
+            data = new Data { size=Marshal.SizeOf(typeof(Data)), hwnd=Handle, id=1,
+                flags=7, message=Callback, tip="塔科夫工具 · 单击恢复，右键打开菜单" };
+            using (var bmp = new Bitmap(32,32))
+            using (var g = Graphics.FromImage(bmp))
+            using (var pen = new Pen(Color.FromArgb(29,26,19),3))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.FillEllipse(Brushes.Gold,0,0,31,31);
+                g.DrawEllipse(pen,6,6,19,19);
+                g.DrawLine(pen,16,2,16,10);
+                g.DrawLine(pen,16,21,16,29);
+                g.DrawLine(pen,2,16,10,16);
+                g.DrawLine(pen,21,16,29,16);
+                g.FillEllipse(Brushes.Black,13,13,5,5);
+                data.icon = bmp.GetHicon();
+            }
+            Ensure();
+        }
+        public bool Ensure()
+        {
+            if (disposed || data.icon==IntPtr.Zero) return false;
+            Key key = new Key { size=Marshal.SizeOf(typeof(Key)), hwnd=Handle, id=1 };
+            Rectangle bounds;
+            // S_FALSE also means registered (in the overflow area).
+            try { if (Shell_NotifyIconGetRect(ref key,out bounds)>=0) return true; }
+            catch (EntryPointNotFoundException) {}
+            return Shell_NotifyIcon(1,ref data) || Shell_NotifyIcon(0,ref data);
+        }
+        public void ShowBalloonTip(int timeout,string title,string text,ToolTipIcon kind)
+        {
+            if (!Ensure()) return;
+            Data d=data;
+            d.flags=16;
+            d.title=title;
+            d.info=text;
+            d.timeout=timeout;
+            d.kind=(int)kind;
+            Shell_NotifyIcon(1,ref d);
+        }
+        protected override void WndProc(ref Message m)
+        {
+            if (!disposed && m.Msg==recreated && recreated!=0) Ensure();
+            if (!disposed && m.Msg==Callback && m.WParam.ToInt64()==1)
+            {
+                switch (m.LParam.ToInt64())
+                {
+                    case 0x201: skipUp=false; break;
+                    case 0x203: skipUp=true; break;
+                    case 0x202: if (!skipUp) restore(); skipUp=false; break;
+                    case 0x205:
+                        SetForegroundWindow(Handle);
+                        menu.Show(Cursor.Position,ToolStripDropDownDirection.AboveLeft);
+                        break;
+                }
+                return;
+            }
+            base.WndProc(ref m);
+        }
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed=true;
+            Shell_NotifyIcon(2,ref data);
+            DestroyIcon(data.icon);
+            DestroyHandle();
+            menu.Dispose();
+        }
+    }
+
     internal sealed class RecoveryPopup : Form
     {
         private readonly Timer dismiss = new Timer { Interval = 12000 };
         private readonly Font heading = new Font("Microsoft YaHei UI", 18, FontStyle.Bold, GraphicsUnit.Pixel);
         private readonly Font detail = new Font("Microsoft YaHei UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
 
-        public RecoveryPopup()
+        private readonly bool trayHint;
+        public RecoveryPopup(bool hint = false)
         {
-            Text = "塔科夫服务器恢复提醒";
+            trayHint = hint;
+            if (hint) dismiss.Interval = 5000;
+            Text = hint ? "塔科夫工具后台运行" : "塔科夫服务器恢复提醒";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
@@ -1093,7 +1204,15 @@ namespace TarkovQuestOpsHelper
         {
             base.OnPaint(e);
             Graphics g = e.Graphics;
-            Color green = Color.FromArgb(166, 212, 140);
+            if (trayHint)
+              {
+                  using (var edge = new Pen(Color.Goldenrod)) g.DrawRectangle(edge,0,0,Width-1,Height-1);
+                  TextRenderer.DrawText(g,"塔科夫工具已在后台运行",heading,new Point(17,15),Color.WhiteSmoke);
+                  TextRenderer.DrawText(g,"在任务栏右下角或 ∧ 中找金色准星图标",detail,new Point(17,47),Color.Gold);
+                  TextRenderer.DrawText(g,"点此恢复窗口  ·  提示将在 5 秒后消失",detail,new Point(17,74),Color.Silver);
+                  return;
+              }
+              Color green = Color.FromArgb(166, 212, 140);
             using (var edge = new Pen(Color.FromArgb(72, 89, 76))) g.DrawRectangle(edge, 0, 0, Width - 1, Height - 1);
             using (var ink = new SolidBrush(green)) g.FillEllipse(ink, 20, 23, 10, 10);
             TextRenderer.DrawText(g, "塔科夫服务器已恢复在线", heading, new Point(37, 15), Color.WhiteSmoke);
@@ -1212,7 +1331,10 @@ namespace TarkovQuestOpsHelper
         private readonly object _sync = new object();
         private readonly string _baseDir;
         private Control _ui;
-        private NotifyIcon _tray;
+        private BoardTray _tray;
+        private RecoveryPopup _trayHint;
+        private bool _inTray;
+        private int _trayFailures;
         private ContextMenuStrip _menu;
         private ToolStripMenuItem _miShow;
         private ToolStripMenuItem _miLock;
@@ -1852,14 +1974,6 @@ namespace TarkovQuestOpsHelper
             if (!_noBrowser) LaunchBrowser();
             HelperLog.Write("Start LaunchBrowser returned");
 
-            if (!_noTray && _tray != null)
-            {
-                try
-                {
-                    _tray.ShowBalloonTip(3600, "塔科夫工具", "塔科夫工具已启动。" + HotkeyText + " 锁定/解锁鼠标；在游戏内用游戏设置的截图按键截图后，可用浮窗的“开始截图/停止截图”识别角色、商人和进行中任务。", ToolTipIcon.Info);
-                }
-                catch { }
-            }
             return true;
         }
 
@@ -1963,11 +2077,21 @@ namespace TarkovQuestOpsHelper
                     }
                 }
                 if (mode == "exit") { ExitApplication(); return; }
+                if (_tray == null || !_tray.Ensure()) { KeepAccessible(hwnd); return; }
+                _inTray = true;
+                _trayFailures = 0;
                 if (IsBoard(hwnd))
                 {
                     CaptureWindowGeometry(hwnd);
                     if (_closeButton != null && !_closeButton.IsDisposed) _closeButton.Hide();
                     ShowWindow(hwnd,SW_HIDE);
+                }
+                if (_trayHint != null && !_trayHint.IsDisposed) _trayHint.Close();
+                if (_inTray)
+                {
+                    _trayHint = new RecoveryPopup(true);
+                    _trayHint.Click += delegate { RequestShow(); };
+                    _trayHint.Show();
                 }
             }
             finally { _choiceDialog = null; _choosingClose = false; }
@@ -1975,10 +2099,6 @@ namespace TarkovQuestOpsHelper
 
         private void SetupTray()
         {
-            _tray = new NotifyIcon();
-            try { _tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application; }
-            catch { _tray.Icon = SystemIcons.Application; }
-            _tray.Text = "塔科夫工具";
             _menu = new ContextMenuStrip();
             _miShow = new ToolStripMenuItem("显示 / 置顶任务板");
             _miShow.Click += delegate { ShowOverlay(); };
@@ -2002,9 +2122,24 @@ namespace TarkovQuestOpsHelper
             _menu.Items.Add(_miSelectLogs);
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(miExit);
-            _tray.ContextMenuStrip = _menu;
-            _tray.DoubleClick += delegate { ShowOverlay(); };
-            _tray.Visible = true;
+            _tray = new BoardTray(_menu, RequestShow);
+        }
+
+        private void CheckTray()
+        {
+            if (_tray == null || _exiting) return;
+            if (_tray.Ensure()) { _trayFailures = 0; return; }
+            if (!_inTray || ++_trayFailures < 2) return;
+            KeepAccessible(_boardWindow);
+        }
+
+        private void KeepAccessible(IntPtr hwnd)
+        {
+            _inTray = false;
+            if (_trayHint != null && !_trayHint.IsDisposed) _trayHint.Close();
+            HelperLog.Write("Tray unavailable, keeping taskbar entry");
+            if (IsBoard(hwnd)) ShowWindow(hwnd, 6); // SW_MINIMIZE
+            else RequestShow();
         }
 
         private void SetupHotkey()
@@ -2306,6 +2441,7 @@ namespace TarkovQuestOpsHelper
         private void TimerTick(object sender, EventArgs e)
         {
             _timerTickCount++;
+            if (_timerTickCount % 10 == 0) CheckTray();
             // Keep observing even when Chromium throttles background pages.
             CheckRecovery(BsgServerStatus.Poll());
             IntPtr found = FindOverlayWindow();
@@ -3014,6 +3150,9 @@ namespace TarkovQuestOpsHelper
         {
             if (_exiting) return;
             if (_choiceDialog != null) { _choiceDialog.Activate(); return; }
+            _inTray = false;
+            if (_trayHint != null && !_trayHint.IsDisposed) _trayHint.Close();
+            CheckTray();
             IntPtr hwnd = IsBoard(_boardWindow) ? _boardWindow : FindOverlayWindow();
             if (hwnd == IntPtr.Zero)
             {
@@ -4213,7 +4352,7 @@ namespace TarkovQuestOpsHelper
             try { if (_stashHotkey != null) _stashHotkey.Dispose(); } catch { }
             try { if (_server != null) _server.Stop(); } catch { }
             try { if (_watcher != null) _watcher.Dispose(); } catch { }
-            try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
+            try { if (_trayHint != null) _trayHint.Dispose(); if (_tray != null) _tray.Dispose(); } catch { }
             try { if (_ui != null) _ui.Dispose(); } catch { }
             ExitThread();
         }
@@ -4281,7 +4420,7 @@ namespace TarkovQuestOpsHelper
                 try { if (_stashHotkey != null) _stashHotkey.Dispose(); } catch { }
                 try { if (_server != null) _server.Stop(); } catch { }
                 try { if (_watcher != null) _watcher.Dispose(); } catch { }
-                try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
+                try { if (_trayHint != null) _trayHint.Dispose(); if (_tray != null) _tray.Dispose(); } catch { }
                 try { if (_ui != null) _ui.Dispose(); } catch { }
             }
             base.Dispose(disposing);
