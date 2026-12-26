@@ -40,16 +40,16 @@
   const TUTORIAL_TOPICS = [
     {
       id: 'overview', nav: '快速上手', icon: 'target',
-      title: '第一次用，先记住这四个入口',
+      title: '第一次使用，先找到这四个入口',
       intro: '这个工具围绕一趟行动展开：先选对模式和地图，任务状态由本地日志自动同步。',
       image: 'overview',
       imageAlt: '塔科夫工具首页的任务清单、地图栏和顶部模式与设置入口',
-      caption: '① 模式　② 地图与任务　③ 日志同步 / 悬浮窗',
+      caption: '① 选择模式　② 选择地图　③ 切换功能　④ 打开设置',
       steps: [
         { title: '选择模式', text: '右上角“PVP / PVE”切换模式。两边的任务进度分开保存，先确认没有选错。' },
         { title: '开启日志自动同步', text: '页面底部“日志同步：开”会自动读取游戏日志，把已完成、已接取 / 进行中和已失败任务写入当前 PVP / PVE 任务进度。不再需要点开始截图或停止截图。' },
         { title: '挑地图、看任务', text: '在上方地图栏选这趟要下的地图，或在“全地图”里比较。任务卡可以标记完成、接取追踪，也可以打开详情看目标和物品。' },
-        { title: '需要时用游戏截图定位', text: '在游戏内用系统截图按键保存带坐标的截图，页面会自动识别地图并显示人物位置与朝向。截图只用于定位，不再用于识别任务。' }
+        { title: '需要时用游戏截图定位', text: '在游戏内用系统截图按键保存带坐标的截图，页面会自动识别地图并显示人物位置与朝向。截图也可以查价。任务进度通过游戏日志同步。' }
       ],
       tip: '所有进度只保存在本机浏览器里。换电脑前，在“设置与进度”底部导出进度备份。'
     },
@@ -57,9 +57,10 @@
       id: 'tasks', nav: '任务清单', icon: 'list',
       title: '任务清单：先筛选，再打开详情',
       intro: '任务按当前 PVP / PVE 模式分开保存。日志自动同步已完成、已接取和已失败，点任务可查看详情，也可以手动纠正状态。',
-      image: 'tasks',
-      imageAlt: '任务清单中的任务详情抽屉、任务目标和进度标记按钮',
-      caption: '① 筛选任务　② 任务详情　③ 接取 / 完成 / 失败标记',
+      gallery: [
+        { image: 'filters', alt: '筛选任务、暂不想做页签及任务右侧的勾选框', caption: '① 筛选任务　② 打开暂不想做列表　③ 勾选以暂时移出任务' },
+        { image: 'tasks', alt: '任务详情中的名称、状态按钮与目标', caption: '① 任务名称　② 标记完成、接取或失败　③ 核对目标', after: 2 }
+      ],
       steps: [
         { title: '筛选想要的活', text: '用关键词、状态、商人、地图范围筛任务；“只看当前地图”等开关可把列表缩小到本趟相关的任务。' },
         { title: '暂不想做', text: '每条任务右侧都有“暂不想做”复选框。勾选后任务会从任务清单移到顶栏“暂不想做”页签，不再计入可推进 / 下图准备 / 全地图任务数，地图上也不会显示它的任务标记；取消勾选即可移回并恢复标记。定位模式侧栏的任务列表下方也能切换同一份列表，PVP / PVE 分开保存。' },
@@ -75,7 +76,7 @@
       intro: '在任务清单里接取或追踪任务后，切到“下图准备”。选择地图，就能得到这趟的携行清单。',
       image: 'prep',
       imageAlt: '下图准备页面的本图可推进任务、携行清单和复制清单按钮',
-      caption: '① 地图　② 携行清单　③ 本趟重点　④ 复制清单',
+      caption: '① 选择地图　② 勾选已准备的物品　③ 复制任务与携行清单',
       steps: [
         { title: '选择这趟的地图', text: '上方地图栏选择具体地图；如果选“全地图”，会看到所有地图的可推进任务总览。' },
         { title: '分重点看任务', text: '“本趟重点”汇总已接取和手动追踪的任务；“前置已满足”列出前置任务已经完成、等待接取的任务。' },
@@ -90,17 +91,81 @@
       intro: '用交互地图查点位、任务标注和撤离点；进战局后，用游戏截图识别当前位置与朝向。',
       image: 'maps',
       imageAlt: '全地图页面的地图与楼层选择、标注筛选和任务筛选',
-      caption: '① 地图与楼层　② 搜索与标注筛选　③ 进入战局后使用游戏内截图按键　④ 手动切换定位模式',
+      caption: '① 选择地图　② 切换楼层　③ 筛选标注　④ 手动进入定位模式',
       steps: [
         { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮或按钮放大；底图以矢量 SVG 内联渲染，高倍放大时建筑边界、文字和小图标仍保持清晰。点击带任务关联的标记会直接打开对应任务 Wiki；点击其他标注查看详情。' },
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。出生点可细分为 Scav、PMC、BOSS、邪教徒和其他敌人出生点；物品刷新点下可细分高级物资，如娃娃、情报、金蛋、气体分析仪及破冰船的高端电子仪器刷新点。当前任务筛选只过滤任务类标注，PVP/PVE 两种模式都可使用这些细分。当前 Wiki 地图数据没有私酒刷新点坐标。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
         { title: '任务标记的跨层箭头', text: '当前地图会同时显示本层和其它楼层的任务标记。位于上层的任务标记只显示标志加白色上三角，位于下层的只显示标志加白色下三角，同层任务标记不显示三角。三角只有纯白实心三角这一种形状，没有黑底、圆框或阴影；跨层任务标志不显示文字标签，其它普通标注仍只显示当前层。' },
-        { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。普通定位保留 Windows 标题栏，专注模式隐藏标题栏，可按住左侧“任务列表”标题或收起状态顶部的“拖动”把手移动窗口；点左侧“常规”或按 Esc 返回完整界面，标题栏会恢复。手动进入只切换界面，不会生成玩家位置。' },
-        { title: '专注模式', text: '在定位模式中按 Ctrl+Alt+M，只保留圆形地图、玩家位置和筛选后的标记。标题栏、窗口按钮和地图控件全部隐藏，圆外透明。再按一次返回普通定位模式。可在设置与进度的快捷键设置中修改。' }
+        { title: '手动进入定位模式', text: '点顶栏“定位模式”使用当前地图。进入战局时会自动切换一次。如果你手动切回常规界面，本局后续截图不会强制切回定位模式。圆形地图与拖动操作见下一节。' }
       ],
       tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度；顶栏“定位模式”可手动进入，左侧“常规”可随时返回。'
+    },
+    {
+      id: 'focus', nav: '定位与专注模式', icon: 'target',
+      title: '从定位窗口切换到圆形地图',
+      intro: '先在定位模式里选择楼层和标记。进入专注模式后，标题栏、侧栏和地图控件都会隐藏。',
+      gallery: [
+        { image: 'position', alt: '定位模式的侧栏、楼层按钮、标注筛选和左下角透明度', caption: '定位模式 · 左侧换楼层，顶部筛选标记，左下角调透明度。' },
+        { image: 'focus', alt: '专注模式的圆形地图和细边框', caption: '专注模式 · 图中的黑色外侧在桌面上透明。按住圆边向外拖动可放大。', after: 2 }
+      ],
+      steps: [
+        { title: '进入定位模式', text: '点顶栏“定位模式”，或等待进入战局后自动切换。手动进入只改变界面，在游戏里截图后才能看到自己的位置。' },
+        { title: '切换专注模式', text: '在定位模式按 {mapOnly}。再按一次恢复定位窗口。按 Esc 直接回到常规界面。' },
+        { title: '移动地图或窗口', text: '解锁后，按住{pan}拖动地图内容，按住{move}拖动圆内区域可移动整个窗口。普通定位模式也用这两个按键。' },
+        { title: '改变圆形大小', text: '鼠标靠近圆边，光标变成双向箭头后按住{rim}拖动。松手后记住直径，定位窗口的尺寸不变。滚轮单独控制地图内容的缩放。' },
+        { title: '防止误触', text: '位置调好后按 {lock}，鼠标会穿透窗口。需要再次拖动或缩放时，再按一次解锁。' }
+      ],
+      tip: '看不到想要的标记时，按 {mapOnly} 回到定位模式检查楼层、标注和任务筛选。'
+    },
+    {
+      id: 'controls', nav: '鼠标与快捷键', icon: 'key',
+      title: '把拖动操作和快捷键换成自己习惯的按键',
+      intro: '从常规界面右上角进入“设置”。配图使用默认键位，下方步骤按当前配置显示。',
+      gallery: [
+        { image: 'mouse', alt: '地图鼠标操作中的三个鼠标键选择框和保存按钮', caption: '地图鼠标操作 · 默认中键平移、左键移动窗口、左键拖圆边。' },
+        { image: 'conflict', alt: '平移地图和移动窗口都选左键，出现冲突提示', caption: '冲突示例 · 前两项不能同键，改其中一项后即可保存。', after: 1 },
+        { image: 'keys', alt: '快捷键设置中鼠标锁定和专注模式的修饰键、主键和保存按钮', caption: '快捷键设置 · 每一项分别保存。关闭仓库价格标签的按键在“仓库标价”中。', after: 2 }
+      ],
+      steps: [
+        { title: '修改拖动按键', text: '展开“地图鼠标操作”，为平移地图、移动窗口、调整专注模式圆边选择左键、中键或右键，点“保存鼠标设置”。圆边优先调整大小，允许和地图内部共用按键。' },
+        { title: '处理右键拖动', text: '工具窗口内已关闭 Edge 右键画线手势。右键可以绑定到地图操作，日常浏览器的设置不变。' },
+        { title: '修改键盘快捷键', text: '展开“快捷键设置”，勾选 Ctrl、Alt 或 Win 中至少一个，再选主键。F1 至 F12 可以单独使用。点对应的“保存快捷键”立即生效。' },
+        { title: '检查占用', text: '锁定鼠标（{lock}）、切换专注（{mapOnly}）、关闭仓库标价（{stashPrice}）不能重复。按冲突提示换一组按键。如果提示未注册，检查其他程序是否占用该组合。' }
+      ],
+      tip: '要交换平移和移动窗口的按键，可在两个选择框里都改好后一次保存。'
+    },
+    {
+      id: 'stash', nav: '仓库截图标价', icon: 'box',
+      title: '一次截图查看仓库物品价格',
+      intro: '在战局外打开仓库或容器，确认工具的 PVP / PVE 模式。工具会按物品比较商人最高收购价和跳蚤市场近期低价，显示较高的一项。',
+      gallery: [
+        { image: 'tags', alt: '蓝色商人价、红色跳蚤价、灰色无报价及带约等号的参考价', caption: '默认颜色与示例金额 · 标签显示单件价格，堆叠数量不乘算。' },
+        { image: 'stash', alt: '仓库标价面板里的两种颜色预览和关闭标价快捷键', caption: '设置 → 仓库标价 · 颜色和快捷键分别保存。', after: 2 }
+      ],
+      steps: [
+        { title: '对准仓库截图', text: '把鼠标移到空白处，避免提示框挡住物品。按游戏内截图键，保持仓库画面不动，等待标签贴到识别出的物品上。多格物品在右下方的可见格显示价格。' },
+        { title: '读懂标签', text: '默认蓝底表示商人价更高，红底表示跳蚤价更高或两者相同。只有一方有报价时用该方颜色。灰底“无报价”表示识别到了物品但没有有效价格。≈ 表示枪械或预设参考价，不含自定义改装。' },
+        { title: '修改底色', text: '打开“设置”中的“仓库标价”，分别点两种色块预览效果，点“保存颜色”。“恢复默认颜色”可还原蓝色和红色。' },
+        { title: '刷新或关闭', text: '滚动仓库或移动物品后重新截图。按 {stashPrice} 关闭全部价格标签，进入战局也会自动关闭。关闭按键可在同一面板中修改。' }
+      ],
+      tip: '文字被遮挡、图标相似时可能漏识别。价格使用缓存，过期后会在后台刷新。出售前请核对游戏内报价。'
+    },
+    {
+      id: 'price', nav: '悬停查价', icon: 'camera',
+      title: '查看鼠标指向的单件物品',
+      intro: '先让游戏显示完整的物品名称，再用游戏内截图键查询。价格浮窗会在鼠标附近短暂显示。',
+      gallery: [
+        { image: 'quote', alt: '以显卡为例，悬停浮窗显示物品名、价格来源和金额', caption: '单件查价示例 · 金额仅用于演示。' },
+        { image: 'price', alt: '价格浮窗显示时间输入框、保存和恢复默认按钮', caption: '设置 → 价格浮窗显示时间 · 默认 1 秒，可设为 0.5 至 10 秒。', after: 2 }
+      ],
+      steps: [
+        { title: '悬停后截图', text: '将鼠标停在目标物品上，等名称提示完整出现再截图。不要把鼠标挪到旁边的物品上。' },
+        { title: '核对名称和来源', text: '先看浮窗识别出的名称，再看商人或跳蚤市场报价。如果名称不对，移开遮挡后重新悬停截图。' },
+        { title: '延长阅读时间', text: '在“设置”找到“价格浮窗显示时间”，按 0.1 秒调整并保存。结果或错误提示出现后才开始计时，查询过程不计时。' }
+      ],
+      tip: '这个时间只影响单件浮窗。仓库整批标价要按 {stashPrice} 关闭。'
     },
     {
       id: 'helper', nav: '日志同步与悬浮窗', icon: 'refresh',
@@ -108,10 +173,10 @@
       intro: '任务进度由本地游戏日志驱动：日志写入后，页面会在几秒内自动更新当前模式的任务状态；也可在常规模式底部点“手动同步”立即强制重读。',
       image: 'helper',
       imageAlt: '页面底部工具栏的日志同步、手动同步、锁定鼠标、定时清理和清空截图按钮',
-      caption: '① 日志同步 / 手动同步　② 锁定鼠标　③ 定时清理　④ 清空截图',
+      caption: '① 日志同步开关　② 手动同步　③ 锁定鼠标。左侧可清空截图或设置定时清理。',
       steps: [
         { title: '日志自动同步与手动同步', text: '保持“日志同步：开”。助手读取 push-notifications 日志，自动标记已完成、已接取 / 进行中和已失败，并自动识别 PVP / PVE；通常几秒内就会生效。若进度看起来没有更新，点底部的“手动同步”：它会立即强制重新读取当前日志并应用最新事件，自动同步关闭时也可用，不会清空已手动修改的任务标记。' },
-        { title: '锁定鼠标', text: '点“锁定鼠标”后鼠标会穿透页面，不会误点；按全局快捷键解锁。默认是 Ctrl+Alt+L，可以在“设置与进度”里的快捷键设置中修改。' },
+        { title: '锁定鼠标', text: '点“锁定鼠标”后鼠标会穿透页面，不会误点；按全局快捷键解锁。当前为 {lock}，可以在“设置与进度”里的快捷键设置中修改。' },
         { title: '定时清理截图', text: '“定时清理”可以设为关闭、每 1 小时、每 6 小时、每 1 天或每 3 天。默认关闭，只清理游戏截图，不影响任务进度。' },
         { title: '清空截图', text: '“清空截图”会永久删除游戏截图目录里的全部截图，请谨慎使用。截图只用于底图定位与价格查询，不再用于识别任务。' }
       ],
@@ -121,18 +186,14 @@
       id: 'settings', nav: '显示、路径与更新', icon: 'shield',
       title: '显示、路径与更新',
       intro: '“设置与进度”窗口里可以改价格浮窗显示时间、快捷键、游戏截图目录、游戏日志目录、自动更新和进度备份。',
-      image: 'settings',
-      imageAlt: '设置窗口中的价格浮窗显示时间、快捷键、游戏截图目录、游戏日志目录和版本更新',
-      caption: '① 价格浮窗显示时间　② 快捷键、路径与版本更新',
       gallery: [
-        { image: 'settings', alt: '设置窗口中的价格浮窗显示时间、快捷键、游戏截图目录、游戏日志目录和版本更新', caption: '① 价格浮窗显示时间　② 快捷键、路径与版本更新' },
-        { image: 'backup', alt: '设置窗口底部的进度备份与迁移区域', caption: '③ 导出进度　④ 导入进度 / 清除当前模式进度' }
+        { image: 'settings', alt: '设置中的快捷键、鼠标、仓库标价、价格浮窗、路径与更新入口', caption: '设置与进度 · 示例路径仅供参考，请使用自己的游戏目录。' },
+        { image: 'backup', alt: '导出进度、导入进度和清除当前模式进度三个按钮', caption: '进度备份与迁移 · 导入前先导出当前进度。', after: 3 }
       ],
       steps: [
         { title: '设置价格浮窗显示时间', text: '在“价格浮窗显示时间”输入 0.5–10 秒（步进 0.1），默认 1 秒；点“保存”立即生效并写入本机配置。“恢复默认 1 秒”可以一键还原。只在最终价格或错误结果出现后计时，“查询中”不计时。' },
         { title: '检查版本更新', text: '点“检查更新”。有新版本时可选择“GitHub 直接更新（官方线路）”或“镜像更新（无需科学上网）”，两种方式都会校验 SHA-256。点“暂不更新”只会跳过本次运行，下次启动仍会提醒，不会永久忽略该版本。' },
         { title: '自动识别或更改路径', text: '游戏截图目录和游戏日志目录各有“自动识别路径 / 更改路径”。启动时会自动检查两项目录；任一无效会弹出“启动路径检查”。自动识别或手动选择且两项都通过后，窗口自动关闭并恢复正常使用；仍有问题会继续提示。日志目录需包含 backend 与 push-notifications 日志。' },
-        { title: '改快捷键', text: '展开“快捷键设置”可以分别修改鼠标锁定 / 解锁（默认 Ctrl+Alt+L）和定位模式：切换专注模式（默认 Ctrl+Alt+M）两个全局快捷键。在“仓库标价”中可调整标签底色和关闭快捷键（默认 Ctrl+Alt+P）。各快捷键不能相同。游戏截图目录用于战局定位、清空截图与定时清理，游戏日志目录用于自动同步任务状态。' },
         { title: '导出进度', text: '在“进度备份与迁移”点“导出进度”生成 JSON 备份，里面包含 PVP 和 PVE 两边的任务标记、携行勾选和日志同步记录。' },
         { title: '导入或清除进度', text: '换电脑时用“导入进度”恢复，导入会覆盖当前本机进度；“清除当前模式进度”只清除当前模式的任务状态和携行勾选，不会改动另一模式的进度。' }
       ],
@@ -2956,7 +3017,11 @@
     ui.tutorialIndex = clamp(Math.round(Number(index) || 0), 0, TUTORIAL_TOPICS.length - 1);
     renderModal();
     const active = $('.tutorial-nav-item[aria-current="true"]');
-    if (active) active.focus({ preventScroll: true });
+    if (active) {
+      active.closest('.modal-backdrop').classList.add('tutorial-paging');
+      active.focus({ preventScroll: true });
+      active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
 
   function openTutorialModal() {
@@ -2980,25 +3045,30 @@
         <span class="tutorial-nav-icon">${icon(item.icon)}</span>
         <span class="tutorial-nav-label">${esc(item.nav)}</span>
       </button>`).join('');
+    const [pan, move, rim] = mouseButtons().map(n => ['左键','中键','右键'][n]);
+    const keys = { pan, move, rim, lock:hotkeyTextFor('lock'), mapOnly:hotkeyTextFor('mapOnly'), stashPrice:hotkeyTextFor('stashPrice') };
+    const instructions = text => esc(text.replace(/\{(pan|move|rim|lock|mapOnly|stashPrice)\}/g, (_,key) => keys[key]));
+    const gallery = topic.gallery || [{ image: topic.image, alt: topic.imageAlt, caption: topic.caption }];
+    const figuresAt = step => gallery.filter(item => (item.after || 0) === step).map(item => {
+      const imageUri = tutorialImageUri(item.image);
+      const src = imageUri || '../assets/tutorial/' + item.image + '.webp';
+      return `<figure class="tutorial-figure">
+        <button type="button" class="tutorial-zoom" title="点击放大" aria-label="放大配图，${esc(item.alt)}">
+          <img src="${esc(src)}" alt="${esc(item.alt)}" draggable="false">
+        </button>
+        <figcaption>${icon('camera')}<span>${esc(item.caption)}</span></figcaption></figure>`;
+    }).join('');
     const stepsHtml = topic.steps.map((step, i) => `<div class="tutorial-step">
         <span class="tutorial-step-num">${i + 1}</span>
-        <div class="tutorial-step-copy"><strong>${esc(step.title)}</strong><p>${esc(step.text)}</p></div>
-      </div>`).join('');
-    const gallery = Array.isArray(topic.gallery) && topic.gallery.length ? topic.gallery : [{ image: topic.image, alt: topic.imageAlt, caption: topic.caption }];
-    const figuresHtml = gallery.map(item => {
-      const imageUri = tutorialImageUri(item.image);
-      const imageHtml = imageUri
-        ? `<img src="${imageUri}" alt="${esc(item.alt || '')}" draggable="false">`
-        : `<div class="tutorial-figure-missing">${icon('camera')}<span>配图会在打包后的单文件版本中显示。</span></div>`;
-      return `<figure class="tutorial-figure">${imageHtml}<figcaption>${icon('camera')}<span>${esc(item.caption || '')}</span></figcaption></figure>`;
-    }).join('');
+        <div class="tutorial-step-copy"><strong>${esc(step.title)}</strong><p>${instructions(step.text)}</p></div>
+      </div>${figuresAt(i+1)}`).join('');
     root.innerHTML = `<div class="modal-backdrop">
       <div class="modal-card tutorial-modal" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
         <div class="modal-head">
           <div>
             <p class="eyebrow">FIELD MANUAL · TUTORIAL</p>
             <h2 id="tutorial-title">使用教程</h2>
-            <p>按功能分页，每一步都配了真实界面截图；第一次用也能跟着走。</p>
+            <p>选择目录查看操作步骤。点击配图可放大，再点一次或按 Esc 返回。</p>
           </div>
           <button type="button" class="modal-close" data-close-modal aria-label="关闭使用教程">${icon('x')}</button>
         </div>
@@ -3012,9 +3082,9 @@
             <p class="tutorial-kicker">${pad2(index + 1)} / ${pad2(total)} · ${esc(topic.nav)}</p>
             <h3 id="tutorial-topic-title">${esc(topic.title)}</h3>
             <p class="tutorial-intro">${esc(topic.intro)}</p>
-            ${figuresHtml}
+            ${figuresAt(0)}
             <div class="tutorial-steps">${stepsHtml}</div>
-            <div class="tutorial-tip">${icon('info')}<span><strong>提示：</strong>${esc(topic.tip)}</span></div>
+            <div class="tutorial-tip">${icon('info')}<span><strong>提示：</strong>${instructions(topic.tip)}</span></div>
           </article>
         </div>
         <div class="modal-foot tutorial-foot">
@@ -4599,6 +4669,21 @@
 
       const openProfile = e.target.closest('[data-open-profile]'); if (openProfile) { openProfileModal(); return; }
       if (e.target.closest('#profile-btn')) { openProfileModal(); return; }
+      const zoom = e.target.closest('.tutorial-zoom');
+      if (zoom) {
+        const preview = document.createElement('dialog');
+        preview.className = 'tutorial-preview';
+        preview.setAttribute('aria-label', '配图预览');
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = '关闭大图 ×';
+        preview.append(close, zoom.querySelector('img').cloneNode());
+        preview.addEventListener('click', () => preview.close());
+        preview.addEventListener('close', () => preview.remove(), {once:true});
+        document.body.append(preview);
+        preview.showModal();
+        return;
+      }
       if (e.target.closest('#tutorial-btn')) { openTutorialModal(); return; }
       const tutorialTopic = e.target.closest('[data-tutorial-topic]');
       if (tutorialTopic) {
@@ -4986,6 +5071,7 @@
       if (details && details.classList && details.classList.contains('pack-extra-details')) ui.packExtraOpen = details.open;
     }, true);
     document.addEventListener('keydown', e => {
+      if ($('.tutorial-preview[open]')) return;
       if (e.key === 'Escape') {
         if (ui.modal) { closeModal(); return; }
         if (ui.drawerId) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; closeDrawer(); return; }

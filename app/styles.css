@@ -1475,7 +1475,16 @@ a.raid-task-name:hover, a.raid-task-name:focus-visible { color: var(--amber-brig
 .tutorial-pane h3 { margin: 0 0 7px; color: #f2eee2; font-family: var(--font-display); font-size: 25px; line-height: 1.25; letter-spacing: .015em; }
 .tutorial-intro { max-width: 75ch; margin: 0 0 14px; color: #c4c9bc; font-size: 12px; line-height: 1.75; }
 .tutorial-figure { position: relative; margin: 0 0 14px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 10px; background: #070a0c; box-shadow: 0 12px 30px rgba(0, 0, 0, .26); }
-.tutorial-figure > img { display: block; width: 100%; height: auto; }
+.tutorial-paging, .tutorial-paging .tutorial-modal { animation: none; }
+.tutorial-zoom { display: block; width: 100%; background: transparent; border: 0; padding: 0; cursor: zoom-in; }
+.tutorial-zoom:focus-visible { outline: 2px solid var(--amber); outline-offset: -3px; }
+.tutorial-preview { max-width: 96vw; max-height: 94vh; margin: auto; padding: 0; overflow: auto; border: 1px solid var(--line-strong); background: #0e1315; color: var(--amber); border-radius: 8px; }
+.tutorial-preview::backdrop { background: rgba(0,0,0,.86); }
+.tutorial-preview button { display: block; position: sticky; top: 0; left: 0; padding: 8px 16px; background: #171e20; border: none; color: inherit; cursor: pointer; }
+.tutorial-preview img { display: block; max-width: none; cursor: zoom-out; }
+.tutorial-pane[aria-labelledby] .tutorial-figure { min-width: 0; }
+.tutorial-pane .tutorial-steps .tutorial-figure { margin: 0; }
+.tutorial-pane .tutorial-zoom img { display: block; width: 100%; height: auto; }
 .tutorial-figure figcaption { display: flex; align-items: flex-start; gap: 6px; padding: 7px 10px 8px; border-top: 1px solid var(--line-soft); background: rgba(14, 18, 20, .94); color: #aaa995; font-size: 10px; line-height: 1.55; }
 .tutorial-figure figcaption .ic { flex: 0 0 auto; margin-top: 2px; color: var(--amber); font-size: 12px; }
 .tutorial-figure-missing { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 180px; color: var(--dim); font-size: 11.5px; }

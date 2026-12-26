@@ -13,6 +13,12 @@ tutorial_images = {}
 tutorial_dir = root / 'assets' / 'tutorial'
 for image_path in sorted(tutorial_dir.glob('*.webp')):
     tutorial_images[image_path.stem] = 'data:image/webp;base64,' + base64.b64encode(image_path.read_bytes()).decode('ascii')
+# Every screenshot referenced by the in-app guide must ship offline.
+manual = app_js.split('const TUTORIAL_TOPICS = [',1)[1].split('const ICONS =',1)[0]
+for topic in re.split(r"\bid:\s*'", manual)[1:]:
+    keys = re.findall(r"\bimage:\s*'([^']+)'", topic)
+    if not keys or set(keys) - tutorial_images.keys():
+        raise ValueError("Missing tutorial image: " + topic.split("'")[0] + " " + str(keys))
 tutorial_script = '<script>window.__TUTORIAL_IMAGES__ = ' + json.dumps(tutorial_images, ensure_ascii=False, separators=(',', ':')) + ';</script>\n'
 
 # Inline the page into one portable HTML file. Escape closing script sequences
