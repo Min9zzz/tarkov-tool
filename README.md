@@ -8,7 +8,7 @@
 
 - 最新版（单文件 exe）：[Releases](https://github.com/Min9zzz/tarkov-tool/releases/latest)
 - 使用说明：[使用说明.md](使用说明.md)
-- 当前版本：`1.13.8`
+- 当前版本：`1.13.9`
 
 程序是单个自包含 exe，页面、任务数据、图标和价格物品表都内嵌在 exe 内。运行时需要系统安装 Microsoft Edge（找不到时尝试 Chrome）以及 Windows 10/11 自带的 OCR。
 
@@ -24,6 +24,8 @@
   - 解锁鼠标后，定位和专注模式均用中键拖动地图内容，左键拖动窗口。专注模式下按住圆边向内或向外拖动左键即可调整大小。滚轮仍可缩放地图内容。工具窗口关闭 Edge 右键画线手势，右键可用于自定义拖动，不影响日常浏览器。
   - 在设置的「地图鼠标操作」中可修改这三项。圆边优先调整大小，允许复用地图内部的按键。平移和移动窗口不能使用同一个按键。
 - **游戏内截图键悬停物品价格**：优先根据鼠标位置识别真正的悬停名称，再查询跳蚤市场价与最高商人收购价；鼠标锚点按所在显示器与截图实际像素尺寸换算，不受任务板窗口位置、屏幕 DPI 或游戏截图分辨率影响。全屏后备只接受高置信、靠近鼠标且形状合理的候选，避免把邻近库存格短标签当成当前物品。PVP / PVE 价格数据启动时后台预热并写入本地缓存；缓存过期先用旧数据、后台刷新，不阻塞查询。查询失败时浮窗会显示原因；结果返回后自动关闭，默认 1 秒，可在“设置与进度 → 价格浮窗显示时间”调整为 0.5–10 秒。价格浮窗不响应 Esc，不安装全局键盘钩子、不轮询键盘，也不注册 Raw Input。
+- **服务器状态** 常规界面顶部显示 [BSG 官方状态](https://status.escapefromtarkov.com/)，启动时查询，之后每分钟刷新。更新维护或停机显示“离线”，正常显示“在线”，局部故障显示“部分异常”。查询失败显示“未知”，30 秒后重试。鼠标悬停查看原因和查询时间。官方总体状态不能保证本地网络或特定地区可用。
+
 - **仓库截图自动标价** 未进入战局时，在仓库或打开的容器里用游戏截图键截图。助手在本机匹配网格中的物品短名和图标，按当前 PVP / PVE 模式显示跳蚤市场最近低价和商人最高收购价中较高的一项。同一张截图共用一份价格缓存，缓存超过 15 分钟时会在查询时触发后台刷新。每件物品单独标价，多格物品标在右下角可见格。≈ 表示枪械或预设参考价，不含自定义改装估值。无报价表示已识别但未取到有效价格。堆叠数量不乘算。共用图标且文字不清、严重遮挡或未知物品仍可能漏识别或误配。截图不上传。再次截图刷新，进入战局自动关闭。商人价更高时标签默认蓝底，跳蚤价更高或同价时默认红底。仅一方有报价时用该方颜色，无报价时用灰底。在「设置与进度 → 仓库标价」中可预览并保存两种底色，还能修改关闭全部标价的快捷键（默认 **`Ctrl+Alt+P`**）。
 - **路径设置与启动检查**：游戏截图目录和游戏日志目录各有“自动识别路径 / 更改路径”按钮，显示路径是否有效。启动时自动检查两项目录，任一缺失、不可读或不含所需日志时会弹出“启动路径检查”；修正并验证通过后自动关闭，仍无效则继续提示并在顶部保留警告条。截图只用于战局定位、价格查询和截图目录清理；日志用于自动同步任务状态。
 - **定时自动清理截图**：正在采集截图时跳过当轮清理，下一周期再检查。在“清空截图”旁可开启定时清理，周期支持每 1 小时、每 6 小时、每 1 天或每 3 天；默认关闭，也可随时关闭。
@@ -42,19 +44,19 @@
 
 - GitHub 官方 API / Release
 - [gh-proxy](https://gh-proxy.com/) 的 API 与文件镜像（`gh-proxy.com`、`edgeone.gh-proxy.org`、`cdn.gh-proxy.org`）
-- [jsDelivr](https://www.jsdelivr.com/) 的 Gcore / CDN 节点（同一版本 exe 以 `dist/v1.13.8/TarkovTool.bin` 名义提交到仓库，内容就是 exe；jsDelivr 不提供 `.exe` 扩展名）
+- [jsDelivr](https://www.jsdelivr.com/) 的 Gcore / CDN 节点（同一版本 exe 以 `dist/v1.13.9/TarkovTool.bin` 名义提交到仓库，内容就是 exe；jsDelivr 不提供 `.exe` 扩展名）
 
 选定方式后会先在所选通道内自动测速；每条线路下载的更新包都必须通过 GitHub Release 提供的 SHA-256 校验。当前线路失败时会自动切换所选通道内的下一条；如果该通道全部失败，会保留旧版本并提示，此时可以重新选择另一种更新方式。
 
 最新版的免代理手动下载地址：
 
-- [jsDelivr Gcore 镜像](https://gcore.jsdelivr.net/gh/Min9zzz/tarkov-tool@v1.13.8/dist/v1.13.8/TarkovTool.bin)
-- [jsDelivr CDN 镜像](https://cdn.jsdelivr.net/gh/Min9zzz/tarkov-tool@v1.13.8/dist/v1.13.8/TarkovTool.bin)
-- [gh-proxy 镜像](https://gh-proxy.com/https://github.com/Min9zzz/tarkov-tool/releases/download/v1.13.8/TarkovTool.exe)
+- [jsDelivr Gcore 镜像](https://gcore.jsdelivr.net/gh/Min9zzz/tarkov-tool@v1.13.9/dist/v1.13.9/TarkovTool.bin)
+- [jsDelivr CDN 镜像](https://cdn.jsdelivr.net/gh/Min9zzz/tarkov-tool@v1.13.9/dist/v1.13.9/TarkovTool.bin)
+- [gh-proxy 镜像](https://gh-proxy.com/https://github.com/Min9zzz/tarkov-tool/releases/download/v1.13.9/TarkovTool.exe)
 
 jsDelivr 两个链接下载到的文件名是 `TarkovTool.bin`，下载后改名为 `塔科夫工具.exe` 即可；自动更新器会直接用这些字节，并在安装前校验 SHA-256。
 
-注意：`v1.2.1` 及更早版本的更新器还没有镜像线路，如果无法访问 GitHub，请手动下载一次 `v1.13.8`；从 `v1.3.0` 开始后续自动更新无需科学上网。
+注意：`v1.2.1` 及更早版本的更新器还没有镜像线路，如果无法访问 GitHub，请手动下载一次 `v1.13.9`；从 `v1.3.0` 开始后续自动更新无需科学上网。
 
 ## 自动更新
 

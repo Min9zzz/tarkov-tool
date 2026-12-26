@@ -4455,6 +4455,86 @@ namespace TarkovQuestOpsHelper
         [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     }
 
+    // Read the same global status as the public EFT status banner. Never wait
+    // for the external network on a local UI request or the window thread.
+    internal static class BsgServerStatus
+    {
+        private const string Endpoint = "https://status.escapefromtarkov.com/api/global/status";
+        private static readonly object Gate = new object();
+        private static DateTime checkedUtc = DateTime.MinValue;
+        private static bool busy;
+        private static int code = -2;
+
+        static BsgServerStatus()
+        {
+            // Also work when the price service has not initialized networking yet.
+            try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; }
+            catch (NotSupportedException) { }
+        }
+
+        public static object Snapshot()
+        {
+            lock (Gate)
+            {
+                double age = (DateTime.UtcNow - checkedUtc).TotalSeconds;
+                if (!busy && (age < 0 || age >= (code < 0 ? 30 : 60)))
+                {
+                    busy = true;
+                    ThreadPool.QueueUserWorkItem(Refresh);
+                }
+                return new {
+                    code = age > 90 || age < 0 ? -2 : code,
+                    time = checkedUtc == DateTime.MinValue ? "" : checkedUtc.ToLocalTime().ToString("HH:mm:ss")
+                };
+            }
+        }
+
+        internal static int Parse(string body)
+        {
+            var obj = new JavaScriptSerializer { MaxJsonLength = 16384 }.DeserializeObject(body) as Dictionary<string, object>;
+            object raw;
+            if (obj == null || !obj.TryGetValue("status", out raw) || !(raw is int)) return -1;
+            int value = (int)raw;
+            return value >= 0 && value <= 3 ? value : -1;
+        }
+
+        private static void Refresh(object unused)
+        {
+            int result = -1;
+            try
+            {
+                var request = (HttpWebRequest)WebRequest.Create(Endpoint);
+                request.Timeout = 7000;
+                request.ReadWriteTimeout = 7000;
+                request.UserAgent = "TarkovTool/" + UpdateService.CurrentVersion;
+                request.AllowAutoRedirect = false;
+                request.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+                request.Accept = "application/json";
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                {
+                    if (response.StatusCode == HttpStatusCode.OK)
+                    {
+                        char[] buffer = new char[16385];
+                        int length = reader.ReadBlock(buffer, 0, buffer.Length);
+                        if (length < buffer.Length) result = Parse(new string(buffer, 0, length));
+                    }
+                }
+            }
+            catch (Exception ex) { HelperLog.Write("BSG status unavailable: " + ex.GetType().Name); }
+            finally
+            {
+                lock (Gate)
+                {
+                    code = result;
+                    checkedUtc = DateTime.UtcNow;
+                    busy = false;
+                }
+            }
+        }
+    }
+
+
     internal class HttpServer : IDisposable
     {
         private readonly HelperContext _ctx;
@@ -4548,6 +4628,7 @@ namespace TarkovQuestOpsHelper
                         Dictionary<string, object> st = new Dictionary<string, object>();
                         st["helper"] = true;
                     st["version"] = UpdateService.CurrentVersion;
+                        st["bsgStatus"] = BsgServerStatus.Snapshot();
                         st["port"] = Port;
                         st["locked"] = _ctx.Locked;
                         st["targetFound"] = _ctx.TargetFound;

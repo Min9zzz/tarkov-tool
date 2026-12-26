@@ -42,11 +42,13 @@
       id: 'overview', nav: '快速上手', icon: 'target',
       title: '第一次使用，先找到这四个入口',
       intro: '这个工具围绕一趟行动展开：先选对模式和地图，任务状态由本地日志自动同步。',
-      image: 'overview',
-      imageAlt: '塔科夫工具首页的任务清单、地图栏和顶部模式与设置入口',
-      caption: '① 选择模式　② 选择地图　③ 切换功能　④ 打开设置',
+      gallery: [
+        { image: 'overview', alt: '顶部模式、地图栏、功能目录和设置入口', caption: '① 选择模式　② 选择地图　③ 切换功能　④ 打开设置' },
+        { image: 'server', alt: '常规界面导航栏右侧的服务器状态和红色离线提示', caption: '维护示例 · 鼠标停在服务器状态上可查看原因和最近查询时间。', after: 1 }
+      ],
       steps: [
         { title: '选择模式', text: '右上角“PVP / PVE”切换模式。两边的任务进度分开保存，先确认没有选错。' },
+        { title: '查看服务器状态', text: '启动后自动查询 BSG 官方状态，每分钟刷新。绿色“在线”表示官方总体正常，红色“离线”表示更新维护或停机，黄色“部分异常”表示部分服务有问题。灰色“未知”表示暂时查不到，30 秒后自动重试。此提示只在常规界面显示。' },
         { title: '开启日志自动同步', text: '页面底部“日志同步：开”会自动读取游戏日志，把已完成、已接取 / 进行中和已失败任务写入当前 PVP / PVE 任务进度。不再需要点开始截图或停止截图。' },
         { title: '挑地图、看任务', text: '在上方地图栏选这趟要下的地图，或在“全地图”里比较。任务卡可以标记完成、接取追踪，也可以打开详情看目标和物品。' },
         { title: '需要时用游戏截图定位', text: '在游戏内用系统截图按键保存带坐标的截图，页面会自动识别地图并显示人物位置与朝向。截图也可以查价。任务进度通过游戏日志同步。' }
@@ -1644,13 +1646,33 @@
     </div>`;
     document.body.classList.add('modal-open');
   }
+  const bsgStates = {
+    0: ['online', '在线', '官方总体状态正常'],
+    1: ['offline', '离线', '官方正在更新维护'],
+    2: ['partial', '部分异常', '部分服务出现问题'],
+    3: ['offline', '离线', '官方报告服务器停机'],
+    '-2': ['pending', '查询中', '正在查询 BSG 官方状态']
+  };
+  let bsgTimeout;
+  function showBsgStatus(snapshot) {
+    const el = $('#bsg-status');
+    if (!el) return;
+    const [state, label, hint] = bsgStates[snapshot?.code] || ['unknown','未知','暂时无法获取官方状态'];
+    el.dataset.state = state;
+    const value = el.querySelector('strong');
+    if (value.textContent !== label) value.textContent = label;
+    el.title = 'BSG · ' + hint + (snapshot?.time && state !== 'pending' ? ' · 最近查询 ' + snapshot.time : '');
+    clearTimeout(bsgTimeout);
+    if (snapshot) bsgTimeout = setTimeout(() => showBsgStatus(null), 15000);
+  }
+
   async function refreshHelperStatus() {
     if (!helperAvailable()) return;
     try {
       const res = await fetch('/api/status', { cache: 'no-store' });
       if (!res.ok) return;
       const st = await res.json();
-      if (st && st.helper) { ui.helper = st; consumeHelperMapOnlyHotkey(st.mapOnlyHotkeySequence); updateHelperUI(); syncPureMapWindow(); handleLiveMapStatus(st.liveMap); updatePathHealthUI(); }
+      if (st && st.helper) { ui.helper = st; showBsgStatus(st.bsgStatus); consumeHelperMapOnlyHotkey(st.mapOnlyHotkeySequence); updateHelperUI(); syncPureMapWindow(); handleLiveMapStatus(st.liveMap); updatePathHealthUI(); }
     } catch (err) { /* helper temporarily unavailable */ }
   }
   function normalizeSearchText(value) {
@@ -2206,6 +2228,7 @@
     }
   }
   async function detectHelper() {
+    bsgTimeout = setTimeout(() => showBsgStatus(null), 12000);
     if (!/^https?:$/.test(location.protocol)) return;
     if (!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
     try {
@@ -2213,7 +2236,7 @@
       if (!res.ok) return;
       const st = await res.json();
       if (!st || !st.helper) return;
-      ui.helper = st;
+      ui.helper = st; showBsgStatus(st.bsgStatus);
       consumeHelperMapOnlyHotkey(st.mapOnlyHotkeySequence);
       if (!hadSavedState && (st.lastMode === 'pvp' || st.lastMode === 'pve')) {
         if (st.lastMode !== state.mode) {
