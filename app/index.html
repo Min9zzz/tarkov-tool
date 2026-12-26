@@ -27,10 +27,10 @@
         <button class="tab-btn" id="tab-deferred" data-tab="deferred" role="tab" aria-selected="false" aria-controls="view-deferred">
           <span>暂不想做</span><span class="tab-count" id="tab-count-deferred"></span>
         </button>
-        <button class="tab-btn is-active" id="tab-quests" data-tab="quests" role="tab" aria-selected="true" aria-controls="view-quests">
-          <span>任务清单</span><span class="tab-count" id="tab-count-quests"></span>
+        <button class="tab-btn" id="tab-quests" data-tab="quests" role="tab" aria-selected="false" aria-controls="view-quests">
+          <span>任务搜索</span>
         </button>
-        <button class="tab-btn" id="tab-prep" data-tab="prep" role="tab" aria-selected="false" aria-controls="view-prep">
+        <button class="tab-btn is-active" id="tab-prep" data-tab="prep" role="tab" aria-selected="true" aria-controls="view-prep">
           <span>下图准备</span><span class="tab-count" id="tab-count-prep"></span>
         </button>
         <button class="tab-btn" id="tab-maps" data-tab="maps" role="tab" aria-selected="false" aria-controls="view-maps">
@@ -87,22 +87,21 @@
     <div class="map-deck-inner">
       <div class="map-deck-head">
         <span class="eyebrow">RAID MAP</span>
-        <span class="map-deck-hint">选择下一次要下的地图，可推进的任务会亮起</span>
+        <span class="map-deck-hint">地图数字只统计已接取且进行中的任务</span>
       </div>
       <div class="map-rail" id="map-rail"></div>
     </div>
   </section>
 
   <main class="page" id="main">
-    <section id="view-quests" class="view" role="tabpanel" aria-labelledby="tab-quests">
-      <div class="page-head">
-        <div class="page-head-copy">
-          <p class="eyebrow">QUEST LOG</p>
-          <h1>任务清单</h1>
-          <p class="lede">做过就勾选，没做过就留着。点开任务能看到 Wiki 原文目标、钥匙、携带物和前置条件。</p>
-        </div>
-        <div class="summary-panel" id="summary-panel" aria-label="当前模式进度概览"></div>
-      </div>
+    <section id="view-quests" class="view" role="tabpanel" aria-labelledby="tab-quests" hidden>
+      <div class="field search-field">
+              <label for="search-input">任务搜索</label>
+              <div class="search-wrap">
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                <input type="search" id="search-input" placeholder="输入任务名、目标、钥匙或物品…" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
 
       <div class="quests-layout">
         <aside class="filters" id="filters" aria-label="任务筛选">
@@ -117,21 +116,13 @@
             </button>
           </div>
           <div class="filters-body" id="filters-body">
-            <div class="field search-field">
-              <label for="search-input">搜索</label>
-              <div class="search-wrap">
-                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-                <input type="search" id="search-input" placeholder="任务名、目标、钥匙、物品…" autocomplete="off" spellcheck="false">
-              </div>
-            </div>
-
             <div class="field">
               <label for="status-select">任务状态</label>
               <select id="status-select">
                 <option value="all">全部任务</option>
                 <option value="incomplete">未完成（含已接取）</option>
                 <option value="ready">前置已满足</option>
-                <option value="tracked" selected>已接取 / 进行中</option>
+                <option value="tracked">已接取 / 进行中</option>
                 <option value="locked">前置未齐</option>
                 <option value="done">已完成</option>
                 <option value="failed">已失败</option>
@@ -150,7 +141,7 @@
               <select id="sort-select">
                 <option value="level-asc">等级从低到高</option>
                 <option value="level-desc">等级从高到低</option>
-                <option value="smart">推荐（已接取 / 前置已满足优先）</option>
+                <option value="smart">推荐（任务名优先）</option>
                 <option value="trader">按商人分类</option>
                 <option value="name">按任务名称</option>
               </select>
@@ -180,19 +171,19 @@
               <label class="check-row">
                 <input type="checkbox" id="filter-map">
                 <span class="check-box" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span>
-                <span>仅看 <b id="filter-map-name">海关</b> 可推进</span>
+                <span>仅看 <b id="filter-map-name">海关</b> 相关任务</span>
               </label>
             </div>
 
             <button type="button" class="ghost-btn filter-clear" id="clear-filters-btn">清空全部筛选</button>
-            <p class="filter-note">默认只看已接取任务。缺少旧日志时，可切换到“全部任务”，打开详情手动接取并追踪。</p>
+            <p class="filter-note">搜索当前模式的全部任务，包括未接取和暂不想做的任务。筛选条件只影响搜索结果。</p>
           </div>
         </aside>
 
         <section class="results" aria-label="任务结果">
           <div class="results-head">
             <div class="results-copy">
-              <span id="results-count" class="results-count"></span>
+              <span aria-live="polite" id="results-count" class="results-count"></span>
               <span id="results-map-hint" class="results-map-hint"></span>
             </div>
             <button type="button" class="ghost-btn mobile-filter-clear" id="mobile-filter-btn" data-open-filters>筛选</button>
@@ -217,7 +208,7 @@
       <div id="deferred-content"></div>
     </section>
 
-    <section id="view-prep" class="view" role="tabpanel" aria-labelledby="tab-prep" hidden>
+    <section id="view-prep" class="view" role="tabpanel" aria-labelledby="tab-prep">
       <div id="prep-content"></div>
     </section>
 

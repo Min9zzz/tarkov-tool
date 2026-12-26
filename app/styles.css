@@ -1697,3 +1697,15 @@ body.raid-focus #map-viewport[style*="resize"] [data-map-marker] { cursor:inheri
   .task-card.task-card-minimal { gap: 4px; padding-inline: 7px; }
   .task-card-minimal .task-card-trader { font-size: 0; gap: 0; }
 }
+
+/* Keep the search input outside the collapsible filters on narrow screens. */
+#view-quests > .search-field { margin: 0 0 16px; }
+#view-quests .search-field label { font-size: 16px; font-weight: 700; color: var(--text); }
+#search-input { width: 100%; height: 42px; font-size: 14px; padding-left: 36px; }
+#view-quests .search-wrap > .ic { left: 12px; color: var(--amber); }
+#view-quests .search-hit-state { flex: none; color: var(--muted); font-size: 11px; }
+#view-quests .status-tracked .search-hit-state { color: var(--amber-bright); }
+@media (max-width: 520px) {
+  #view-quests .task-card-minimal-body { flex-wrap: wrap; }
+  #view-quests .task-card-minimal-body .task-title { flex: 1 1 100%; }
+}

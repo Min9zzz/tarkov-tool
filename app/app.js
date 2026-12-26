@@ -53,26 +53,26 @@
         { title: '查看服务器状态', text: '启动后自动查询 BSG 官方状态，每分钟刷新。绿色“在线”表示官方总体正常，红色“离线”表示更新维护或停机，黄色“部分异常”表示部分服务有问题。灰色“未知”表示暂时查不到，30 秒后自动重试。此提示只在常规界面显示。' },
         { title: '等待维护结束', text: '提醒默认开启。工具运行期间，官方状态从离线恢复在线时，主屏幕右下角会弹窗 12 秒，并播放一次系统提示音。最小化、定位和专注模式下也有效。启动时已经在线不会提醒。请保持桌面助手运行，声音受系统静音和声音方案影响。' },
         { title: '开启日志自动同步', text: '页面底部“日志同步：开”会自动读取游戏日志，把已完成、已接取 / 进行中和已失败任务写入当前 PVP / PVE 任务进度。不再需要点开始截图或停止截图。' },
-        { title: '挑地图、看任务', text: '在上方地图栏选这趟要下的地图，或在“全地图”里比较。任务卡可以标记完成、接取追踪，也可以打开详情看目标和物品。' },
+        { title: '挑地图、看任务', text: '在上方地图栏选这趟要下的地图，或在“全地图”里比较。下图准备只列已接取任务。查找其他任务时，点任务搜索并输入关键词。' },
         { title: '需要时用游戏截图定位', text: '在游戏内用系统截图按键保存带坐标的截图，页面会自动识别地图并显示人物位置与朝向。截图也可以查价。任务进度通过游戏日志同步。' }
       ],
       tip: '所有进度只保存在本机浏览器里。换电脑前，在“设置与进度”底部导出进度备份。'
     },
     {
-      id: 'tasks', nav: '任务清单', icon: 'list',
-      title: '查看进行中的任务并标记完成',
-      intro: '任务清单默认只显示当前 PVP / PVE 模式下已接取且仍在进行的任务。接取后自动加入，完成或失败后移出，顶栏数字同步更新。',
+      id: 'tasks', nav: '任务搜索', icon: 'list',
+      title: '搜索任务并查看详情',
+      intro: '输入任务名、目标、钥匙或物品，即可搜索当前模式下的所有任务。打开详情不会改变任务进度。未接取、暂不想做和已结束的任务也能找到。',
       gallery: [
-        { image: 'filters', alt: '任务名后的已完成复选框、右侧暂不想做选项和筛选栏', caption: '① 筛选任务　② 勾选已完成　③ 暂时移出任务　④ 查看暂不想做列表' },
-        { image: 'quickdone', alt: '已完成任务名称带删除线，旁边显示绿色勾选框', caption: '勾选后任务移出进行中列表。切换到“已完成”可查看或取消勾选。', after: 2 },
+        { image: 'filters', alt: '任务搜索输入框、结果和筛选条件', caption: '① 输入关键词　② 按需筛选　③ 点任务名查看详情' },
+        { image: 'quickdone', alt: '任务搜索中的已完成复选框', caption: '完成状态会保存在当前模式下。误点可点撤销。', after: 2 },
         { image: 'tasks', alt: '任务详情中的名称、状态按钮与目标', caption: '① 任务名称　② 标记完成、接取或失败　③ 核对目标', after: 3 }
       ],
       steps: [
-        { title: '筛选想要的活', text: '在已接取任务里按名称、商人或地图筛选。日志只包含保留的事件，漏掉的任务可切到“全部任务”手动接取并追踪。清空筛选可回到进行中列表。' },
-        { title: '勾选已完成', text: '点任务名后的“已完成”即可保存，点任务名仍可查看详情。误点时可立即点提示中的“撤销”，或把任务状态筛选为“已完成”后取消勾选。标记失败的任务须先在详情中撤销失败。' },
-        { title: '暂不想做', text: '每条任务右侧都有“暂不想做”复选框。勾选后任务会从任务清单移到顶栏“暂不想做”页签，不再计入可推进 / 下图准备 / 全地图任务数，地图上也不会显示它的任务标记；取消勾选即可移回并恢复标记。定位模式侧栏的任务列表下方也能切换同一份列表，PVP / PVE 分开保存。' },
+        { title: '输入关键词', text: '空白时不列任务。可以输入中文或英文名称，也可以用空格组合多个关键词。默认跨地图查找，任务名称匹配的结果优先。' },
+        { title: '勾选已完成', text: '在下图准备中勾选任务前的方框，或在搜索结果中勾选“已完成”。完成后该任务从下图准备移除，仍可通过搜索查看。' },
+        { title: '暂不想做', text: '勾选后任务不再计入下图准备和地图统计。仍可在搜索结果或“暂不想做”中取消勾选。' },
         { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。需要在多个地点完成的任务会按地点划分目标，并单独标出“不限地点 / 多地可选”；下图准备里还会提示其他地点。这些只是目标分组，不代表各地点的完成进度。' },
-        { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；“接取并追踪”可以手动补录。只点“加入本趟”的计划任务不会进入进行中清单。' },
+        { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；旧日志缺失时，在详情中点“接取并追踪”即可手动补录。' },
         { title: '需要更多攻略', text: '详情底部可以打开完整 Wiki 攻略。游戏内任务日志和实际进度始终优先，任务数据会随版本更新而变化。' }
       ],
       tip: '“前置已满足 / 前置未齐”只根据前置任务判断；角色等级、阵营、商人等级与声望请在游戏内确认。'
@@ -80,13 +80,13 @@
     {
       id: 'prep', nav: '下图准备', icon: 'backpack',
       title: '下图准备：这一趟带什么、做什么',
-      intro: '在任务清单里接取或追踪任务后，切到“下图准备”。选择地图，就能得到这趟的携行清单。',
+      intro: '下图准备只列已接取且进行中的任务。选择地图后，携行清单会按本图已接取的任务生成。',
       image: 'prep',
       imageAlt: '下图准备页面的本图可推进任务、携行清单和复制清单按钮',
       caption: '① 选择地图　② 勾选已准备的物品　③ 复制任务与携行清单',
       steps: [
-        { title: '选择这趟的地图', text: '上方地图栏选择具体地图；如果选“全地图”，会看到所有地图的可推进任务总览。' },
-        { title: '分重点看任务', text: '“本趟重点”汇总已接取和手动追踪的任务；“前置已满足”列出前置任务已经完成、等待接取的任务。' },
+        { title: '选择这趟的地图', text: '上方地图栏选择具体地图；如果选“全地图”，会看到各张地图的已接取任务总览。' },
+        { title: '只看已接取的任务', text: '已经满足前置条件但没有接取的任务不会列出。想了解这些任务时，到任务搜索输入关键词查看详情。' },
         { title: '核对携行清单', text: '携行清单会按这个地图汇总钥匙、需要带入的物品和待带出物品。同一物品的多个目标数量会累计，跨任务继续相加；点物品可看每个任务贡献的数量，勾选已经准备好的项目。“任务提供”单列接取后邮件领取的物品和数量，不算作需自带物品。' },
         { title: '复制清单', text: '点复制按钮，把任务与携行清单发到聊天或便签。切换地图或模式后，清单会按新的上下文重新计算。' }
       ],
@@ -315,7 +315,7 @@
   function defaultState() {
     return {
       mode: 'pvp',
-      tab: 'quests',
+      tab: 'prep',
       maps: { pvp: 'customs', pve: 'customs' },
       done: { pvp: {}, pve: {} },
       tracked: { pvp: {}, pve: {} },
@@ -331,7 +331,7 @@
     if (!raw || typeof raw !== 'object') return out;
     const src = raw.data && typeof raw.data === 'object' ? raw.data : raw;
     if (MODES.includes(src.mode)) out.mode = src.mode;
-    if (src.tab === 'prep' || src.tab === 'quests' || src.tab === 'maps' || src.tab === 'deferred') out.tab = src.tab;
+    if (src.tab === 'prep' || src.tab === 'maps' || src.tab === 'deferred') out.tab = src.tab;
     MODES.forEach(mode => {
       if (src.maps && typeof src.maps[mode] === 'string' && (src.maps[mode] === 'all' || MAP_BY_KEY[src.maps[mode]])) out.maps[mode] = src.maps[mode];
       ['done', 'tracked', 'failed', 'deferred'].forEach(key => {
@@ -384,7 +384,7 @@
   if (hadSavedState) saveState();
   let derived = null;
   const ui = {
-    filters: { status: 'tracked', trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false },
+    filters: { status: 'all', trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false },
     limit: 40,
     drawerId: null,
     drawerStack: [],
@@ -453,7 +453,8 @@
   function currentTasks() { return DATA.tasks[state.mode]; }
   function currentOrder() { return DATA.order[state.mode] || []; }
   function isDone(id) { return !!state.done[currentMode()][id]; }
-  function isTracked(id) { return !!state.tracked[currentMode()][id]; }
+  function isAccepted(id) { return statusOf(id) === 'tracked' && !isDeferred(id); }
+  function acceptedTasks() { return derived.acceptedIds.map(id => currentTasks()[id]); }
   function isFailed(id) { return !!state.failed[currentMode()][id]; }
   function isDeferred(id) { return !!(state.deferred[currentMode()] && state.deferred[currentMode()][id]); }
 
@@ -577,7 +578,7 @@
     const order = (DATA.order[mode] || []).filter(id => tasks[id]);
     const done = state.done[mode], tracked = state.tracked[mode], failed = state.failed[mode];
     const ctx = { tasks, done, tracked, failed, active: new Set(), gates: {} };
-    order.forEach(id => { if (tracked[id] && !done[id] && !failed[id]) ctx.active.add(id); });
+    order.forEach(id => { if (tracked[id] === true && !done[id] && !failed[id]) ctx.active.add(id); });
     let changed = true, guard = 0;
     while (changed && guard < 3000) {
       changed = false; guard++;
@@ -590,36 +591,23 @@
     order.forEach(id => {
       if (done[id]) status[id] = 'done';
       else if (failed[id]) status[id] = 'failed';
-      else if (ctx.active.has(id)) status[id] = tracked[id] ? 'tracked' : 'ready';
+      else if (ctx.active.has(id)) status[id] = tracked[id] === true ? 'tracked' : 'ready';
       else status[id] = 'locked';
     });
     ctx.status = status;
     order.forEach(id => { ctx.gates[id] = evalGate(tasks[id], ctx); });
     const mapCounts = {};
     DATA.maps.forEach(m => { mapCounts[m.k] = 0; });
-    let ready = 0, trackedCount = 0, doneCount = 0, failedCount = 0, lockedCount = 0, allCount = 0;
-    order.forEach(id => {
-      const st = status[id];
-      const deferred = !!state.deferred[mode][id];
-      if (st === 'ready') { if (!deferred) ready++; }
-      else if (st === 'tracked') { if (!deferred) trackedCount++; }
-      else if (st === 'done') doneCount++;
-      else if (st === 'failed') failedCount++;
-      else lockedCount++;
-      if (!deferred && (st === 'ready' || st === 'tracked')) {
-        DATA.maps.forEach(m => { if (taskAppliesToMap(tasks[id], m.k)) mapCounts[m.k]++; });
-        if (taskAppliesToMap(tasks[id], 'all')) allCount++;
-      }
+    const acceptedIds = order.filter(id => status[id] === 'tracked' && !state.deferred[mode][id]);
+    let allCount = 0;
+    acceptedIds.forEach(id => {
+      DATA.maps.forEach(m => { if (taskAppliesToMap(tasks[id], m.k)) mapCounts[m.k]++; });
+      if (taskAppliesToMap(tasks[id], 'all')) allCount++;
     });
     ctx.order = order;
     ctx.mapCounts = mapCounts;
-    ctx.ready = ready;
-    ctx.trackedCount = trackedCount;
-    // Prep pins can include future tasks. Keep them out of the accepted list.
-    ctx.acceptedCount = order.filter(id => status[id] === 'tracked' && tracked[id] !== 'planned' && !state.deferred[mode][id]).length;
-    ctx.doneCount = doneCount;
-    ctx.failedCount = failedCount;
-    ctx.lockedCount = lockedCount;
+    ctx.acceptedIds = acceptedIds;
+    ctx.trackedCount = acceptedIds.length;
     ctx.allCount = allCount;
     ctx.mode = mode;
     ctx.currentMap = state.maps[mode] || 'customs';
@@ -655,25 +643,34 @@
     return (t.cols && t.cols.length) || (t.use && t.use.length) || (t.obj || []).some(o => o.bring);
   }
   function matchesSearch(t, query) {
-    if (!query) return true;
+    if (!query || !query.trim()) return false;
     const hay = taskHaystack(t);
     return query.toLowerCase().split(/\s+/).filter(Boolean).every(tok => hay.includes(tok));
   }
   function sortTasks(list) {
-    const mode = state.mode;
     const sort = ui.filters.sort;
     const statusRank = { tracked: 0, ready: 1, locked: 2, done: 3, failed: 4 };
     const byName = (a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN');
     const byTrader = (a, b) => (TRADER_INDEX[a.tr] ?? 99) - (TRADER_INDEX[b.tr] ?? 99);
     const arr = list.slice();
     if (sort === 'level-desc') arr.sort((a, b) => b.lv - a.lv || byTrader(a, b) || byName(a, b));
-    else if (sort === 'smart') arr.sort((a, b) => {
-      const sa = statusRank[statusOf(a.id)] ?? 9, sb = statusRank[statusOf(b.id)] ?? 9;
-      if (sa !== sb) return sa - sb;
-      const ma = isMapActionable(a) ? 0 : 1, mb = isMapActionable(b) ? 0 : 1;
-      if (ma !== mb) return ma - mb;
-      return a.lv - b.lv || byTrader(a, b) || byName(a, b);
-    });
+    else if (sort === 'smart') {
+      const query = ui.filters.search.trim().toLowerCase();
+      const rank = t => {
+        const names = [t.name, t.en].filter(Boolean).map(n => n.toLowerCase());
+        if (names.includes(query)) return 0;
+        if (names.some(n => n.startsWith(query))) return 1;
+        return names.some(n => n.includes(query)) ? 2 : 3;
+      };
+      arr.sort((a, b) => rank(a) - rank(b) || byStatus(a, b));
+      function byStatus(a, b) {
+        const sa = statusRank[statusOf(a.id)] ?? 9, sb = statusRank[statusOf(b.id)] ?? 9;
+        if (sa !== sb) return sa - sb;
+        const ma = isMapActionable(a) ? 0 : 1, mb = isMapActionable(b) ? 0 : 1;
+        if (ma !== mb) return ma - mb;
+        return a.lv - b.lv || byTrader(a, b) || byName(a, b);
+      }
+    }
     else if (sort === 'trader') arr.sort((a, b) => byTrader(a, b) || a.lv - b.lv || byName(a, b));
     else if (sort === 'name') arr.sort(byName);
     else arr.sort((a, b) => a.lv - b.lv || byTrader(a, b) || byName(a, b));
@@ -681,12 +678,11 @@
   }
   function getFilteredTasks() {
     const f = ui.filters;
+    if (!f.search.trim()) return [];
     const mapKey = currentMap();
     let arr = (DATA.order[state.mode] || []).map(id => currentTasks()[id]).filter(Boolean);
-    arr = arr.filter(t => !isDeferred(t.id));
     arr = arr.filter(t => {
       const st = statusOf(t.id);
-      if (f.status === 'tracked' && state.tracked[state.mode][t.id] === 'planned') return false;
       if (f.status === 'incomplete' && (st === 'done' || st === 'failed')) return false;
       if (f.status !== 'all' && f.status !== 'incomplete' && st !== f.status) return false;
       if (f.trader && t.tr !== f.trader) return false;
@@ -695,7 +691,6 @@
       if (f.keys && !taskHasKeys(t)) return false;
       if (f.items && !taskHasItems(t)) return false;
       if (f.mapOnly) {
-        if (st !== 'ready' && st !== 'tracked') return false;
         if (!taskAppliesToMap(t, mapKey)) return false;
       }
       return matchesSearch(t, f.search);
@@ -779,8 +774,6 @@
       btn.setAttribute('aria-selected', String(on));
     });
     const topMapCount = activeCountForMap(currentMap());
-    $('#tab-count-quests').textContent = String(derived.acceptedCount);
-    $('#tab-quests').title = '已接取并进行中 ' + derived.acceptedCount + ' 个任务';
     $('#tab-count-prep').textContent = topMapCount ? String(topMapCount) : '';
     $('#tab-prep').title = `${mapName(currentMap())}：${topMapCount} 个任务可推进`;
     $('#tab-count-maps').textContent = EFT_MAPS.maps.length ? String(EFT_MAPS.maps.length) : '';
@@ -818,49 +811,22 @@
     rail.scrollLeft = scroll;
     const label = $('#filter-map-name'); if (label) label.textContent = mapName(map);
   }
-  function renderSummary() {
-    const total = derived.order.length;
-    const pct = total && derived.doneCount ? Math.max(1, Math.round((derived.doneCount / total) * 100)) : 0;
-    const mapCount = activeCountForMap(currentMap());
-    $('#summary-panel').innerHTML = `
-      <div class="summary-card">
-        <div class="summary-label">${icon('flag')} 行动进度</div>
-        <div class="summary-value">${pct}<small>%</small></div>
-        <div class="progress-track"><span class="progress-fill" style="width:${pct}%"></span></div>
-        <div class="summary-sub">已完成 ${derived.doneCount} / ${total}${derived.failedCount ? ` · 失败 ${derived.failedCount}` : ''}</div>
-      </div>
-      <div class="summary-card">
-        <div class="summary-label">${icon('target')} 前置已满足</div>
-        <div class="summary-value">${derived.ready}</div>
-        <div class="summary-sub">前置任务已满足，待接取</div>
-      </div>
-      <div class="summary-card">
-        <div class="summary-label">${icon('pin')} 已接取</div>
-        <div class="summary-value">${derived.trackedCount}</div>
-        <div class="summary-sub">正在追踪的任务</div>
-      </div>
-      <div class="summary-card">
-        <div class="summary-label">${icon('map')} 本图可做</div>
-        <div class="summary-value">${mapCount}</div>
-        <div class="summary-sub">${esc(mapName(currentMap()))}可推进</div>
-      </div>`;
-  }
   function renderTaskCard(t) {
     const st = statusOf(t.id);
-    const applies = taskAppliesToMap(t, currentMap());
-    const actionable = (st === 'ready' || st === 'tracked') && applies;
+    const actionable = isAccepted(t.id) && taskAppliesToMap(t, currentMap());
     const trader = traderName(t.tr);
     return `<article class="task-card task-card-minimal status-${st} ${actionable ? 'is-map-actionable' : ''}" data-task-card="${esc(t.id)}">
       <div class="task-card-body task-card-minimal-body">
         <h3 class="task-title" role="button" tabindex="0" data-open-task="${esc(t.id)}" aria-label="${esc(t.name)} · ${esc(trader)}，查看任务详情">${esc(t.name)}</h3>
+        ${st === 'done' ? '' : `<span class="search-hit-state">${st === 'ready' || st === 'locked' ? '未接取' : statusText(st)}</span>`}
         <label class="task-quick-done" title="${st === 'failed' ? '请先在任务详情中撤销失败标记' : isDone(t.id) ? '取消完成标记' : '标记为已完成'}">
           <input type="checkbox" data-done-toggle="${esc(t.id)}" ${isDone(t.id) ? 'checked' : ''} ${st === 'failed' ? 'disabled' : ''} aria-label="已完成：${esc(t.name)}">
           <span>已完成</span>
         </label>
         <span class="trader-inline task-card-trader">${traderAvatar(t.tr)}${esc(trader)}</span>
       </div>
-      <label class="task-defer-toggle${isDeferred(t.id) ? ' is-on' : ''}" title="${isDeferred(t.id) ? '取消勾选，移回任务清单并恢复地图标记' : '暂不想做：移到暂不想做列表，并从地图隐藏该任务的标记'}">
-        <input type="checkbox" data-defer-toggle="${esc(t.id)}" ${isDeferred(t.id) ? 'checked' : ''} aria-label="${isDeferred(t.id) ? '移回任务清单：' : '暂不想做：'}${esc(t.name)}">
+      <label class="task-defer-toggle${isDeferred(t.id) ? ' is-on' : ''}" title="${isDeferred(t.id) ? '取消勾选，恢复地图标记及已接取任务的下图准备显示' : '暂不想做：移到暂不想做列表，并从地图隐藏该任务的标记'}">
+        <input type="checkbox" data-defer-toggle="${esc(t.id)}" ${isDeferred(t.id) ? 'checked' : ''} aria-label="${isDeferred(t.id) ? '取消暂不想做：' : '暂不想做：'}${esc(t.name)}">
         <span>暂不想做</span>
       </label>
     </article>`;
@@ -871,7 +837,7 @@
     if (deferred) state.deferred[state.mode][id] = true;
     else delete state.deferred[state.mode][id];
     saveState(); recompute(); renderAll();
-    showToast(deferred ? '已移到暂不想做：' + t.name : '已移回任务清单：' + t.name, { type: 'success', duration: 3300 });
+    showToast(deferred ? '已移到暂不想做：' + t.name : '已取消暂不想做：' + t.name, { type: 'success', duration: 3300 });
   }
   function renderTaskList() {
     const arr = getFilteredTasks();
@@ -882,20 +848,15 @@
     const empty = $('#task-empty');
     empty.hidden = total !== 0;
     if (!total) {
-      const noActive = ui.filters.status === 'tracked' && !derived.acceptedCount;
-      empty.querySelector('h3').textContent = noActive ? '当前模式暂无已接取的任务' : '没有符合条件的任务';
-      empty.querySelector('p').textContent = noActive
-        ? '请确认 PVP / PVE 模式，点底部“手动同步”读取日志。旧日志缺失时可从全部任务中手动接取并追踪。'
-        : '换个关键词，或者清空筛选条件再试一次。';
-      $('#empty-clear-btn').textContent = noActive ? '查看全部任务' : '清空筛选';
+      const searching = !!ui.filters.search.trim();
+      empty.querySelector('h3').textContent = searching ? '没有匹配的任务' : '输入关键词查找任务';
+      empty.querySelector('p').textContent = searching ? '换个关键词，或清空筛选后重新搜索。' : '未接取的任务也可以查看目标、前置条件和奖励。';
+      $('#empty-clear-btn').hidden = !searching;
     }
     $('#load-more-wrap').hidden = total <= ui.limit;
-    $('#results-count').innerHTML = `显示 <b>${shown.length}</b> / <b>${total}</b> 个任务`;
+    $('#results-count').innerHTML = !ui.filters.search.trim() ? '' : `显示 <b>${shown.length}</b> / <b>${total}</b> 个任务`;
     const map = currentMap();
-    const mapCount = activeCountForMap(map);
-    $('#results-map-hint').innerHTML = `${icon('map')}${map === 'all' ? '当前视图：' : '当前地图：'}${esc(mapName(map))} · ${mapCount} 项可推进`;
-    $('#tab-count-prep').textContent = mapCount ? String(mapCount) : '';
-    $('#tab-prep').title = `${mapName(map)}：${mapCount} 个任务可推进`;
+    $('#results-map-hint').textContent = ui.filters.mapOnly ? mapName(map) : '';
     $('#filter-map-name').textContent = mapName(map);
   }
   function deferredTaskList() {
@@ -909,16 +870,15 @@
         <div class="page-head-copy">
           <p class="eyebrow">DEFERRED QUESTS</p>
           <h1>暂不想做</h1>
-          <p class="lede">勾选任务可将其移到此处并从地图隐藏标记；取消勾选则移回任务清单并恢复任务标记。PVP / PVE 分开保存。</p>
+          <p class="lede">勾选任务可将其移到此处并从地图隐藏标记；取消勾选则恢复已接取任务的显示。PVP / PVE 分开保存。</p>
         </div>
       </div>
       <section class="results deferred-results" aria-label="暂不想做的任务">
         <div class="results-head"><div class="results-copy"><span class="results-count">共 <b>${tasks.length}</b> 个暂不想做任务</span></div></div>
-        ${tasks.length ? `<div class="task-list" id="deferred-task-list">${tasks.map(renderTaskCard).join('')}</div>` : `<div class="empty-state" id="deferred-empty"><div class="empty-icon" aria-hidden="true">${icon('list')}</div><h3>暂时没有暂不想做的任务</h3><p>在任务清单中勾选“暂不想做”，任务会移到这里并从地图上隐藏。</p></div>`}
+        ${tasks.length ? `<div class="task-list" id="deferred-task-list">${tasks.map(renderTaskCard).join('')}</div>` : `<div class="empty-state" id="deferred-empty"><div class="empty-icon" aria-hidden="true">${icon('list')}</div><h3>暂时没有暂不想做的任务</h3><p>在任务搜索或下图准备中勾选“暂不想做”，任务会移到这里并从地图上隐藏。</p></div>`}
       </section>`;
   }
   function renderQuestView() {
-    renderSummary();
     renderTaskList();
   }
 
@@ -1041,7 +1001,7 @@
     const rows = [...model.keyRows, ...model.bringRows];
     const carryChecked = rows.filter(r => r.checked).length;
     const pct = rows.length && carryChecked ? Math.max(1, Math.round((carryChecked / rows.length) * 100)) : 0;
-    const empty = rows.length ? '' : `<div class="pack-empty">${icon('backpack')}此图当前没有必须带进图的钥匙或物品。<br>可以直接从下面的可做任务开始。</div>`;
+    const empty = rows.length ? '' : `<div class="pack-empty">${icon('backpack')}本图已接取的任务没有需要带入的钥匙或物品。</div>`;
     return `<section class="pack-panel prep-carry-panel" aria-label="本趟需要带进图的钥匙和物品">
       <div class="pack-head">
         <div class="pack-head-top">
@@ -1121,8 +1081,6 @@
   }
   function prepCardHTML(t) {
     const st = statusOf(t.id);
-    const gate = gateOf(t.id);
-    const tracked = isTracked(t.id);
     const mapKey = currentMap();
     const chips = prepChipsForTask(t, mapKey);
     const shownChips = chips.slice(0, 4);
@@ -1137,10 +1095,6 @@
     const otherLocationGroups = mapKey !== 'all' && locationGroups.length
       ? locationGroups.filter(g => g.key.indexOf('map:') === 0 && g.key !== 'map:' + mapKey)
       : [];
-    const lock = (!gate.ok && st === 'tracked') || (st === 'locked' && gate.reasons.length)
-      ? `<div class="prep-lock">${icon('lock')}<span>${st === 'locked' ? '本图有目标，但前置未满足：' : '已手动追踪，但前置未满足：'}${esc(gate.reasons.map(r => r.text).join('；') || '条件待确认')}</span></div>`
-      : '';
-    const previewTrack = st === 'done' || st === 'failed';
     return `<article class="prep-card status-${st}">
       <div class="prep-card-head">
         <label class="task-check" title="${isDone(t.id) ? '取消完成标记' : '标记为已完成'}">
@@ -1150,7 +1104,7 @@
         <div class="prep-card-main" role="button" tabindex="0" data-open-task="${esc(t.id)}">
           <div class="task-title-row">
             <h3 class="task-title">${esc(t.name)}</h3>
-            <span class="status-pill ${st}">${state.tracked[state.mode][t.id] === 'planned' ? '本趟计划' : statusText(st)}</span>
+            <span class="status-pill ${st}">${statusText(st)}</span>
             ${tagsHTML(t)}
           </div>
           <div class="task-meta">
@@ -1161,12 +1115,11 @@
           </div>
         </div>
         <div class="prep-card-actions">
-          <button type="button" class="track-btn ${tracked ? 'is-on' : ''}" data-track-id="${esc(t.id)}" aria-pressed="${tracked}" ${previewTrack ? 'disabled' : ''}>${icon('pin')}<span>${tracked ? '移出本趟' : '加入本趟'}</span></button>
+          <label class="task-defer-toggle"><input type="checkbox" data-defer-toggle="${esc(t.id)}" aria-label="暂不想做：${esc(t.name)}"><span>暂不想做</span></label>
           <button type="button" class="details-btn" data-open-task="${esc(t.id)}">详情${icon('chevronRight')}</button>
         </div>
       </div>
       <div class="prep-card-body">
-        ${lock}
         <div class="prep-obj-list">
           <div class="prep-obj-label">${icon('target')}本图可推进</div>
           ${objItems.length ? objItems.map((o, i) => `<div class="obj-line ${o.optional ? 'optional' : ''}"><span class="obj-bullet">${o.optional ? '?' : (i + 1)}</span><span>${esc(o.text)}${o.optional ? '（可选）' : ''}${o.n ? ` <span class="obj-extra">×${o.n}</span>` : ''}</span></div>`).join('') : '<div class="obj-line">当前地图没有可直接推进的目标。</div>'}
@@ -1176,62 +1129,40 @@
       </div>
     </article>`;
   }
-  function lockedRowHTML(t) {
-    const gate = gateOf(t.id);
-    const reason = gate.reasons.length ? gate.reasons[0].text : (gate.warnings[0] || '条件待确认');
-    return `<div class="locked-row">
-      <div class="locked-row-main">
-      <div class="locked-row-title"><strong>${esc(t.name)}</strong><span class="status-pill locked">${statusText('locked')}</span>${tagsHTML(t)}</div>
-        <div class="locked-reason">${esc(reason)}${gate.reasons.length > 1 ? ` 等 ${gate.reasons.length} 项` : ''}</div>
-      </div>
-      <button type="button" class="details-btn" data-open-task="${esc(t.id)}">查看${icon('chevronRight')}</button>
-    </div>`;
-  }
   function offmapRowHTML(t) {
     const st = statusOf(t.id);
-    const tracked = isTracked(t.id);
     return `<div class="offmap-row">
       <label class="task-check" title="标记为已完成"><input type="checkbox" data-done-toggle="${esc(t.id)}" ${isDone(t.id) ? 'checked' : ''} aria-label="标记 ${esc(t.name)} 为已完成"><span class="check-visual" aria-hidden="true">${icon('check')}</span></label>
       <div class="offmap-row-main" role="button" tabindex="0" data-open-task="${esc(t.id)}">
-        <div class="offmap-row-title"><strong>${esc(t.name)}</strong><span class="status-pill ${st}">${state.tracked[state.mode][t.id] === 'planned' ? '本趟计划' : statusText(st)}</span><span class="tag amber">战局外</span></div>
+        <div class="offmap-row-title"><strong>${esc(t.name)}</strong><span class="status-pill ${st}">${statusText(st)}</span><span class="tag amber">战局外</span></div>
         <div class="offmap-row-note">${esc(traderName(t.tr))} · 仓库 / 商人处交付 · 不需进入战局</div>
       </div>
-      <button type="button" class="track-btn ${tracked ? 'is-on' : ''}" data-track-id="${esc(t.id)}" aria-pressed="${tracked}">${icon('pin')}</button>
+      <label class="task-defer-toggle"><input type="checkbox" data-defer-toggle="${esc(t.id)}" aria-label="暂不想做：${esc(t.name)}"><span>暂不想做</span></label>
       <button type="button" class="details-btn" data-open-task="${esc(t.id)}">${icon('chevronRight')}</button>
     </div>`;
   }
   function renderAllMapsPrep(container) {
-    const tasks = derived.order.map(id => currentTasks()[id]).filter(Boolean);
-    const active = tasks.filter(t => { const s = statusOf(t.id); return !isDeferred(t.id) && (s === 'tracked' || s === 'ready'); });
+    const active = acceptedTasks();
     const activeAny = active.filter(t => taskAppliesToMap(t, 'all'));
-    const trackedAny = activeAny.filter(t => statusOf(t.id) === 'tracked');
     const offmap = active.filter(t => isNonRaidTask(t));
     const cards = DATA.maps.map((m, i) => {
       const mapActive = active.filter(t => taskAppliesToMap(t, m.k));
-      const tracked = mapActive.filter(t => statusOf(t.id) === 'tracked');
-      const ready = mapActive.filter(t => statusOf(t.id) === 'ready');
-      const locked = tasks.filter(t => statusOf(t.id) === 'locked' && taskAppliesToMap(t, m.k));
-      const ordered = mapActive.slice().sort((a, b) => {
-        const sa = statusOf(a.id) === 'tracked' ? 0 : 1, sb = statusOf(b.id) === 'tracked' ? 0 : 1;
-        if (sa !== sb) return sa - sb;
-        return a.lv - b.lv || a.name.localeCompare(b.name, 'zh-Hans-CN');
-      });
+      const ordered = mapActive.slice().sort((a, b) => a.lv - b.lv || a.name.localeCompare(b.name, 'zh-Hans-CN'));
       const top = ordered.slice(0, 3);
       const topHTML = top.length ? top.map(t => `<button type="button" class="allmap-task" data-open-task="${esc(t.id)}" title="查看任务详情">
         <span class="status-pill ${statusOf(t.id)}">${statusText(statusOf(t.id))}</span>
         <span class="allmap-task-name">${esc(t.name)}</span>
-      </button>`).join('') : `<div class="allmap-none">这张图暂时没有可推进的任务</div>`;
+      </button>`).join('') : `<div class="allmap-none">这张图暂无已接取的任务</div>`;
       return `<article class="allmap-card ${mapActive.length ? 'has-tasks' : ''}">
         <div class="allmap-card-head">
           <div><p class="eyebrow">MAP ${String(i + 1).padStart(2, '0')}</p><h3>${esc(m.n)}</h3></div>
-          <div class="allmap-stats"><strong>${mapActive.length}</strong><span>项可做</span></div>
+          <div class="allmap-stats"><strong>${mapActive.length}</strong><span>项已接取</span></div>
         </div>
-        <div class="allmap-sub">${ready.length} 项前置已满足 · ${tracked.length} 项已接取${locked.length ? ` · ${locked.length} 项前置未齐` : ''}</div>
         <div class="allmap-top">${topHTML}</div>
         <button type="button" class="allmap-go" data-map="${m.k}">${mapActive.length ? '准备此图' : '查看此图'} ${icon('chevronRight')}</button>
       </article>`;
     }).join('');
-    const empty = !active.length ? `<div class="prep-empty allmaps-empty"><div class="prep-empty-copy"><strong>当前模式还没有可推进的任务</strong><span>先到任务清单标记进度，或确认底部“日志同步”已开启。</span></div></div>` : '';
+    const empty = !active.length ? `<div class="prep-empty allmaps-empty"><div class="prep-empty-copy"><strong>当前模式暂无已接取的任务</strong><span>确认底部的日志同步已开启，或到任务搜索里手动补录。</span></div></div>` : '';
     const offmapSection = offmap.length ? `<details class="offmap-details" open>
       <summary>${icon('box')}战局外可办（全地图） <span class="section-count">${offmap.length}</span><span class="locked-summary-sub">交付 / 改装 / 出售</span>${icon('chevron', 'chevron')}</summary>
       <div class="offmap-list">${offmap.map(offmapRowHTML).join('')}</div>
@@ -1240,12 +1171,12 @@
       <div class="prep-head">
         <div class="prep-head-copy">
           <p class="eyebrow">ALL MAPS · ${MODE_LABELS[state.mode]}</p>
-          <div class="prep-title-line"><h1>全地图总览</h1><span class="tag green">${activeAny.length} 项可推进</span>${trackedAny.length ? `<span class="tag amber">${trackedAny.length} 项已接取</span>` : ''}</div>
-          <p class="lede">所有地图的可用任务一屏看完。点击地图卡片进入该图的准备页，右侧会生成对应的携行清单。</p>
+          <div class="prep-title-line"><h1>全地图总览</h1><span class="tag green">${activeAny.length} 项可推进</span></div>
+          <p class="lede">只显示已接取且仍在进行的任务。点击地图卡片进入该图的准备页，右侧会生成对应的携行清单。</p>
         </div>
         <div class="prep-kpis">
           <div class="kpi-card primary"><div class="kpi-label">${icon('target')}可推进任务</div><div class="kpi-value">${activeAny.length}<small>项</small></div><div class="kpi-sub">跨地图去重</div></div>
-          <div class="kpi-card"><div class="kpi-label">${icon('pin')}已接取</div><div class="kpi-value">${trackedAny.length}<small>项</small></div><div class="kpi-sub">当前模式追踪中</div></div>
+          <div class="kpi-card"><div class="kpi-label">${icon('pin')}已接取</div><div class="kpi-value">${active.length}<small>项</small></div><div class="kpi-sub">含战局外任务</div></div>
           <div class="kpi-card"><div class="kpi-label">${icon('map')}涉及地图</div><div class="kpi-value">${DATA.maps.filter(m => active.some(t => taskAppliesToMap(t, m.k))).length}<small>/ 13</small></div><div class="kpi-sub">点卡片可切换地图</div></div>
           <div class="kpi-card"><div class="kpi-label">${icon('box')}战局外可办</div><div class="kpi-value">${offmap.length}<small>项</small></div><div class="kpi-sub">交付 / 改装 / 出售</div></div>
         </div>
@@ -1265,33 +1196,16 @@
       ui.packExtraOpen = false;
     }
     if (mapKey === 'all') { renderAllMapsPrep(container); return; }
-    const tasks = derived.order.map(id => currentTasks()[id]).filter(Boolean);
-    const activeTasks = tasks.filter(t => { const s = statusOf(t.id); return !isDeferred(t.id) && (s === 'tracked' || s === 'ready'); });
+    const activeTasks = acceptedTasks();
     const focus = activeTasks.filter(t => taskAppliesToMap(t, mapKey));
-    const trackedFocus = focus.filter(t => statusOf(t.id) === 'tracked');
-    const readyFocus = focus.filter(t => statusOf(t.id) === 'ready');
-    const lockedFocus = tasks.filter(t => statusOf(t.id) === 'locked' && taskAppliesToMap(t, mapKey));
     const offmap = activeTasks.filter(t => isNonRaidTask(t));
     const packModel = buildPackModel(focus, mapKey);
     const carryRows = [...packModel.keyRows, ...packModel.bringRows];
     const carryPending = carryRows.length - carryRows.filter(r => r.checked).length;
-    const trackedSection = trackedFocus.length ? `<section class="prep-section">
-      <div class="prep-section-head"><h2>${icon('pin')}本趟重点 <span class="section-count">${trackedFocus.length}</span></h2><p>你已接取 / 手动追踪的任务</p></div>
-      <div class="prep-list">${trackedFocus.map(prepCardHTML).join('')}</div>
-    </section>` : '';
-    const readySection = readyFocus.length
-      ? `<section class="prep-section">
-          <div class="prep-section-head"><h2>${icon('target')}前置已满足 <span class="section-count">${readyFocus.length}</span></h2><p>前置任务已完成；等级、阵营、商人 LL 与声望请在游戏内确认</p></div>
-          <div class="prep-list">${readyFocus.map(prepCardHTML).join('')}</div>
-        </section>`
-      : (!trackedFocus.length ? `<section class="prep-section">
-          <div class="prep-section-head"><h2>${icon('target')}前置已满足 <span class="section-count">0</span></h2><p>前置任务已完成；等级、阵营、商人 LL 与声望请在游戏内确认</p></div>
-          <div class="prep-empty"><div class="prep-empty-copy"><strong>${esc(mapName(mapKey))}暂时没有可推进的任务</strong><span>可以检查任务清单里的前置任务，或先到任务清单标记进度。</span></div></div>
-        </section>` : '');
-    const lockedSection = lockedFocus.length ? `<details class="locked-details">
-      <summary><span class="locked-summary-main">${icon('lock')}<span>前置未齐，但本图有目标 <span class="section-count">${lockedFocus.length}</span></span></span>${icon('chevron', 'chevron')}</summary>
-      <div class="locked-list">${lockedFocus.map(lockedRowHTML).join('')}</div>
-    </details>` : '';
+    const trackedSection = focus.length ? `<section class="prep-section">
+      <div class="prep-section-head"><h2>${icon('pin')}本图已接取 <span class="section-count">${focus.length}</span></h2></div>
+      <div class="prep-list">${focus.map(prepCardHTML).join('')}</div>
+    </section>` : `<div class="prep-empty"><div class="prep-empty-copy"><strong>${esc(mapName(mapKey))}暂无已接取的战局内任务</strong><span>可切换地图、同步游戏日志，或到任务搜索查看任务详情。</span></div><button class="secondary-btn" type="button" data-tab="quests">任务搜索</button></div>`;
     const offmapSection = offmap.length ? `<details class="offmap-details">
       <summary>${icon('box')}战局外可办 <span class="section-count">${offmap.length}</span><span class="locked-summary-sub">交付 / 改装 / 出售</span>${icon('chevron', 'chevron')}</summary>
       <div class="offmap-list">${offmap.map(offmapRowHTML).join('')}</div>
@@ -1300,12 +1214,12 @@
       <div class="prep-head">
         <div class="prep-head-copy">
           <p class="eyebrow">RAID BRIEFING · ${MODE_LABELS[state.mode]}</p>
-          <div class="prep-title-line"><h1>${esc(mapName(mapKey))}</h1><span class="tag green">${focus.length} 项可推进</span>${trackedFocus.length ? `<span class="tag amber">${trackedFocus.length} 项已接取</span>` : ''}</div>
+          <div class="prep-title-line"><h1>${esc(mapName(mapKey))}</h1><span class="tag amber">${focus.length} 项已接取</span></div>
           <p class="lede">先看本趟需要带进图的钥匙和物品，再看下面这趟可以做的任务。点物品或钥匙可展开对应任务，点任务可查看详情和要求。</p>
         </div>
         <div class="prep-kpis">
-          <div class="kpi-card primary"><div class="kpi-label">${icon('target')}本图可推进</div><div class="kpi-value">${focus.length}<small>项</small></div><div class="kpi-sub">${readyFocus.length} 项前置已满足 · ${trackedFocus.length} 项已接取</div></div>
-          <div class="kpi-card"><div class="kpi-label">${icon('pin')}已接取</div><div class="kpi-value">${trackedFocus.length}<small>项</small></div><div class="kpi-sub">会一直留在重点区</div></div>
+          <div class="kpi-card primary"><div class="kpi-label">${icon('target')}本图已接取</div><div class="kpi-value">${focus.length}<small>项</small></div><div class="kpi-sub">战局内任务</div></div>
+          <div class="kpi-card"><div class="kpi-label">${icon('box')}战局外可办</div><div class="kpi-value">${offmap.length}<small>项</small></div><div class="kpi-sub">已接取的交付等任务</div></div>
           <div class="kpi-card"><div class="kpi-label">${icon('key')}需要钥匙</div><div class="kpi-value">${packModel.keyRows.length}<small>把</small></div><div class="kpi-sub">去重后按本图筛选</div></div>
           <div class="kpi-card"><div class="kpi-label">${icon('backpack')}待带进图</div><div class="kpi-value">${carryPending}<small>/ ${carryRows.length}</small></div><div class="kpi-sub">${carryRows.length ? '钥匙与带入物品' : '暂无额外携带'}</div></div>
         </div>
@@ -1314,15 +1228,13 @@
         ${prepCarryPanelHTML(packModel, mapKey, focus.length)}
         <div class="prep-tasks">
           ${trackedSection}
-          ${readySection}
-          ${lockedSection}
           ${offmapSection}
         </div>
         ${packExtraPanelHTML(packModel)}
       </div>`;
   }
   function getFocusTasks(mapKey = currentMap()) {
-    return (DATA.order[state.mode] || []).map(id => currentTasks()[id]).filter(t => t && !isDeferred(t.id) && (statusOf(t.id) === 'ready' || statusOf(t.id) === 'tracked') && taskAppliesToMap(t, mapKey));
+    return acceptedTasks().filter(t => taskAppliesToMap(t, mapKey));
   }
   function updatePackUIOnly() {
     if (state.tab !== 'prep') return;
@@ -1356,7 +1268,7 @@
     }
     if (!model.keyRows.length && !model.bringRows.length) lines.push('本图没有必须提前带进图的钥匙或物品。', '');
     lines.push(`本趟可做任务（${focus.length}）`);
-    focus.forEach(t => lines.push(`${isTracked(t.id) ? '● 已接取' : '○ 前置已满足'}  ${t.name}（${traderName(t.tr)}）`));
+    focus.forEach(t => lines.push(`● 已接取  ${t.name}（${traderName(t.tr)}）`));
     lines.push('');
     if (model.collectRows.length) {
       lines.push(`找到并带出 / 上交（${model.collectRows.length}）`);
@@ -2370,7 +2282,6 @@
     let gateTitle = '', gateDesc = '';
     if (st === 'done') { gateTitle = '已完成'; gateDesc = '这个任务已经从未完成列表移除。需要时可以在下方撤销完成标记。'; }
     else if (st === 'failed') { gateTitle = '已标记为失败'; gateDesc = '失败状态会用于判断“需要前置失败”的任务。你可以在下方撤销这个标记。'; }
-    else if (st === 'tracked' && !tracked) { gateTitle = '已加入本趟'; gateDesc = '收到接取日志或手动接取并追踪后，此任务会出现在进行中清单里。'; }
     else if (st === 'tracked') { gateTitle = gate.ok ? '已接取，进行中' : '已手动追踪，但前置尚未满足'; gateDesc = gate.ok ? '它已被你加入本趟准备；下面列出完整的目标、钥匙和携带物。' : '前置任务尚未满足；仍可在此查看目标、钥匙和携带物。'; }
     else if (st === 'ready') { gateTitle = '前置已满足'; gateDesc = '前置任务已完成。角色等级、阵营、商人 LL 与声望仍需在游戏内确认；接取后可以在当前地图推进。'; }
     else { gateTitle = '前置条件未满足'; gateDesc = '请先完成前置任务；如果已经接取，也可以手动追踪，让它出现在下图准备中。角色等级、阵营、商人等级与声望以游戏内为准。'; }
@@ -3364,16 +3275,16 @@
       }
     });
   }
-  function toggleTracked(id, planOnly) {
+  function toggleTracked(id) {
     if (!currentTasks()[id]) return;
     const st = statusOf(id);
     if (st === 'done' || st === 'failed') { showToast('已完成或已失败的任务不能加入本趟清单', { type: 'danger' }); return; }
-    if (isTracked(id) && (planOnly || state.tracked[state.mode][id] !== 'planned')) {
+    if (state.tracked[state.mode][id] === true) {
       delete state.tracked[state.mode][id];
-      showToast(`已移出本趟：${currentTasks()[id].name}`);
+      showToast(`已取消接取标记：${currentTasks()[id].name}`);
     } else {
-      state.tracked[state.mode][id] = planOnly ? 'planned' : true;
-      showToast(`已加入本趟：${currentTasks()[id].name}`, { type: 'success' });
+      state.tracked[state.mode][id] = true;
+      showToast(`已标记为已接取：${currentTasks()[id].name}`, { type: 'success' });
     }
     afterMutation();
   }
@@ -3425,8 +3336,8 @@
     }
     saveState(); updatePackUIOnly();
   }
-  function resetFilters(status = 'tracked') {
-    ui.filters = { status, trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false };
+  function resetFilters() {
+    ui.filters = { status: 'all', trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false };
     ui.limit = 40;
     syncFilterControls();
     renderTaskList();
@@ -3568,7 +3479,7 @@
   function mapTrackedTaskIdSet(map) {
     const ids = new Set();
     if (!map) return ids;
-    map.markers.forEach(m => { if (m.tid && mapTopCategory(m.c) === '任务相关' && statusOf(m.tid) === 'tracked' && !isDeferred(m.tid)) ids.add(String(m.tid)); });
+    map.markers.forEach(m => { if (m.tid && mapTopCategory(m.c) === '任务相关' && isAccepted(m.tid)) ids.add(String(m.tid)); });
     return ids;
   }
   function mapTopCategory(path) {
@@ -3715,7 +3626,7 @@
       const allTracked = Number(derived.trackedCount) || 0;
       message = allTracked > 0
       ? `当前任务筛选：当前模式已接取 ${allTracked} 个任务，但这张地图没有对应的“任务相关”标注。其他已勾选类型照常显示。`
-      : '当前任务筛选：当前模式还没有已接取的任务。请在任务清单切换到“全部任务”，再打开详情点“接取并追踪”。“任务相关”之外的已勾选类型照常显示。';
+      : '当前任务筛选：当前模式还没有已接取的任务。请在任务搜索里打开详情点“接取并追踪”。“任务相关”之外的已勾选类型照常显示。';
     } else if (taskMarkersShown === 0) {
       message = `当前任务筛选：已接取 ${taskCount} 个相关任务，但当前楼层、“任务相关”勾选或搜索条件下没有匹配标注。其他已勾选类型照常显示。`;
     } else {
@@ -4276,7 +4187,7 @@
       ui.raidFocus = true;
       if (resetSnapshot) syncPureMapWindow();
       ui.raidFocusMapKey = mapKey;
-      ui.raidFocusTaskIds = getFocusTasks(mapKey).filter(t => isTracked(t.id)).map(t => t.id);
+      ui.raidFocusTaskIds = getFocusTasks(mapKey).map(t => t.id);
       ui.raidExpandedTaskIds = [];
       // Entering / resuming positioning mode starts with the task list folded
       // into its left-edge tab. Click the tab to open it.
@@ -4450,7 +4361,7 @@
   }
   function raidDeferredRowHTML(t) {
     return `<label class="raid-deferred-item" title="取消勾选，移回任务列表并恢复地图标记">
-      <input type="checkbox" data-defer-toggle="${esc(t.id)}" checked aria-label="移回任务清单：${esc(t.name)}">
+      <input type="checkbox" data-defer-toggle="${esc(t.id)}" checked aria-label="取消暂不想做：${esc(t.name)}">
       <span class="raid-deferred-name">${esc(t.name)}</span>
     </label>`;
   }
@@ -4486,10 +4397,9 @@
     const doneCount = tasks.filter(t => isDone(t.id)).length;
     const map = ui.mapView ? WIKI_MAP_BY_ID[ui.mapView.mapId] : null;
     const floor = map && ui.mapView ? map.floors.find(f => f.key === ui.mapView.floorKey) : null;
-    const allFocusCount = getFocusTasks(mapKey).length;
     const listHtml = tasks.length
       ? tasks.map(t => raidTaskHTML(t, mapKey)).join('')
-      : `<div class="raid-task-empty">${icon('pin')}<span>本趟还没有重点任务。${allFocusCount ? `本图有 ${allFocusCount} 个可推进任务，` : ''}退出后在任务清单选择“全部任务”，点开任务，在详情里“接取并追踪”即可加入本趟。</span></div>`;
+      : `<div class="raid-task-empty">${icon('pin')}<span>本图暂无已接取任务。可在任务搜索里查看详情或手动补录。</span></div>`;
     host.innerHTML = `<div class="raid-task-head">
         <div class="raid-task-head-copy" data-window-drag title="按住拖动窗口">
           <strong>任务列表</strong>
@@ -4836,7 +4746,7 @@
         return;
       }
       const trackEl = e.target.closest('[data-track-id]');
-      if (trackEl) { toggleTracked(trackEl.dataset.trackId, !trackEl.closest('.drawer-action-row')); return; }
+      if (trackEl) { toggleTracked(trackEl.dataset.trackId); return; }
       if (e.target.closest('[data-drawer-done]')) { const id = ui.drawerId; if (id) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; toggleDone(id); } return; }
       if (e.target.closest('[data-drawer-fail]')) { const id = ui.drawerId; if (id) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; toggleFailed(id); } return; }
       if (e.target.closest('[data-drawer-fail]')) { return; }
@@ -4854,7 +4764,7 @@
       const modeBtn = e.target.closest('[data-mode]');
       if (modeBtn && modeBtn.closest('#mode-switch')) {
         if (state.mode !== modeBtn.dataset.mode) {
-          state.mode = modeBtn.dataset.mode; ui.filters.status = 'tracked'; syncFilterControls(); ui.limit = 40; ui.drawerId = null; ui.drawerStack = []; ui.drawerHidden = false;
+          state.mode = modeBtn.dataset.mode; ui.filters.status = 'all'; syncFilterControls(); ui.limit = 40; ui.drawerId = null; ui.drawerStack = []; ui.drawerHidden = false;
           saveState(); recompute(); renderAll();
         }
         return;
@@ -4862,6 +4772,7 @@
       const tabBtn = e.target.closest('[data-tab]');
       if (tabBtn) {
         state.tab = tabBtn.dataset.tab; saveState(); renderAll();
+        if (state.tab === 'quests') $('#search-input').focus({ preventScroll: true });
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
@@ -4871,9 +4782,9 @@
         if (key === 'all' || MAP_BY_KEY[key]) { state.maps[state.mode] = key; saveState(); recompute(); renderAll(); }
         return;
       }
-      if (e.target.closest('#brand-link')) { e.preventDefault(); state.tab = 'quests'; saveState(); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      if (e.target.closest('#brand-link')) { e.preventDefault(); state.tab = 'prep'; saveState(); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
       if (e.target.closest('#focus-mode-toggle')) { enterRaidFocusManually(); return; }
-      if (e.target.closest('#empty-clear-btn')) { resetFilters(ui.filters.status === 'tracked' && !derived.acceptedCount ? 'all' : 'tracked'); return; }
+      if (e.target.closest('#empty-clear-btn')) { resetFilters(); $('#search-input').focus(); return; }
       if (e.target.closest('#clear-filters-btn')) { resetFilters(); return; }
       const mobileFilterBtn = e.target.closest('#mobile-filter-btn');
       if (mobileFilterBtn) { openFiltersOnMobile(); return; }
@@ -4971,10 +4882,6 @@
       if (e.target.id === 'filter-items') { ui.filters.items = e.target.checked; ui.limit = 40; renderTaskList(); return; }
       if (e.target.id === 'filter-map') {
         ui.filters.mapOnly = e.target.checked;
-        if (ui.filters.mapOnly && !['all', 'incomplete', 'ready', 'tracked'].includes(ui.filters.status)) {
-          ui.filters.status = 'incomplete';
-          const stSel = $('#status-select'); if (stSel) stSel.value = 'incomplete';
-        }
         ui.limit = 40; renderTaskList(); return;
       }
       if (e.target.id === 'status-select') { ui.filters.status = e.target.value; ui.limit = 40; renderTaskList(); return; }
