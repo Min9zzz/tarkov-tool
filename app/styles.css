@@ -1580,7 +1580,10 @@ body.raid-focus .path-health-banner { display: none !important; }
 }
 
 /* Positioning mode: pure map. Everything except the map stage / filtered markers is hidden. */
-body.raid-focus.raid-map-only #map-viewport { left: 0; border-left: 0; }
+body.raid-focus.raid-map-only #map-viewport {
+  left: 0; border: 0; box-shadow: none; outline: none;
+  clip-path: circle(closest-side at 50% 50%);
+}
 /* rgb(1,2,3) is the window color key sent to the helper (COLORREF 0x00030201).
    The map SVG is transparent outside its polygon, so only the map and its
    filtered markers remain visible; the rest of the window becomes see-through. */

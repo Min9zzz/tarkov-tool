@@ -24,7 +24,7 @@
   const mapSvgTextCache = new Map();
   const HOTKEY_BINDINGS = {
     lock: { label: '鼠标锁定 / 解锁', description: '锁定后网页鼠标穿透、不会误点；用于在锁定与可操作之间切换。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' },
-    mapOnly: { label: '定位模式：切换纯地图', description: '进入定位模式后，按一次隐藏除地图与筛选后标记外的全部界面，并让地图外区域透明、只保留地图；再按一次恢复。只在定位模式下生效。', textKey: 'mapOnlyHotkey', modsKey: 'mapOnlyHotkeyModifiers', keyKey: 'mapOnlyHotkeyKey', okKey: 'mapOnlyHotkeyOk', defaultMods: 3, defaultVk: 77, defaultText: 'Ctrl+Alt+M' },
+    mapOnly: { label: '定位模式：切换专注模式', description: '在定位模式中按一次，只显示圆形地图和地图标记，圆外透明。再按一次恢复定位界面。', textKey: 'mapOnlyHotkey', modsKey: 'mapOnlyHotkeyModifiers', keyKey: 'mapOnlyHotkeyKey', okKey: 'mapOnlyHotkeyOk', defaultMods: 3, defaultVk: 77, defaultText: 'Ctrl+Alt+M' },
     stashPrice: { label: '关闭仓库标价', description: '隐藏当前所有仓库价格标签。再次使用游戏截图键可重新标价。', textKey: 'stashPriceHotkey', modsKey: 'stashPriceHotkeyModifiers', keyKey: 'stashPriceHotkeyKey', okKey: 'stashPriceHotkeyOk', defaultMods: 3, defaultVk: 80, defaultText: 'Ctrl+Alt+P' }
   };
   const HOTKEY_KEY_CHOICES = (() => {
@@ -97,8 +97,8 @@
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
         { title: '任务标记的跨层箭头', text: '当前地图会同时显示本层和其它楼层的任务标记。位于上层的任务标记只显示标志加白色上三角，位于下层的只显示标志加白色下三角，同层任务标记不显示三角。三角只有纯白实心三角这一种形状，没有黑底、圆框或阴影；跨层任务标志不显示文字标签，其它普通标注仍只显示当前层。' },
-        { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。定位模式会隐藏 Windows 标题栏和最小化 / 最大化 / 关闭按钮，可按住左侧“任务列表”标题或收起状态顶部的“拖动”把手移动窗口；点左侧“常规”或按 Esc 返回完整界面，标题栏会恢复。手动进入只切换界面，不会生成玩家位置。' },
-        { title: '纯地图快捷键', text: '定位模式下按全局快捷键（默认 Ctrl+Alt+M）会隐藏地图以外的全部界面，并去掉地图外的黑色底，只留下当前地图和筛选后的标记；地图轮廓以外的区域会透出后面的游戏画面。再按一次恢复普通定位界面。它不会退出定位模式，普通定位与纯地图都继续使用定位模式的透明度设置。快捷键可在“设置与进度 → 快捷键设置”修改。' }
+        { title: '手动切换定位模式', text: '不用等战局信号或截图，常规模式顶栏的“定位模式”按钮可随时进入精简界面：使用当前选择的地图，侧栏只列当前追踪任务。进入战局时会自动切换一次定位模式；之后你手动切回常规，本局即使再有新截图也不会强制切回，直到下一次进入战局才重新自动切换一次。普通定位保留 Windows 标题栏，专注模式隐藏标题栏，可按住左侧“任务列表”标题或收起状态顶部的“拖动”把手移动窗口；点左侧“常规”或按 Esc 返回完整界面，标题栏会恢复。手动进入只切换界面，不会生成玩家位置。' },
+        { title: '专注模式', text: '在定位模式中按 Ctrl+Alt+M，只保留圆形地图、玩家位置和筛选后的标记。标题栏、窗口按钮和地图控件全部隐藏，圆外透明。再按一次返回普通定位模式。可在设置与进度的快捷键设置中修改。' }
       ],
       tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度；顶栏“定位模式”可手动进入，左侧“常规”可随时返回。'
     },
@@ -132,7 +132,7 @@
         { title: '设置价格浮窗显示时间', text: '在“价格浮窗显示时间”输入 0.5–10 秒（步进 0.1），默认 1 秒；点“保存”立即生效并写入本机配置。“恢复默认 1 秒”可以一键还原。只在最终价格或错误结果出现后计时，“查询中”不计时。' },
         { title: '检查版本更新', text: '点“检查更新”。有新版本时可选择“GitHub 直接更新（官方线路）”或“镜像更新（无需科学上网）”，两种方式都会校验 SHA-256。点“暂不更新”只会跳过本次运行，下次启动仍会提醒，不会永久忽略该版本。' },
         { title: '自动识别或更改路径', text: '游戏截图目录和游戏日志目录各有“自动识别路径 / 更改路径”。启动时会自动检查两项目录；任一无效会弹出“启动路径检查”。自动识别或手动选择且两项都通过后，窗口自动关闭并恢复正常使用；仍有问题会继续提示。日志目录需包含 backend 与 push-notifications 日志。' },
-        { title: '改快捷键', text: '展开“快捷键设置”可以分别修改鼠标锁定 / 解锁（默认 Ctrl+Alt+L）和定位模式：切换纯地图（默认 Ctrl+Alt+M）两个全局快捷键。在“仓库标价”中可调整标签底色和关闭快捷键（默认 Ctrl+Alt+P）。各快捷键不能相同。游戏截图目录用于战局定位、清空截图与定时清理，游戏日志目录用于自动同步任务状态。' },
+        { title: '改快捷键', text: '展开“快捷键设置”可以分别修改鼠标锁定 / 解锁（默认 Ctrl+Alt+L）和定位模式：切换专注模式（默认 Ctrl+Alt+M）两个全局快捷键。在“仓库标价”中可调整标签底色和关闭快捷键（默认 Ctrl+Alt+P）。各快捷键不能相同。游戏截图目录用于战局定位、清空截图与定时清理，游戏日志目录用于自动同步任务状态。' },
         { title: '导出进度', text: '在“进度备份与迁移”点“导出进度”生成 JSON 备份，里面包含 PVP 和 PVE 两边的任务标记、携行勾选和日志同步记录。' },
         { title: '导入或清除进度', text: '换电脑时用“导入进度”恢复，导入会覆盖当前本机进度；“清除当前模式进度”只清除当前模式的任务状态和携行勾选，不会改动另一模式的进度。' }
       ],
@@ -1404,9 +1404,10 @@
   function syncFocusWindowOpacity() {
     if (!ui.helper) return;
     const active = !!ui.raidFocus;
-    if (!!ui.helper.windowOpacityActive === active) return;
+    if (!!ui.helper.windowOpacityActive === active && !(active && ui.focusFrameDirty)) return;
     if (ui.focusOpacitySyncPending === active) return;
     ui.focusOpacitySyncPending = active;
+    ui.focusFrameDirty = false;
     const horizontalFrame = Math.max(0, window.outerWidth - window.innerWidth);
     const titlebarHeight = Math.max(0, window.outerHeight - window.innerHeight - horizontalFrame / 2);
     const clipTop = Math.round(titlebarHeight * (window.devicePixelRatio || 1));
@@ -2649,7 +2650,7 @@
       <div class="hotkey-settings-body">
         ${renderHotkeyBindingHtml('lock')}
         ${renderHotkeyBindingHtml('mapOnly')}
-        <p class="field-hint">全局快捷键：至少选 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。各快捷键不能相同，保存后立即生效。纯地图快捷键仅在定位模式下生效。关闭仓库标价的快捷键可在下方「仓库标价」中修改。</p>
+        <p class="field-hint">全局快捷键：至少选 Ctrl、Alt 或 Win 之一，再搭配一个主键；F1–F12 可以单独使用。各快捷键不能相同，保存后立即生效。专注模式快捷键仅在定位模式下生效。关闭仓库标价的快捷键可在下方「仓库标价」中修改。</p>
       </div>
     </details>`;
   }
@@ -3915,8 +3916,13 @@
     const floor = map.floors.find(f => f.key === mv.floorKey) || map.floors[0];
     const vw = vp.clientWidth, vh = vp.clientHeight;
     if (!vw || !vh) return;
-    const scale = Math.min(vw / floor.w, vh / floor.h) * 0.97;
-    mv.scale = scale; mv.fitScale = scale;
+    // In focus mode fill the circle rather than letterboxing a wide floor.
+    const circle = ui.raidFocus && ui.raidMapOnly;
+    mv.fitScale = circle ? Math.min(vw, vh) / Math.min(floor.w, floor.h)
+      : Math.min(vw / floor.w, vh / floor.h) * 0.97;
+    // Floor images include transparent margins around the playable area.
+    const scale = mv.fitScale * (circle ? 1.85 : 1);
+    mv.scale = scale;
     mv.panX = (vw - floor.w * scale) / 2; mv.panY = (vh - floor.h * scale) / 2;
     mv.autoFit = true;
     applyMapTransform();
@@ -4309,6 +4315,12 @@
     if (!ui.raidFocus) return false;
     const next = typeof force === 'boolean' ? force : !ui.raidMapOnly;
     if (next === ui.raidMapOnly) return true;
+    const vp = $('#map-viewport'), mv = ui.mapView;
+    const center = vp && mv && mv.scale && !mv.autoFit ? {
+      x: (vp.clientWidth / 2 - mv.panX) / mv.scale,
+      y: (vp.clientHeight / 2 - mv.panY) / mv.scale,
+      scale: mv.scale
+    } : null;
     ui.raidMapOnly = next;
     syncPureMapWindow();
     if (next) {
@@ -4323,7 +4335,14 @@
     requestAnimationFrame(() => {
       if (ui.raidFocus && state.tab === 'maps' && ui.mapView) {
         fitMapToViewport();
-        if (next && ui.playerFix && playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
+        if (ui.playerFix && playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
+        else if (center && mv === ui.mapView && vp && vp.isConnected) {
+          mv.scale = center.scale;
+          mv.panX = vp.clientWidth / 2 - center.x * mv.scale;
+          mv.panY = vp.clientHeight / 2 - center.y * mv.scale;
+          mv.autoFit = false;
+          applyMapTransform();
+        }
       }
     });
     return true;
@@ -4802,6 +4821,7 @@
       if (state.tab !== 'maps' || !ui.mapView) return;
       clearTimeout(ui.mapResizeTimer);
       ui.mapResizeTimer = setTimeout(() => {
+        if (ui.raidFocus) { ui.focusFrameDirty = true; syncFocusWindowOpacity(); }
         if (state.tab === 'maps' && ui.mapView) {
           fitMapToViewport();
           if (playerFixOnCurrentView(ui.mapView)) focusMapOnPlayer();
