@@ -188,14 +188,18 @@
       tip: '底部工具栏只有在桌面助手已连接时显示。日志或截图路径异常时，可在启动路径检查里修复，也可到右上角“设置与进度”里用“自动识别路径 / 更改路径”处理。'
     },
     {
-      id: 'settings', nav: '显示、路径与更新', icon: 'shield',
-      title: '显示、路径与更新',
+      id: 'settings', nav: '关闭、路径与更新', icon: 'shield',
+      title: '窗口关闭方式、路径与更新',
       intro: '“设置与进度”窗口里可以改价格浮窗显示时间、快捷键、游戏截图目录、游戏日志目录、自动更新和进度备份。',
       gallery: [
-        { image: 'settings', alt: '设置中的快捷键、鼠标、仓库标价、价格浮窗、路径与更新入口', caption: '顶部开关控制维护结束提醒。示例路径仅供参考，请使用自己的游戏目录。' },
-        { image: 'backup', alt: '导出进度、导入进度和清除当前模式进度三个按钮', caption: '进度备份与迁移 · 导入前先导出当前进度。', after: 3 }
+        { image: 'settings', alt: '设置中的快捷键、鼠标、仓库标价、价格浮窗、路径与更新入口', caption: '上方可设置维护提醒和关闭方式。示例路径仅供参考，请使用自己的游戏目录。' },
+        { image: 'closechoice', alt: '首次关闭时选择最小化到系统托盘或直接退出', caption: '选择后自动记住。点取消或按 Esc 会留在当前窗口。', after: 1 },
+        { image: 'closemode', alt: '设置中的关闭窗口时选项', caption: '设置 → 关闭窗口时。选择“下次关闭时询问”可以重新选择。', after: 2 },
+        { image: 'backup', alt: '导出进度、导入进度和清除当前模式进度三个按钮', caption: '进度备份与迁移 · 导入前先导出当前进度。', after: 5 }
       ],
       steps: [
+        { title: '第一次点右上角 ×', text: '选择“最小化到系统托盘”可隐藏主窗口，保留当前页面并继续接收维护提醒。双击任务栏右下角的工具图标恢复窗口，找不到时先点托盘的上箭头。选择“直接退出”会关闭窗口并停止后台助手。' },
+        { title: '修改关闭方式', text: '在设置顶部找到“关闭窗口时”，选择新方式即可保存。无论当前设置如何，右键托盘图标选择“退出助手”都能彻底退出。' },
         { title: '设置价格浮窗显示时间', text: '在“价格浮窗显示时间”输入 0.5–10 秒（步进 0.1），默认 1 秒；点“保存”立即生效并写入本机配置。“恢复默认 1 秒”可以一键还原。只在最终价格或错误结果出现后计时，“查询中”不计时。' },
         { title: '检查版本更新', text: '点“检查更新”。有新版本时可选择“GitHub 直接更新（官方线路）”或“镜像更新（无需科学上网）”，两种方式都会校验 SHA-256。点“暂不更新”只会跳过本次运行，下次启动仍会提醒，不会永久忽略该版本。' },
         { title: '自动识别或更改路径', text: '游戏截图目录和游戏日志目录各有“自动识别路径 / 更改路径”。启动时会自动检查两项目录；任一无效会弹出“启动路径检查”。自动识别或手动选择且两项都通过后，窗口自动关闭并恢复正常使用；仍有问题会继续提示。日志目录需包含 backend 与 push-notifications 日志。' },
@@ -1514,6 +1518,9 @@
     return ({ 3600: '每 1 小时', 21600: '每 6 小时', 86400: '每 1 天', 259200: '每 3 天' })[value] || '每 1 小时';
   }
   function updateHelperUI() {
+    const closeSelect = $('[data-close-mode]');
+    if (closeSelect && !closeSelect.disabled && document.activeElement !== closeSelect && ui.helper?.closeMode &&
+        closeSelect.value !== ui.helper.closeMode) closeSelect.value = ui.helper.closeMode;
     syncBackgroundOpacityControls();
     syncFocusWindowOpacity();
     const wrap = $('#helper-controls');
@@ -2736,6 +2743,30 @@
     return (ui.helper?.mapMouseButtons || defaultMouse).split(',').map(Number);
   }
 
+  function renderCloseSetting() {
+    const mode = ui.helper?.closeMode || 'ask';
+    return `<label class="recovery-setting close-setting">
+      <span><strong>关闭窗口时</strong><small>最小化后双击右下角托盘图标可恢复。要彻底退出，右键托盘图标选择“退出助手”。</small></span>
+      <select aria-label="关闭窗口时" data-close-mode ${helperAvailable() ? '' : 'disabled'}>
+        ${[['ask','下次关闭时询问'],['tray','最小化到系统托盘'],['exit','直接退出']].map(([key,label]) =>
+          `<option value="${key}" ${key===mode?'selected':''}>${label}</option>`).join('')}
+      </select>
+    </label>`;
+  }
+  async function saveCloseSetting(select) {
+    select.disabled = true;
+    try {
+      const res = await fetch('/api/close-mode', {method:'POST', body:select.value});
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw Error();
+      ui.helper.closeMode = data.closeMode;
+      showToast('关闭偏好已保存', {type:'success'});
+    } catch {
+      select.value = ui.helper?.closeMode || 'ask';
+      showToast('保存失败，请检查桌面助手连接。', {type:'danger'});
+    } finally { select.disabled = false; }
+  }
+
   function renderRecoverySetting() {
     const on = ui.helper?.recoveryEnabled !== false;
     return `<label class="recovery-setting">
@@ -3176,6 +3207,7 @@
         </div>
           <div class="modal-body">
             ${renderRecoverySetting()}
+            ${renderCloseSetting()}
             ${hotkeySettingsHtml}
             ${renderMouseSettings()}
             ${renderStashSettingsHtml()}
@@ -4825,6 +4857,7 @@
     });
 
     document.addEventListener('change', e => {
+      if (e.target.matches('[data-close-mode]')) { saveCloseSetting(e.target); return; }
       if (e.target.matches('[data-recovery-toggle]')) { saveRecoverySetting(e.target); return; }
       if (e.target.matches('[data-map-button]')) { checkMouseForm(e.target.closest('[data-map-mouse]')); return; }
       const keyError = e.target.closest('[data-hotkey-binding]')?.querySelector('[data-hotkey-error]');

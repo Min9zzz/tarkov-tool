@@ -173,6 +173,8 @@ namespace TarkovQuestOpsHelper
         public int MapOnlyHotkeyKey = HotkeyWindow.DefaultMapOnlyKey;
         public uint StashHotkeyModifiers = HotkeyWindow.MOD_CONTROL | HotkeyWindow.MOD_ALT;
         public int StashHotkeyKey = 0x50;
+        public string CloseMode = "ask";
+        public static bool ValidCloseMode(string mode) { return mode == "ask" || mode == "tray" || mode == "exit"; }
         public bool RecoveryEnabled = true;
         public string MapMouseButtons = "1,0,0";
         public static bool ValidMapButtons(string value)
@@ -267,6 +269,7 @@ namespace TarkovQuestOpsHelper
                         int parsedKey;
                         if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedKey)) cfg.HotkeyKey = parsedKey;
                     }
+                    else if (key == "closemode" && HelperConfig.ValidCloseMode(val)) cfg.CloseMode = val;
                     else if (key == "recoveryenabled") cfg.RecoveryEnabled = val != "0";
                     else if (key == "mapmousebuttons" && HelperConfig.ValidMapButtons(val)) cfg.MapMouseButtons = val;
                     else if (key == "stashtradercolor" && HelperConfig.ValidColor(val)) cfg.StashTraderColor = val;
@@ -387,6 +390,7 @@ namespace TarkovQuestOpsHelper
                 sb.AppendLine("hotkeyKey=" + cfg.HotkeyKey.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("stashHotkeyModifiers=" + cfg.StashHotkeyModifiers);
                 sb.AppendLine("stashHotkeyKey=" + cfg.StashHotkeyKey);
+                sb.AppendLine("closeMode=" + cfg.CloseMode);
                 sb.AppendLine("recoveryEnabled=" + (cfg.RecoveryEnabled ? "1" : "0"));
                 sb.AppendLine("mapMouseButtons=" + cfg.MapMouseButtons);
                 sb.AppendLine("stashTraderColor=" + cfg.StashTraderColor);
@@ -1104,6 +1108,102 @@ namespace TarkovQuestOpsHelper
         }
     }
 
+    internal sealed class BoardHandle : IWin32Window
+    {
+        public IntPtr Handle { get; private set; }
+        public BoardHandle(IntPtr hwnd) { Handle = hwnd; }
+    }
+
+    // The board is a separate Edge/Chrome app window. Give its caption an
+    // owned close button so a tray close can keep the actual page alive.
+    internal sealed class BoardCloseButton : Form
+    {
+        private bool hover;
+        public BoardCloseButton()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            DoubleBuffered = true;
+            AutoScaleMode = AutoScaleMode.None;
+            AccessibleName = "关闭塔科夫工具";
+            AccessibleRole = AccessibleRole.PushButton;
+            BackColor = Color.FromArgb(16, 18, 19);
+        }
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams
+        {
+            get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x08000080; return cp; }
+        }
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(hover ? Color.FromArgb(196,43,28) : BackColor);
+            float x = ClientSize.Width / 2f, y = ClientSize.Height / 2f;
+            float d = Math.Max(4, ClientSize.Width / 10f);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (Pen p = new Pen(Color.White, Math.Max(1, d / 4)))
+            {
+                e.Graphics.DrawLine(p, x-d,y-d,x+d,y+d);
+                e.Graphics.DrawLine(p, x-d,y+d,x+d,y-d);
+            }
+        }
+    }
+
+    internal sealed class CloseChoice : Form
+    {
+        internal string Choice = "ask";
+        private readonly Font titleFont = new Font("Microsoft YaHei UI",19,FontStyle.Bold,GraphicsUnit.Pixel);
+        private readonly Font bodyFont = new Font("Microsoft YaHei UI",13,GraphicsUnit.Pixel);
+        public CloseChoice(Rectangle area)
+        {
+            Text = "关闭塔科夫工具";
+            ShowInTaskbar = false;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            TopMost = true;
+            AutoScaleMode = AutoScaleMode.None;
+            ClientSize = new Size(422, 244);
+            Location = new Point(area.Left + (area.Width-Width)/2, area.Top + (area.Height-Height)/2);
+            BackColor = Color.FromArgb(20,26,29);
+            ForeColor = Color.FromArgb(234,235,225);
+            Font = bodyFont;
+            Controls.Add(new Label { Text="关闭窗口后怎么做？", Font=titleFont, AutoSize=true, Location=new Point(19,17) });
+            Controls.Add(new Label { Text="将记住本次选择。可在“设置 → 关闭窗口时”中修改。", AutoSize=true, ForeColor=Color.Silver, Location=new Point(20,52) });
+            AddOption("tray", "最小化到系统托盘", "保留当前页面，继续接收提醒", 84);
+            AddOption("exit", "直接退出", "关闭窗口并停止后台助手", 142);
+            var cancel = new Button { Text="取消", Bounds=new Rectangle(321,202,80,31), FlatStyle=FlatStyle.Flat, DialogResult=DialogResult.Cancel, Cursor=Cursors.Hand };
+            cancel.FlatAppearance.BorderSize=0;
+            Controls.Add(cancel);
+            CancelButton=cancel;
+        }
+        private void AddOption(string mode,string label,string note,int y)
+        {
+            var btn=new Button { Name=mode, Text=label, AccessibleDescription=note, FlatStyle=FlatStyle.Flat, Cursor=Cursors.Hand,
+                TextAlign=ContentAlignment.MiddleLeft, Padding=new Padding(9,0,0,0), Bounds=new Rectangle(20,y,382,48),
+                ForeColor=mode=="tray"?Color.FromArgb(251,196,96):ForeColor, BackColor=Color.FromArgb(31,39,42) };
+            btn.FlatAppearance.BorderColor=Color.FromArgb(71,82,83);
+            btn.FlatAppearance.MouseOverBackColor=Color.FromArgb(49,59,60);
+            btn.Paint+=delegate(object sender, PaintEventArgs e) {
+                TextRenderer.DrawText(e.Graphics,note,bodyFont,new Rectangle(145,0,225,48),Color.FromArgb(192,201,200),
+                    TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+            };
+            btn.Click+=delegate { Choice=mode; DialogResult=DialogResult.OK; };
+            Controls.Add(btn);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using(var p=new Pen(Color.FromArgb(79,88,88))) e.Graphics.DrawRectangle(p,0,0,Width-1,Height-1);
+        }
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing) { titleFont.Dispose(); bodyFont.Dispose(); }
+        }
+    }
+
     internal class HelperContext : ApplicationContext
     {
         private readonly bool _noBrowser;
@@ -1733,6 +1833,7 @@ namespace TarkovQuestOpsHelper
             SetupHotkey();
 
             if (!_noTray) SetupTray();
+            if (!_noTray && !_noBrowser) StartCaption();
 
             _timer = new Timer();
             _timer.Interval = 500;
@@ -1760,6 +1861,116 @@ namespace TarkovQuestOpsHelper
                 catch { }
             }
             return true;
+        }
+
+        private BoardCloseButton _closeButton;
+        private Timer _captionTimer;
+        private IntPtr _boardWindow;
+        private bool _choosingClose;
+        private CloseChoice _choiceDialog;
+        public string CloseMode { get { return _config.CloseMode; } }
+        public bool SaveCloseMode(string mode)
+        {
+            if (!HelperConfig.ValidCloseMode(mode)) return false;
+            if (_ui.InvokeRequired) return (bool)_ui.Invoke(new Func<string,bool>(SaveCloseMode),mode);
+            string old = _config.CloseMode;
+            _config.CloseMode = mode;
+            if (ConfigStore.Save(_config)) return true;
+            _config.CloseMode = old;
+            return false;
+        }
+        public void RequestShow()
+        {
+            if (!_exiting && !_ui.IsDisposed) _ui.BeginInvoke((Action)ShowOverlay);
+        }
+        private void StartCaption()
+        {
+            _captionTimer = new Timer { Interval = 65 };
+            _captionTimer.Tick += delegate {
+                try { SyncCaption(); }
+                catch (InvalidOperationException) { ClearCaption(); }
+                catch (System.ComponentModel.Win32Exception) { ClearCaption(); }
+            };
+            _captionTimer.Start();
+        }
+        private void ClearCaption()
+        {
+            if (_closeButton != null) { _closeButton.Dispose(); _closeButton = null; }
+        }
+        private static bool IsBoard(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+            var name = new StringBuilder(128);
+            GetClassName(hwnd, name, name.Capacity);
+            if (name.ToString() != "Chrome_WidgetWin_1") return false;
+            GetWindowText(hwnd, name, name.Capacity);
+            return name.ToString().Trim() == "塔科夫工具";
+        }
+        private void SyncCaption()
+        {
+            if (_exiting || _choosingClose) return;
+            IntPtr hwnd = _boardWindow;
+            if (!IsBoard(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd) || _locked || _pureMapMode)
+            {
+                if (_closeButton != null && !_closeButton.IsDisposed && _closeButton.Visible) _closeButton.Hide();
+                return;
+            }
+            RECT client;
+            POINT origin = new POINT();
+            if (!GetClientRect(hwnd,out client) || !ClientToScreen(hwnd,ref origin)) return;
+            int dpi = 96;
+            try { dpi = Math.Max(96,(int)GetDpiForWindow(_ui.Handle)); } catch (EntryPointNotFoundException) {}
+            int width = 46*dpi/96, height = 30*dpi/96;
+            Rectangle bounds = new Rectangle(origin.X + client.Right - width, origin.Y + (IsZoomed(hwnd)?0:1), width, height);
+            if (_closeButton == null || _closeButton.IsDisposed)
+            {
+                _closeButton = new BoardCloseButton();
+                _closeButton.MouseClick += delegate(object sender, MouseEventArgs e) {
+                    if (e.Button == MouseButtons.Left && !_locked && !_pureMapMode && IsBoard(hwnd))
+                        _ui.BeginInvoke((Action)delegate { CloseBoard(hwnd); });
+                };
+            }
+            if (_closeButton.Bounds != bounds) _closeButton.Bounds = bounds;
+            double opacity = _focusOpacityActive ? _windowOpacity/100.0 : 1.0;
+            if (Math.Abs(_closeButton.Opacity-opacity) > .005) _closeButton.Opacity = opacity;
+            if (!_closeButton.Visible) _closeButton.Show(new BoardHandle(hwnd));
+        }
+        [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        private void CloseBoard(IntPtr hwnd)
+        {
+            if (_choosingClose || _exiting) return;
+            _choosingClose = true;
+            try
+            {
+                bool present = IsBoard(hwnd);
+                string mode = CloseMode;
+                if (mode == "ask")
+                {
+                    Rectangle work = present ? Screen.FromHandle(hwnd).WorkingArea : Screen.PrimaryScreen.WorkingArea;
+                    using (var dialog = new CloseChoice(work))
+                    {
+                        _choiceDialog = dialog;
+                        var result = present ? dialog.ShowDialog(new BoardHandle(hwnd)) : dialog.ShowDialog();
+                        _choiceDialog = null;
+                        if (_exiting) return;
+                        if (result != DialogResult.OK) { if (!IsBoard(hwnd)) ShowOverlay(); return; }
+                        mode = dialog.Choice;
+                        if (!SaveCloseMode(mode))
+                        {
+                            MessageBox.Show("未能保存关闭偏好，下次关闭时会再次询问。","塔科夫工具");
+                        }
+                    }
+                }
+                if (mode == "exit") { ExitApplication(); return; }
+                if (IsBoard(hwnd))
+                {
+                    CaptureWindowGeometry(hwnd);
+                    if (_closeButton != null && !_closeButton.IsDisposed) _closeButton.Hide();
+                    ShowWindow(hwnd,SW_HIDE);
+                }
+            }
+            finally { _choiceDialog = null; _choosingClose = false; }
         }
 
         private void SetupTray()
@@ -2098,6 +2309,23 @@ namespace TarkovQuestOpsHelper
             // Keep observing even when Chromium throttles background pages.
             CheckRecovery(BsgServerStatus.Poll());
             IntPtr found = FindOverlayWindow();
+            if (_captionTimer != null && !_exiting)
+            {
+                // Track the HWND across minimize/hide. Only a destroyed window
+                // counts as a close when Windows bypasses the caption button.
+                if (IsBoard(found) && found != _boardWindow)
+                {
+                    ClearCaption();
+                    _boardWindow = found;
+                }
+                else if (_boardWindow != IntPtr.Zero && !IsWindow(_boardWindow))
+                {
+                    ClearCaption();
+                    _boardWindow = IntPtr.Zero;
+                    if (!_choosingClose && found == IntPtr.Zero) CloseBoard(IntPtr.Zero);
+                    if (_exiting) return;
+                }
+            }
             lock (_sync)
             {
                 if (found != _targetHwnd)
@@ -2784,7 +3012,9 @@ namespace TarkovQuestOpsHelper
 
         private void ShowOverlay()
         {
-            IntPtr hwnd = FindOverlayWindow();
+            if (_exiting) return;
+            if (_choiceDialog != null) { _choiceDialog.Activate(); return; }
+            IntPtr hwnd = IsBoard(_boardWindow) ? _boardWindow : FindOverlayWindow();
             if (hwnd == IntPtr.Zero)
             {
                 LaunchBrowser();
@@ -2794,7 +3024,7 @@ namespace TarkovQuestOpsHelper
             string err;
             if (Locked) UnlockOverlay(out err);
             SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-            ShowWindow(hwnd, SW_RESTORE);
+            ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : 5);
             SetForegroundWindow(hwnd);
         }
 
@@ -3956,6 +4186,9 @@ namespace TarkovQuestOpsHelper
         {
             if (_exiting) return;
             _exiting = true;
+            if (_captionTimer != null) _captionTimer.Stop();
+            if (_choiceDialog != null) _choiceDialog.Close();
+            ClearCaption();
             try
             {
                 if (_locked)
@@ -3967,7 +4200,7 @@ namespace TarkovQuestOpsHelper
                 }
                 else
                 {
-                    IntPtr h = FindOverlayWindow();
+                    IntPtr h = IsBoard(_boardWindow) ? _boardWindow : FindOverlayWindow();
                     if (h != IntPtr.Zero && IsWindow(h)) PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
                 }
             }
@@ -4033,6 +4266,7 @@ namespace TarkovQuestOpsHelper
         {
             if (disposing)
             {
+                try { if (_captionTimer != null) _captionTimer.Dispose(); ClearCaption(); } catch { }
                 try { if (_recoveryPopup != null) _recoveryPopup.Close(); } catch { }
                 try { UpdateService.InstallReady -= OnUpdateInstallReady; } catch { }
                 try { ApplyPositioningWindowChrome(_targetHwnd, false); } catch { }
@@ -4069,7 +4303,7 @@ namespace TarkovQuestOpsHelper
                 StringBuilder title = new StringBuilder(512);
                 GetWindowText(h, title, title.Capacity);
                 string t = title.ToString();
-                if (t.IndexOf("塔科夫工具", StringComparison.Ordinal) < 0) return true;
+                if (t.Trim() != "塔科夫工具") return true;
                 bool helperTitle = t.IndexOf("塔科夫工具", StringComparison.Ordinal) >= 0;
                 bool topmost = (GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64() & WS_EX_TOPMOST) != 0;
                 RECT r;
@@ -4382,6 +4616,21 @@ namespace TarkovQuestOpsHelper
             {
                 string status = GetStatus(port);
                 if (string.IsNullOrEmpty(status) || status.IndexOf("\"helper\":true", StringComparison.Ordinal) < 0) continue;
+                if (status.Contains("\"closeMode\""))
+                {
+                    try
+                    {
+                        string origin = "http://127.0.0.1:" + port;
+                        var req = (HttpWebRequest)WebRequest.Create(origin + "/api/show-board");
+                        req.Proxy = null;
+                        req.Timeout = 1500;
+                        req.Method = "POST";
+                        req.Headers["Origin"] = origin;
+                        req.ContentLength = 0;
+                        using (var response = req.GetResponse()) return true;
+                    }
+                    catch { }
+                }
                 bool targetFound = status.IndexOf("\"targetFound\":true", StringComparison.Ordinal) >= 0;
                 if (targetFound && BrowserLauncher.ActivateExistingWindow()) return true;
                 string launchError;
@@ -4741,6 +4990,7 @@ namespace TarkovQuestOpsHelper
                         Dictionary<string, object> st = new Dictionary<string, object>();
                         st["helper"] = true;
                     st["version"] = UpdateService.CurrentVersion;
+                        st["closeMode"] = _ctx.CloseMode;
                         st["recoveryEnabled"] = _ctx.RecoveryEnabled;
                         st["bsgStatus"] = BsgServerStatus.Snapshot();
                         st["port"] = Port;
@@ -5129,6 +5379,22 @@ namespace TarkovQuestOpsHelper
                         string error;
                         bool ok = _ctx.UnlockOverlay(out error);
                         SendJson(stream, 200, new Dictionary<string, object> { { "ok", ok }, { "locked", _ctx.Locked } });
+                        return;
+                    }
+                    if (path == "/api/show-board" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new { ok = false }); return; }
+                        _ctx.RequestShow();
+                        SendJson(stream, 200, new { ok = true });
+                        return;
+                    }
+                    if (path == "/api/close-mode" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new { ok = false }); return; }
+                        string mode = Encoding.UTF8.GetString(body ?? new byte[0]);
+                        if (!HelperConfig.ValidCloseMode(mode)) { SendJson(stream, 400, new { ok = false }); return; }
+                        bool saved = _ctx.SaveCloseMode(mode);
+                        SendJson(stream, saved ? 200 : 500, new { ok = saved, closeMode = _ctx.CloseMode });
                         return;
                     }
                     if (path == "/api/recovery-alert" && method == "POST")

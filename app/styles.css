@@ -1675,3 +1675,6 @@ body.raid-focus #map-viewport[style*="resize"] [data-map-marker] { cursor:inheri
 .recovery-setting input:checked + .recovery-switch::after { background:#1b291a; transform:translateX(18px); }
 .recovery-setting input:focus-visible + .recovery-switch { outline:2px solid var(--amber); outline-offset:3px; }
 .recovery-setting input:disabled + .recovery-switch { opacity:.55; }
+
+.close-setting select { flex:none; min-width:154px; width:auto; padding:6px 9px; border:1px solid var(--line-strong); color:var(--text); background:#171e21; border-radius:6px; }
+@media (max-width: 560px) { .close-setting { align-items:stretch; flex-direction:column; gap:8px; } }
