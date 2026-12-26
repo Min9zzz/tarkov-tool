@@ -81,7 +81,7 @@ namespace TarkovQuestOpsHelper
                     if (!ExistingInstanceHelper.TryActivate(out activateError))
                     {
                         HelperLog.Write("Existing instance activation failed: " + (activateError ?? ""));
-                        MessageBox.Show(activateError ?? "助手已经在运行，但无法打开任务板窗口。请查看系统托盘里的“显示 / 置顶任务板”。", "塔科夫工具", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show(activateError ?? "助手已经在运行，但无法打开任务板窗口。请查看系统托盘里的“显示任务板”。", "塔科夫工具", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                     return;
                 }
@@ -166,7 +166,6 @@ namespace TarkovQuestOpsHelper
     {
         public bool ReadLogs = true;
         public string LogsPath = "";
-        public bool KeepTopmost = true;
         public uint HotkeyModifiers = HotkeyWindow.DefaultModifiers;
         public int HotkeyKey = HotkeyWindow.DefaultKey;
         public uint MapOnlyHotkeyModifiers = HotkeyWindow.DefaultMapOnlyModifiers;
@@ -258,7 +257,6 @@ namespace TarkovQuestOpsHelper
                     string val = line.Substring(i + 1).Trim();
                     if (key == "logsPath".ToLowerInvariant()) cfg.LogsPath = val;
                     else if (key == "readLogs".ToLowerInvariant()) cfg.ReadLogs = val == "1" || val.Equals("true", StringComparison.OrdinalIgnoreCase);
-                    else if (key == "keepTopmost".ToLowerInvariant()) cfg.KeepTopmost = !(val == "0" || val.Equals("false", StringComparison.OrdinalIgnoreCase));
                     else if (key == "hotkeymodifiers")
                     {
                         uint parsedMods;
@@ -385,7 +383,6 @@ namespace TarkovQuestOpsHelper
                 Directory.CreateDirectory(Dir);
                 StringBuilder sb = new StringBuilder();
                 sb.AppendLine("readLogs=" + (cfg.ReadLogs ? "1" : "0"));
-                sb.AppendLine("keepTopmost=" + (cfg.KeepTopmost ? "1" : "0"));
                 sb.AppendLine("hotkeyModifiers=" + cfg.HotkeyModifiers.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("hotkeyKey=" + cfg.HotkeyKey.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("stashHotkeyModifiers=" + cfg.StashHotkeyModifiers);
@@ -1338,7 +1335,6 @@ namespace TarkovQuestOpsHelper
         private ToolStripMenuItem _miShow;
         private ToolStripMenuItem _miLock;
         private ToolStripMenuItem _miReadLogs;
-        private ToolStripMenuItem _miKeepTop;
         private ToolStripMenuItem _miSelectLogs;
         private HotkeyWindow _hotkey;
         private HotkeyWindow _mapOnlyHotkey;
@@ -1351,7 +1347,6 @@ namespace TarkovQuestOpsHelper
         private IntPtr _lockedHwnd = IntPtr.Zero;
         private IntPtr _originalExStyle = IntPtr.Zero;
         private bool _locked;
-        private bool _keepTopmost = true;
         private bool _hotkeyOk;
         private bool _mapOnlyHotkeyOk;
         private bool _compactWindow = false;
@@ -1898,7 +1893,6 @@ namespace TarkovQuestOpsHelper
         public bool Start()
         {
             _config = ConfigStore.Load();
-            _keepTopmost = _config.KeepTopmost;
             _windowOpacity = Math.Max(20, Math.Min(100, _config.WindowOpacity));
             UpdateService.InstallReady -= OnUpdateInstallReady;
             UpdateService.InstallReady += OnUpdateInstallReady;
@@ -2093,16 +2087,13 @@ namespace TarkovQuestOpsHelper
         private void SetupTray()
         {
             _menu = new ContextMenuStrip();
-            _miShow = new ToolStripMenuItem("显示 / 置顶任务板");
+            _miShow = new ToolStripMenuItem("显示任务板");
             _miShow.Click += delegate { ShowOverlay(); };
             _miLock = new ToolStripMenuItem("锁定鼠标 (" + HotkeyText + ")");
             _miLock.Click += delegate { ToggleLockFromUi(); };
             _miReadLogs = new ToolStripMenuItem("读取游戏日志 - 自动同步");
             _miReadLogs.Checked = _config.ReadLogs;
             _miReadLogs.Click += delegate { ToggleReadLogsFromUi(); };
-            _miKeepTop = new ToolStripMenuItem("保持置顶");
-            _miKeepTop.Checked = _keepTopmost;
-            _miKeepTop.Click += delegate { ToggleKeepTopmost(); };
             _miSelectLogs = new ToolStripMenuItem("选择游戏日志目录...");
             _miSelectLogs.Click += delegate { SelectLogsFolderFromUi(); };
             ToolStripMenuItem miExit = new ToolStripMenuItem("退出助手");
@@ -2111,7 +2102,6 @@ namespace TarkovQuestOpsHelper
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(_miLock);
             _menu.Items.Add(_miReadLogs);
-            _menu.Items.Add(_miKeepTop);
             _menu.Items.Add(_miSelectLogs);
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(miExit);
@@ -2352,7 +2342,6 @@ namespace TarkovQuestOpsHelper
 
         public bool TargetFound { get { lock (_sync) { return _targetHwnd != IntPtr.Zero; } } }
         public bool Locked { get { lock (_sync) { return _locked; } } }
-        public bool KeepTopmost { get { lock (_sync) { return _keepTopmost; } } }
         public int WindowOpacity { get { lock (_sync) { return _windowOpacity; } } }
         public bool WindowOpacityActive { get { lock (_sync) { return _focusOpacityActive; } } }
         public bool PureMapMode { get { lock (_sync) { return _pureMapMode; } } }
@@ -2446,30 +2435,22 @@ namespace TarkovQuestOpsHelper
             }
             lock (_sync)
             {
+                if (_locked && _lockedHwnd != found)
+                {
+                    // A hidden or minimized board may return with the same HWND.
+                    ReleaseMouseLock();
+                    UpdateTrayTextOnUi();
+                }
                 if (found != _targetHwnd)
                 {
                     _targetHwnd = found;
-                    if (_locked)
-                    {
-                        _locked = false;
-                        _lockedHwnd = IntPtr.Zero;
-                        _originalExStyle = IntPtr.Zero;
-                    }
-                    UpdateTrayTextOnUi();
-                }
-                else if (_locked && _lockedHwnd != found)
-                {
-                    _locked = false;
-                    _lockedHwnd = IntPtr.Zero;
-                    _originalExStyle = IntPtr.Zero;
                     UpdateTrayTextOnUi();
                 }
                 if (found != IntPtr.Zero)
                 {
-                    if (_keepTopmost)
-                    {
+                    // Avoid changing the stacking order of ordinary windows.
+                    if (_locked && (GetWindowLongPtr(found, GWL_EXSTYLE).ToInt64() & WS_EX_TOPMOST) == 0)
                         SetWindowPos(found, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                    }
                     // Keep the normal positioning titlebar. Hide it only while
                     // the pure-map (Ctrl+Alt+M) mode is actually active.
                     ApplyPositioningWindowChrome(found, _focusOpacityActive && _pureMapMode);
@@ -2690,7 +2671,6 @@ namespace TarkovQuestOpsHelper
                     {
                         if (_miLock != null) _miLock.Text = (_locked ? "解锁鼠标 (" : "锁定鼠标 (") + HotkeyText + (_hotkeyOk ? ")" : "，未注册)");
                         if (_miReadLogs != null) _miReadLogs.Checked = _watcher.ReadLogs;
-                        if (_miKeepTop != null) _miKeepTop.Checked = _keepTopmost;
                     }
                     catch { }
                 }));
@@ -2954,16 +2934,22 @@ namespace TarkovQuestOpsHelper
             {
                 if (_targetHwnd == IntPtr.Zero) _targetHwnd = FindOverlayWindow();
                 hwnd = _targetHwnd;
-                if (hwnd == IntPtr.Zero) { error = "没有找到任务板窗口，请先点托盘菜单“显示 / 置顶任务板”。"; return false; }
+                if (hwnd == IntPtr.Zero) { error = "没有找到任务板窗口，请先点托盘菜单“显示任务板”。"; return false; }
                 if (!_locked)
                 {
                     long ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
-                    _originalExStyle = new IntPtr(ex);
+                    _originalExStyle = new IntPtr(ex & ~WS_EX_TOPMOST);
                     _lockedHwnd = hwnd;
                     _locked = true;
                     SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(ex | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE));
                     ApplyLayeredAttributesLocked(hwnd);
-                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                    if (!SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED)
+                        || (GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64() & WS_EX_TRANSPARENT) == 0)
+                    {
+                        ReleaseMouseLock();
+                        error = "窗口未能置顶或启用鼠标穿透，已取消锁定。";
+                        return false;
+                    }
                 }
             }
             if (!_noGameFocus) FocusGame();
@@ -2972,30 +2958,24 @@ namespace TarkovQuestOpsHelper
             return true;
         }
 
-        public bool UnlockOverlay(out string error)
+        // Caller holds _sync. Restore the original style even when it was zero.
+        private void ReleaseMouseLock()
         {
-            IntPtr hwnd = IntPtr.Zero;
-            lock (_sync)
-            {
-                if (_lockedHwnd != IntPtr.Zero)
-                {
-                    hwnd = _lockedHwnd;
-                    if (_originalExStyle != IntPtr.Zero && IsWindow(hwnd))
-                    {
-                        SetWindowLongPtr(hwnd, GWL_EXSTYLE, _originalExStyle);
-                        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-                    }
-                }
-                _locked = false;
-                _lockedHwnd = IntPtr.Zero;
-                _originalExStyle = IntPtr.Zero;
-                if (hwnd != IntPtr.Zero && IsWindow(hwnd)) ApplyWindowOpacityLocked(hwnd);
-            }
+            IntPtr hwnd = _lockedHwnd;
+            _locked = false;
+            _lockedHwnd = IntPtr.Zero;
             if (hwnd != IntPtr.Zero && IsWindow(hwnd))
             {
-                try { ShowWindow(hwnd, SW_RESTORE); } catch { }
-                try { SetForegroundWindow(hwnd); } catch { }
+                SetWindowLongPtr(hwnd, GWL_EXSTYLE, _originalExStyle);
+                SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                ApplyWindowOpacityLocked(hwnd);
             }
+            _originalExStyle = IntPtr.Zero;
+        }
+
+        public bool UnlockOverlay(out string error)
+        {
+            lock (_sync) { ReleaseMouseLock(); }
             UpdateTrayTextOnUi();
             error = null;
             return true;
@@ -3142,7 +3122,7 @@ namespace TarkovQuestOpsHelper
             lock (_sync) { _targetHwnd = hwnd; }
             string err;
             if (Locked) UnlockOverlay(out err);
-            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE);
             ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : 5);
             SetForegroundWindow(hwnd);
         }
@@ -4269,25 +4249,6 @@ namespace TarkovQuestOpsHelper
             SetReadLogs(!_watcher.ReadLogs);
         }
 
-        private void ToggleKeepTopmost()
-        {
-            lock (_sync)
-            {
-                _keepTopmost = !_keepTopmost;
-                _config.KeepTopmost = _keepTopmost;
-                ConfigStore.Save(_config);
-                if (!_keepTopmost && _targetHwnd != IntPtr.Zero)
-                {
-                    SetWindowPos(_targetHwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                }
-                else if (_keepTopmost && _targetHwnd != IntPtr.Zero)
-                {
-                    SetWindowPos(_targetHwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                }
-                UpdateTrayTextOnUi();
-            }
-        }
-
         public void SelectLogsFolderFromHttp()
         {
             // Called from HTTP worker thread; UI dialog must run on UI thread.
@@ -4385,6 +4346,7 @@ namespace TarkovQuestOpsHelper
         {
             if (disposing)
             {
+                try { lock (_sync) { if (_locked) ReleaseMouseLock(); } } catch { }
                 try { if (_captionTimer != null) _captionTimer.Dispose(); ClearCaption(); } catch { }
                 try { if (_recoveryPopup != null) _recoveryPopup.Close(); } catch { }
                 try { UpdateService.InstallReady -= OnUpdateInstallReady; } catch { }
@@ -4580,11 +4542,6 @@ namespace TarkovQuestOpsHelper
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
         private const int SW_SHOW = 5;
         private const int SW_RESTORE = 9;
-        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
-        private const uint SWP_NOMOVE = 0x0002;
-        private const uint SWP_NOSIZE = 0x0001;
-        private const uint SWP_NOACTIVATE = 0x0010;
-        private const uint SWP_SHOWWINDOW = 0x0040;
 
         public static bool Launch(int port, out string error)
         {
@@ -4706,7 +4663,6 @@ namespace TarkovQuestOpsHelper
             }, IntPtr.Zero);
             if (best == IntPtr.Zero) return false;
             if (IsIconic(best)) ShowWindow(best, SW_RESTORE);
-            SetWindowPos(best, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             ShowWindow(best, SW_SHOW);
             SetForegroundWindow(best);
             return true;
@@ -4718,7 +4674,6 @@ namespace TarkovQuestOpsHelper
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-        [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
 
@@ -4764,7 +4719,7 @@ namespace TarkovQuestOpsHelper
                 error = launchError;
                 return false;
             }
-            error = "助手已经在运行，但没有找到任务板服务。请从系统托盘的“显示 / 置顶任务板”重新打开窗口。";
+            error = "助手已经在运行，但没有找到任务板服务。请从系统托盘的“显示任务板”重新打开窗口。";
             return false;
         }
 
@@ -5132,7 +5087,7 @@ namespace TarkovQuestOpsHelper
                         st["mapOnlyHotkeySequence"] = _ctx.MapOnlyHotkeySequence;
                         st["compactWindow"] = _ctx.CompactWindow;
                         st["liveMap"] = _ctx.GetLiveMapStatus();
-                        st["keepTopmost"] = _ctx.KeepTopmost;
+                        st["keepTopmost"] = _ctx.Locked;
                         st["windowOpacity"] = _ctx.WindowOpacity;
                     st["windowOpacityActive"] = _ctx.WindowOpacityActive;
                     st["pureMapMode"] = _ctx.PureMapMode;

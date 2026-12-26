@@ -23,7 +23,7 @@
   const WIKI_MAP_BY_ID = Object.fromEntries(EFT_MAPS.maps.map(m => [m.id, m]));
   const mapSvgTextCache = new Map();
   const HOTKEY_BINDINGS = {
-    lock: { label: '鼠标锁定 / 解锁', description: '锁定后网页鼠标穿透、不会误点；用于在锁定与可操作之间切换。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' },
+    lock: { label: '鼠标锁定 / 解锁', description: '锁定后窗口置顶，鼠标穿透窗口。解锁后恢复普通窗口层级。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' },
     mapOnly: { label: '定位模式：切换专注模式', description: '在定位模式中按一次，只显示圆形地图和地图标记，圆外透明。再按一次恢复定位界面。', textKey: 'mapOnlyHotkey', modsKey: 'mapOnlyHotkeyModifiers', keyKey: 'mapOnlyHotkeyKey', okKey: 'mapOnlyHotkeyOk', defaultMods: 3, defaultVk: 77, defaultText: 'Ctrl+Alt+M' },
     stashPrice: { label: '关闭仓库标价', description: '隐藏当前所有仓库价格标签。再次使用游戏截图键可重新标价。', textKey: 'stashPriceHotkey', modsKey: 'stashPriceHotkeyModifiers', keyKey: 'stashPriceHotkeyKey', okKey: 'stashPriceHotkeyOk', defaultMods: 3, defaultVk: 80, defaultText: 'Ctrl+Alt+P' }
   };
@@ -180,10 +180,10 @@
       intro: '任务进度由本地游戏日志驱动：日志写入后，页面会在几秒内自动更新当前模式的任务状态；也可在常规模式底部点“手动同步”立即强制重读。',
       image: 'helper',
       imageAlt: '页面底部工具栏的日志同步、手动同步、锁定鼠标、定时清理和清空截图按钮',
-      caption: '① 日志同步开关　② 手动同步　③ 锁定鼠标。左侧可清空截图或设置定时清理。',
+      caption: '① 日志同步开关　② 手动同步　③ 锁定鼠标并置顶。左侧可清空截图或设置定时清理。',
       steps: [
         { title: '日志自动同步与手动同步', text: '保持“日志同步：开”。助手读取 push-notifications 日志，自动标记已完成、已接取 / 进行中和已失败，并自动识别 PVP / PVE；通常几秒内就会生效。若进度看起来没有更新，点底部的“手动同步”：它会立即强制重新读取当前日志并应用最新事件，自动同步关闭时也可用，不会清空已手动修改的任务标记。' },
-        { title: '锁定鼠标', text: '点“锁定鼠标”后鼠标会穿透页面，不会误点；按全局快捷键解锁。当前为 {lock}，可以在“设置与进度”里的快捷键设置中修改。' },
+        { title: '锁定鼠标', text: '常规、定位和专注模式默认都不置顶。点“锁定鼠标”或按 {lock} 后，窗口置顶且鼠标穿透。再按一次即可解锁，窗口恢复正常层级。可在设置中更换快捷键。' },
         { title: '定时清理截图', text: '“定时清理”可以设为关闭、每 1 小时、每 6 小时、每 1 天或每 3 天。默认关闭，只清理游戏截图，不影响任务进度。' },
         { title: '清空截图', text: '“清空截图”会永久删除游戏截图目录里的全部截图，请谨慎使用。截图只用于底图定位与价格查询，不再用于识别任务。' }
       ],
@@ -1501,7 +1501,7 @@
       } else {
         lockBtn.innerHTML = `${icon('lock')}<span>${locked ? '已锁定' : '锁定鼠标'}</span>`;
         lockBtn.setAttribute('aria-pressed', String(locked));
-        lockBtn.title = locked ? '已锁定鼠标穿透；按 ' + hkText + ' 解锁' : '锁定后网页不接收鼠标操作，按 ' + hkText + ' 解锁';
+        lockBtn.title = locked ? '窗口已置顶，已开启鼠标穿透；按 ' + hkText + ' 解锁' : '锁定后窗口置顶并穿透鼠标操作，按 ' + hkText + ' 解锁';
       }
     }
     const syncBtn = $('#helper-sync-btn');
@@ -2056,7 +2056,7 @@
       if (data && data.ok) {
         ui.helper.locked = true;
         updateHelperUI();
-        showToast('已锁定鼠标穿透，按 ' + hkText + ' 解锁', { type: 'success', duration: 3600 });
+        showToast('窗口已置顶，已开启鼠标穿透，按 ' + hkText + ' 解锁', { type: 'success', duration: 3600 });
       } else {
         showToast('锁定失败：' + ((data && data.error) || '未找到任务板窗口'), { type: 'danger' });
       }
