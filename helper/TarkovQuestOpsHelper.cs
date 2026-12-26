@@ -2324,9 +2324,16 @@ namespace TarkovQuestOpsHelper
 
         private static void SetFocusBorder(IntPtr hwnd, bool hide)
         {
-            // DWMWA_BORDER_COLOR on Windows 11. Older systems keep the elliptic region.
+            // A window region clips the page, but DWM can still draw a rectangular
+            // shadow around the original frame. Restore style-based rendering on exit.
+            const int DWMWA_NCRENDERING_POLICY = 2, DWMWA_BORDER_COLOR = 34;
+            uint policy = hide ? 1u : 0u; // DWMNCRP_DISABLED / DWMNCRP_USEWINDOWSTYLE
             uint color = hide ? 0xfffffffeu : 0xffffffffu;
-            try { DwmSetWindowAttribute(hwnd, 34, ref color, sizeof(uint)); }
+            try
+            {
+                DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, ref policy, sizeof(uint));
+                DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref color, sizeof(uint));
+            }
             catch (DllNotFoundException) { }
             catch (EntryPointNotFoundException) { }
         }
@@ -2347,6 +2354,13 @@ namespace TarkovQuestOpsHelper
             }
             if (!active || hwnd == IntPtr.Zero || !IsWindow(hwnd) || IsIconic(hwnd)) return;
 
+            // Changing non-client rendering can invalidate Chromium's region.
+            // Set the policy once before clipping, never after applying the ellipse.
+            if (_focusRegionWindow != hwnd)
+            {
+                SetFocusBorder(hwnd, true);
+                _focusRegionWindow = hwnd;
+            }
             RECT outer, client;
             POINT origin = new POINT();
             if (!GetWindowRect(hwnd, out outer) || !GetClientRect(hwnd, out client) ||
@@ -2382,8 +2396,6 @@ namespace TarkovQuestOpsHelper
                 }
                 if (SetWindowRgn(hwnd, circle, true) == 0) return;
                 circle = IntPtr.Zero; // Windows owns the region after success.
-                SetFocusBorder(hwnd, true);
-                _focusRegionWindow = hwnd;
                 _positioningRegionApplied = true;
             }
             finally { if (circle != IntPtr.Zero) DeleteObject(circle); }
