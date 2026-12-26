@@ -13,7 +13,7 @@ namespace TarkovQuestOpsHelper
         public string Id;
         public int CellsW, CellsH;
         public byte[] Pixels;
-        public byte[] Alpha;
+        public byte[] Alpha, Opacity;
         public bool Rotated;
         public double Reliability;
     }
@@ -67,9 +67,11 @@ namespace TarkovQuestOpsHelper
         private const int S = 16;
         private const double MaxQuality = 34;
         private static readonly object Sync = new object();
-        private static List<StashIcon> _icons;
+        private static volatile List<StashIcon> _icons;
         private static Dictionary<string, List<StashIcon>> _bySize;
         private static Dictionary<string, string> _names;
+        private static HashSet<string> _configurable;
+        internal static bool IsConfigurable(string id) { Load(); return _configurable.Contains(id); }
 
         private static void Load()
         {
@@ -78,6 +80,7 @@ namespace TarkovQuestOpsHelper
             {
                 if (_icons != null) return;
                 List<StashIcon> icons = new List<StashIcon>();
+                HashSet<string> configurable = new HashSet<string>();
                 Assembly asm = typeof(StashScanner).Assembly;
                 using (Stream input = asm.GetManifestResourceStream("TarkovQuestOpsStashIcons.bin"))
                 {
@@ -85,18 +88,35 @@ namespace TarkovQuestOpsHelper
                     using (BinaryReader br = new BinaryReader(input, Encoding.ASCII))
                     {
                         string magic = Encoding.ASCII.GetString(br.ReadBytes(5));
-                        if (magic != "TQSI1") throw new InvalidOperationException("仓库图标资源版本不匹配");
+                        if (magic != "TQSI1" && magic != "TQSI2" && magic != "TQSI3") throw new InvalidOperationException("仓库图标资源版本不匹配");
                         int count = br.ReadInt32();
                         for (int i = 0; i < count; i++)
                         {
                             int len = br.ReadUInt16();
                             string id = Encoding.ASCII.GetString(br.ReadBytes(len));
                             int w = br.ReadByte(), h = br.ReadByte();
+                            if (magic != "TQSI1" && br.ReadByte() != 0) configurable.Add(id);
                             int width = w * S, height = h * S;
                             byte[] rgb = br.ReadBytes(width * height * 3);
                             if (rgb.Length != width * height * 3) throw new InvalidOperationException("仓库图标资源不完整");
-                            icons.Add(MakeIcon(id, w, h, rgb, false));
-                            if (w != h) icons.Add(MakeIcon(id, w, h, Rotate90(rgb, width, height), true));
+                            StashIcon upright = MakeIcon(id, w, h, rgb, false);
+                            if (magic == "TQSI3")
+                            {
+                                upright.Opacity = br.ReadBytes(width * height);
+                                if (upright.Opacity.Length != width * height) throw new InvalidDataException("缺少图标透明度");
+                            }
+                            icons.Add(upright);
+                            if (w != h)
+                            {
+                                StashIcon rotated = MakeIcon(id, w, h, Rotate90(rgb, width, height), true);
+                                if (upright.Opacity != null)
+                                {
+                                    rotated.Opacity = new byte[width * height];
+                                    for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
+                                        rotated.Opacity[x * height + height - 1 - y] = upright.Opacity[y * width + x];
+                                }
+                                icons.Add(rotated);
+                            }
                         }
                     }
                 }
@@ -119,6 +139,7 @@ namespace TarkovQuestOpsHelper
                         if (tab > 0) names[line.Substring(0, tab)] = line.Substring(tab + 1).Trim();
                     }
                 }
+                _configurable = configurable;
                 _names = names;
                 _bySize = groups;
                 _icons = icons;
@@ -154,7 +175,7 @@ namespace TarkovQuestOpsHelper
             return result;
         }
 
-        private sealed class Frame
+        internal sealed class Frame
         {
             public int W, H, Stride;
             public int[] IR, IG, IB;
@@ -172,7 +193,7 @@ namespace TarkovQuestOpsHelper
             }
         }
 
-        private static Frame ReadFrame(byte[] png)
+        internal static Frame ReadFrame(byte[] png)
         {
             using (MemoryStream ms = new MemoryStream(png))
             using (Bitmap source = new Bitmap(ms))
@@ -230,7 +251,11 @@ namespace TarkovQuestOpsHelper
 
         public static List<StashGridInfo> DetectGridInfos(byte[] png, out int imageWidth, out int imageHeight)
         {
-            Frame f = ReadFrame(png);
+            return DetectGridInfos(ReadFrame(png), out imageWidth, out imageHeight);
+        }
+
+        internal static List<StashGridInfo> DetectGridInfos(Frame f, out int imageWidth, out int imageHeight)
+        {
             imageWidth = f.W; imageHeight = f.H;
             List<StashGridInfo> grids = new List<StashGridInfo>();
             double[][] regions = new double[][]
@@ -284,7 +309,7 @@ namespace TarkovQuestOpsHelper
             return grid;
         }
 
-        private static bool CellIsEmpty(Frame f, double x0, double y0, double cs)
+        internal static bool CellIsEmpty(Frame f, double x0, double y0, double cs)
         {
             double sum = 0, sq = 0; int n = 0;
             for (double y = y0 + 4; y < y0 + cs - 4; y += 3)
@@ -334,21 +359,24 @@ namespace TarkovQuestOpsHelper
             return bg;
         }
 
-        private static double Score(byte[] crop, StashIcon icon, int W, int H, byte[] bg, out double contrast, out double correlation)
+        private static double Score(byte[] crop, StashIcon icon, int W, int H, byte[] bg, out double contrast, out double correlation, bool artwork = false)
         {
             const int T = 48;
             int sum = 0, n = 0, deviation = 0;
             double predEnergy = 0, actualEnergy = 0, dot = 0;
+            artwork = artwork && icon.Opacity != null;
             int brightRows = (int)(S * 0.26);
             int bottomStart = (int)(H - S * 0.34), rightStart = (int)(W - S * 0.75);
             for (int y = 0; y < H; y++)
             {
                 for (int x = 0; x < W; x++)
                 {
-                    if (y < brightRows) continue;
-                    if (y > bottomStart && x > rightStart) continue;
+                    if (artwork ? (y == 0 || y == H - 1 || x == 0 || x == W - 1) : y < brightRows) continue;
+                    if (!artwork && y > bottomStart && x > rightStart) continue;
                     int p = (y * W + x) * 3;
-                    int A = icon.Alpha[y * W + x], B = 255 - A;
+                    // Catalog RGB is premultiplied on black. Add only the uncovered background.
+                    int A = artwork ? 256 : icon.Alpha[y * W + x];
+                    int B = artwork ? 255 - icon.Opacity[y * W + x] : 255 - A;
                     int e0 = (icon.Pixels[p] * A + bg[0] * B) >> 8;
                     int e1 = (icon.Pixels[p + 1] * A + bg[1] * B) >> 8;
                     int e2 = (icon.Pixels[p + 2] * A + bg[2] * B) >> 8;
@@ -372,9 +400,26 @@ namespace TarkovQuestOpsHelper
         // result; StashLabelDetector calls it only for still-uncovered cells.
         internal static List<StashScoredIcon> RecognizeAt(byte[] png, double ax, double ay, double cs, int cellsW, int cellsH)
         {
+            return RecognizeAt(ReadFrame(png), ax, ay, cs, cellsW, cellsH);
+        }
+
+        internal static List<int[]> CatalogShapes()
+        {
+            Load();
+            List<int[]> sizes = new List<int[]>();
+            foreach (List<StashIcon> group in _bySize.Values)
+                sizes.Add(new int[] { group[0].CellsW, group[0].CellsH });
+            sizes.Sort(delegate(int[] a, int[] b) {
+                int area = (b[0] * b[1]).CompareTo(a[0] * a[1]);
+                return area != 0 ? area : b[0].CompareTo(a[0]);
+            });
+            return sizes;
+        }
+
+        internal static List<StashScoredIcon> RecognizeAt(Frame f, double ax, double ay, double cs, int cellsW, int cellsH, bool artwork = false)
+        {
             Load();
             List<StashScoredIcon> result = new List<StashScoredIcon>();
-            Frame f = ReadFrame(png);
             List<StashIcon> icons;
             if (!_bySize.TryGetValue(cellsW + "x" + cellsH, out icons)) return result;
             int cw = cellsW * S, ch = cellsH * S;
@@ -382,10 +427,10 @@ namespace TarkovQuestOpsHelper
             byte[] bg = RingBackground(crop, cw, ch);
             foreach (StashIcon icon in icons)
             {
-                if (icon.Reliability < 0.08) continue;
+                if (!artwork && icon.Reliability < 0.08) continue;
                 double contrast, correlation;
-                double sc = Score(crop, icon, cw, ch, bg, out contrast, out correlation);
-                if (contrast < 10.0) continue;
+                double sc = Score(crop, icon, cw, ch, bg, out contrast, out correlation, artwork);
+                if (contrast < (artwork ? 4.0 : 10.0)) continue;
                 double quality = sc + 30.0 * (1.0 - Math.Max(0, Math.Min(1, correlation)));
                 result.Add(new StashScoredIcon { Icon = icon, Score = sc, Quality = quality, Correlation = correlation });
             }
@@ -450,7 +495,7 @@ namespace TarkovQuestOpsHelper
                     {
                         double ax = grid.X0 + col * grid.Cs, ay = grid.Y0 + r * grid.Cs;
                         if (ax < 0 || ay < 0 || ax + grid.Cs >= f.W || ay + grid.Cs >= f.H) continue;
-                        if (CellIsEmpty(f, ax, ay, grid.Cs)) continue;
+                        bool emptyAnchor = CellIsEmpty(f, ax, ay, grid.Cs);
                         foreach (KeyValuePair<string, List<StashIcon>> pair in _bySize)
                         {
                             StashIcon first = pair.Value[0];
@@ -458,6 +503,7 @@ namespace TarkovQuestOpsHelper
                             if (col + w > grid.Cols || r + h > grid.Rows) continue;
                             double aw = w * grid.Cs, ah = h * grid.Cs;
                             if (ax + aw >= f.W || ay + ah >= f.H) continue;
+                            if (emptyAnchor && CellIsEmpty(f, ax + (w - 1) * grid.Cs, ay + (h - 1) * grid.Cs, grid.Cs)) continue;
                             int cw = w * S, ch = h * S;
                             byte[] crop = Resample(f, ax, ay, aw, ah, cw, ch);
                             byte[] bg = RingBackground(crop, cw, ch);
@@ -466,12 +512,12 @@ namespace TarkovQuestOpsHelper
                             {
                                 // Very dark base art has too little visible signal
                                 // and tends to match every dark stash slot.
-                                if (icon.Reliability < 0.08) continue;
+                                if (icon.Opacity == null && icon.Reliability < 0.08) continue;
                                 double contrast, correlation;
-                                double sc = Score(crop, icon, cw, ch, bg, out contrast, out correlation);
+                                double sc = Score(crop, icon, cw, ch, bg, out contrast, out correlation, true);
                                 // A nearly invisible/dark template can fit any flat
                                 // cell background. Require actionable contrast.
-                                if (contrast < 10.0) continue;
+                                if (contrast < 4.0) continue;
                                 double quality = sc + 30.0 * (1.0 - Math.Max(0, Math.Min(1, correlation)));
                                 if (cand.Top.Count < 5 || quality < cand.Top[cand.Top.Count - 1].Quality)
                                 {
@@ -484,11 +530,19 @@ namespace TarkovQuestOpsHelper
                         }
                     }
                 }
-                candidates.Sort((a, b) => a.Top[0].Quality.CompareTo(b.Top[0].Quality));
+                // Favor the whole object over a similarly scored subrectangle.
+                candidates.Sort((a, b) => (a.Top[0].Quality - Math.Min(5, a.W * a.H))
+                    .CompareTo(b.Top[0].Quality - Math.Min(5, b.W * b.H)));
                 bool[] taken = new bool[grid.Rows * grid.Cols];
                 foreach (StashCandidate c in candidates)
                 {
-                    if (c.Top[0].Quality > MaxQuality) break;
+                    if (c.Top[0].Quality > MaxQuality) continue;
+                    // Without text, shared artwork (e.g. resort keys) cannot
+                    // identify a specific item. Never assign an arbitrary price.
+                    if (c.Top[0].Correlation < 0.80 || (c.Top.Count > 1 &&
+                        c.Top[1].Quality - c.Top[0].Quality < 1.0)) continue;
+                    if (IsConfigurable(c.Top[0].Icon.Id) && (c.Top[0].Correlation < 0.90 ||
+                        (c.Top.Count > 1 && c.Top[1].Quality - c.Top[0].Quality < 8))) continue;
                     bool clash = false;
                     for (int y = 0; y < c.H && !clash; y++) for (int x = 0; x < c.W; x++) if (taken[(c.Row + y) * grid.Cols + c.Col + x]) { clash = true; break; }
                     if (clash) continue;

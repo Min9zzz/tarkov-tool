@@ -3364,6 +3364,7 @@ namespace TarkovQuestOpsHelper
                 Rectangle desktop = GetStashScreenshotScreenRect(scan.ImageWidth, scan.ImageHeight);
                 List<StashPriceLabel> labels = new List<StashPriceLabel>();
                 Dictionary<string, string> priced = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                Func<ItemTooltipMatch, ItemPriceQuote> lookup = scan.Items.Count > 0 ? ItemPriceService.BeginStashLookup(mode) : null;
                 int missingPrice = 0, lowConfidence = 0;
                 foreach (StashFoundItem item in scan.Items)
                 {
@@ -3375,12 +3376,13 @@ namespace TarkovQuestOpsHelper
                     string priceText;
                     if (!priced.TryGetValue(item.ItemId, out priceText))
                     {
-                        ItemPriceQuote quote = ItemPriceService.Lookup(new ItemTooltipMatch { ItemId = item.ItemId, ItemName = item.ItemName }, logsRoot);
+                        ItemPriceQuote quote = lookup(new ItemTooltipMatch { ItemId = item.ItemId, ItemName = item.ItemName });
                         double value = string.Equals(quote.Winner, "trader", StringComparison.OrdinalIgnoreCase) ? quote.TraderPrice : quote.FleaPrice;
                         priceText = value > 0 ? ((long)Math.Round(value)).ToString("N0", CultureInfo.InvariantCulture) + " ₽" : "";
+                        if (priceText.Length > 0 && StashScanner.IsConfigurable(item.ItemId)) priceText = "≈" + priceText;
                         priced[item.ItemId] = priceText;
                     }
-                    if (priceText.Length == 0) { missingPrice++; continue; }
+                    if (priceText.Length == 0) { missingPrice++; priceText = "无报价"; }
                     // For multi-cell items the price always belongs to the item's
                     // own bottom-right cell, not across the whole footprint.
                     float cell = item.CellSize;
@@ -3392,8 +3394,8 @@ namespace TarkovQuestOpsHelper
                         (int)Math.Round(b.Height * desktop.Height / scan.ImageHeight));
                     labels.Add(new StashPriceLabel { ItemId = item.ItemId, ItemName = item.ItemName, PriceText = priceText, ScreenBounds = scr });
                 }
-                _stashLastSummary = "仓库截图识别到 " + scan.Items.Count + " 件物品，标注 " + labels.Count + " 个价格" + (missingPrice > 0 ? "，无价格 " + missingPrice + " 件" : "") + (lowConfidence > 0 ? "，模糊匹配 " + lowConfidence + " 件" : "") + "（" + (ocrMode ? "OCR短名" : "图标模板") + " · " + mode.ToUpperInvariant() + "）";
-                HelperLog.Write("Stash price scan: mode=" + (ocrMode ? "ocr" : "icons") + ", elapsedMs=" + (DateTime.UtcNow - scanStarted).TotalMilliseconds.ToString("0") + ", ocrLinesMatched=" + ocrItems.Count + ", ocrError=" + ocrError + ", items=" + scan.Items.Count + ", priced=" + labels.Count + ", missing=" + missingPrice + ", lowConfidence=" + lowConfidence
+                _stashLastSummary = "仓库截图识别到 " + scan.Items.Count + " 件物品，标注 " + (labels.Count - missingPrice) + " 个价格" + (missingPrice > 0 ? "，无价格 " + missingPrice + " 件" : "") + (lowConfidence > 0 ? "，模糊匹配 " + lowConfidence + " 件" : "") + "（" + (ocrMode ? "OCR+图标" : "图标模板") + " · " + mode.ToUpperInvariant() + "）";
+                HelperLog.Write("Stash price scan: mode=" + (ocrMode ? "ocr" : "icons") + ", elapsedMs=" + (DateTime.UtcNow - scanStarted).TotalMilliseconds.ToString("0") + ", ocrLinesMatched=" + ocrItems.Count + ", ocrError=" + ocrError + ", items=" + scan.Items.Count + ", priced=" + (labels.Count - missingPrice) + ", missing=" + missingPrice + ", lowConfidence=" + lowConfidence
                     + ", grid=" + scan.GridX.ToString("0.##", CultureInfo.InvariantCulture) + "," + scan.GridY.ToString("0.##", CultureInfo.InvariantCulture)
                     + " cell=" + scan.CellSize.ToString("0.##", CultureInfo.InvariantCulture) + ", cols=" + scan.Cols + ", rows=" + scan.Rows
                     + ", screen=" + desktop.X + "," + desktop.Y + "," + desktop.Width + "x" + desktop.Height + ", file=" + Path.GetFileName(file));

@@ -47,6 +47,39 @@ namespace TarkovQuestOpsHelper
         private sealed class CachedItems
         {
             public string Json = "";
+            // Keep only offsets, not a deserialized copy of the entire market.
+            // Each cache replacement carries its own independent index.
+            private volatile Dictionary<string, int> offsets;
+            public int FindItem(string id)
+            {
+                if (offsets == null)
+                {
+                    lock (this)
+                    {
+                        if (offsets == null)
+                        {
+                            Dictionary<string, int> map = new Dictionary<string, int>(StringComparer.Ordinal);
+                            const string marker = "\":{\"id\":\"";
+                            int pos = 0;
+                            while ((pos = Json.IndexOf(marker, pos, StringComparison.Ordinal)) >= 0)
+                            {
+                                int start = pos - 24;
+                                if (start > 0 && Json[start - 1] == '"' && pos + marker.Length + 24 < Json.Length
+                                    && Json[pos + marker.Length + 24] == '"'
+                                    && string.CompareOrdinal(Json, start, Json, pos + marker.Length, 24) == 0)
+                                {
+                                    string key = Json.Substring(start, 24);
+                                    if (!map.ContainsKey(key)) map.Add(key, pos + 2);
+                                }
+                                pos += marker.Length;
+                            }
+                            offsets = map;
+                        }
+                    }
+                }
+                int offset;
+                return offsets.TryGetValue(id, out offset) ? offset : -1;
+            }
             public DateTime FetchedUtc;
             public Dictionary<string, string> TraderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
@@ -66,6 +99,18 @@ namespace TarkovQuestOpsHelper
 
         public static ItemPriceQuote Lookup(ItemTooltipMatch match, string logsRoot)
         {
+            return LookupCore(match, DetectMode(logsRoot), null);
+        }
+
+        // Freeze mode and prices for one screenshot even if a refresh finishes mid-scan.
+        internal static Func<ItemTooltipMatch, ItemPriceQuote> BeginStashLookup(string mode)
+        {
+            CachedItems snapshot = GetCache(mode == "pve" ? "pve" : "regular");
+            return match => LookupCore(match, mode, snapshot);
+        }
+
+        private static ItemPriceQuote LookupCore(ItemTooltipMatch match, string mode, CachedItems snapshot)
+        {
             ItemPriceQuote quote = new ItemPriceQuote();
             if (match == null || string.IsNullOrEmpty(match.ItemId))
             {
@@ -74,13 +119,13 @@ namespace TarkovQuestOpsHelper
             }
             quote.ItemId = match.ItemId;
             quote.ItemName = match.ItemName ?? "";
-            quote.Mode = DetectMode(logsRoot);
+            quote.Mode = mode;
             try
             {
                 // json.tarkov.dev calls PVP "regular"; PVE is "pve".
                 string apiMode = string.Equals(quote.Mode, "pve", StringComparison.OrdinalIgnoreCase) ? "pve" : "regular";
-                CachedItems cache = GetCache(apiMode);
-                Dictionary<string, object> item = ExtractItem(cache.Json, match.ItemId);
+                CachedItems cache = snapshot ?? GetCache(apiMode);
+                Dictionary<string, object> item = ExtractItem(cache.Json, match.ItemId, snapshot == null ? -1 : cache.FindItem(match.ItemId));
                 if (item == null)
                 {
                     quote.Error = "Wiki 没有返回该物品的价格。";
@@ -363,13 +408,16 @@ namespace TarkovQuestOpsHelper
         // Pull one top-level item object out of the large items JSON. This avoids
         // deserializing the whole 17 MB payload and keeps lookups after the cached
         // download instant.
-        private static Dictionary<string, object> ExtractItem(string json, string itemId)
+        private static Dictionary<string, object> ExtractItem(string json, string itemId, int start)
         {
             if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(itemId)) return null;
-            string needle = "\"" + itemId + "\":{";
-            int index = json.IndexOf(needle, StringComparison.Ordinal);
-            if (index < 0) return null;
-            int start = index + needle.Length - 1;
+            if (start < 0)
+            {
+                string needle = "\"" + itemId + "\":{";
+                int index = json.IndexOf(needle, StringComparison.Ordinal);
+                if (index < 0) return null;
+                start = index + needle.Length - 1;
+            }
             int end = FindJsonObjectEnd(json, start);
             if (end < 0) return null;
             try

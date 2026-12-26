@@ -187,11 +187,13 @@ namespace TarkovQuestOpsHelper
             try
             {
                 Load();
+                ScreenOcr.LineReader reader = new ScreenOcr.LineReader();
                 string ocrError;
-                List<ScreenOcrLine> lines = ScreenOcr.ReadLines(png, out ocrError);
+                List<ScreenOcrLine> lines = reader.ReadLines(png, out ocrError);
                 if (!string.IsNullOrEmpty(ocrError)) { error = ocrError; return output; }
+                StashScanner.Frame frame = StashScanner.ReadFrame(png);
                 int W, H;
-                List<StashGridInfo> grids = StashScanner.DetectGridInfos(png, out W, out H);
+                List<StashGridInfo> grids = StashScanner.DetectGridInfos(frame, out W, out H);
                 List<TextMatch> texts = new List<TextMatch>();
                 foreach (ScreenOcrLine line in lines) texts.Add(MatchText(line.Text));
                 // Pick grids whose detected phase aligns with the OCR labels.
@@ -203,13 +205,12 @@ namespace TarkovQuestOpsHelper
                     { MappedLabel tmp; if (MapLine(lines[li], texts[li], grids[gi], li, gi, out tmp)) aligned[gi]++; }
                     if (aligned[gi] > maxAligned) maxAligned = aligned[gi];
                 }
-                // Full-screen OCR merges the top row into the window title. A
-                // contrast-enhanced 3x crop of the two upper rows is recognized
-                // separately and its boxes mapped back to original coordinates.
+                if (maxAligned < 2) return output;
+                // Enhance the aligned grid and map labels to screenshot coordinates.
                 for (int gi = 0; gi < grids.Count; gi++)
                 {
                     if (aligned[gi] < 2 || aligned[gi] < maxAligned) continue;
-                    foreach (ScreenOcrLine extra in ReadEnhancedTop(png, grids[gi]))
+                    foreach (ScreenOcrLine extra in ReadEnhancedTop(png, grids[gi], reader))
                     {
                         lines.Add(extra);
                         texts.Add(MatchText(extra.Text));
@@ -277,7 +278,22 @@ namespace TarkovQuestOpsHelper
                     if (!_byName.TryGetValue(m.Entry.Normalized, out variants)) continue;
                     HashSet<string> dims = new HashSet<string>();
                     foreach (ShortEntry ve in variants) dims.Add(ve.W + "x" + ve.H);
-                    if (dims.Count < 2) continue;
+                    // A strong, unique icon can resolve a weak label or an
+                    // identical short name without changing its footprint.
+                    if (dims.Count < 2)
+                    {
+                        if (variants.Count == 1 && m.Distance == 0 && !m.Fallback) continue;
+                        StashGridInfo grid = grids[m.GridIndex];
+                        List<StashScoredIcon> ranked = StashScanner.RecognizeAt(frame,
+                            grid.X + m.Col * grid.CellSize, grid.Y + m.Row * grid.CellSize, grid.CellSize, m.W, m.H);
+                        if (ranked.Count == 0 || ranked[0].Correlation < 0.90 || ranked[0].Quality > 29 ||
+                            (ranked.Count > 1 && ranked[1].Quality - ranked[0].Quality < 9)) continue;
+                        string id = ranked[0].Icon.Id;
+                        ShortEntry choice = _entries.Find(e => e.Id == id);
+                        if (choice != null && (variants.Contains(choice) ||
+                            (m.Distance > 0 && !StashScanner.IsConfigurable(id)))) m.Entry = choice;
+                        continue;
+                    }
                     StashGridInfo gv = grids[m.GridIndex];
                     int rightCol = m.Col + m.W - 1, topRow = m.Row;
                     ShortEntry win = null; double winQuality = double.MaxValue;
@@ -285,7 +301,7 @@ namespace TarkovQuestOpsHelper
                     {
                         int sc = rightCol - ve.W + 1;
                         if (sc < 0 || sc + ve.W > gv.Cols || topRow >= gv.Rows || topRow + ve.H > gv.Rows) continue;
-                        List<StashScoredIcon> scores = StashScanner.RecognizeAt(png, gv.X + sc * gv.CellSize, gv.Y + topRow * gv.CellSize, gv.CellSize, ve.W, ve.H);
+                        List<StashScoredIcon> scores = StashScanner.RecognizeAt(frame, gv.X + sc * gv.CellSize, gv.Y + topRow * gv.CellSize, gv.CellSize, ve.W, ve.H);
                         double q = double.MaxValue;
                         foreach (StashScoredIcon si in scores) if (si.Icon.Id == ve.Id && si.Quality < q) q = si.Quality;
                         if (q < winQuality) { winQuality = q; win = ve; }
@@ -310,8 +326,6 @@ namespace TarkovQuestOpsHelper
                     for (int yy = 0; yy < m.H; yy++) for (int xx = 0; xx < m.W; xx++) owner[m.Row + yy, m.Col + xx] = item;
                 }
                 StashGridInfo fg = grids[fgi];
-                List<string> rawNorms = new List<string>();
-                for (int li = 0; li < lines.Count; li++) if (texts[li] == null) rawNorms.Add(Normalize(lines[li].Text));
                 // Fill a single OCR-blind slot enclosed by the same 1x1 neighbor before
                 // template guesses: for stacks like screws/nuts this is much stronger
                 // evidence than a low-contrast generic dark-icon match.
@@ -335,7 +349,15 @@ namespace TarkovQuestOpsHelper
                     }
                 }
                 // Prefer bigger footprints first at each uncovered top-left cell.
-                int[][] shapes = { new int[] { 2, 1 }, new int[] { 1, 2 }, new int[] { 2, 2 }, new int[] { 3, 1 }, new int[] { 1, 3 }, new int[] { 1, 1 } };
+                List<int[]> shapes = StashScanner.CatalogShapes();
+                bool[,] empty = new bool[fg.Rows, fg.Cols];
+                for (int y = 0; y < fg.Rows; y++) for (int x = 0; x < fg.Cols; x++)
+                {
+                    double left = fg.X + x * fg.CellSize, top = fg.Y + y * fg.CellSize;
+                    empty[y, x] = owner[y, x] == null && left >= 0 && top >= 0 &&
+                        left + fg.CellSize < W && top + fg.CellSize < H &&
+                        StashScanner.CellIsEmpty(frame, left, top, fg.CellSize);
+                }
                 for (int r = 0; r < fg.Rows; r++)
                 {
                     for (int c = 0; c < fg.Cols; c++)
@@ -345,10 +367,20 @@ namespace TarkovQuestOpsHelper
                         {
                             int w = shape[0], h = shape[1];
                             if (c + w > fg.Cols || r + h > fg.Rows) continue;
-                            bool free = true;
-                            for (int yy = 0; yy < h && free; yy++) for (int xx = 0; xx < w; xx++) if (owner[r + yy, c + xx] != null) { free = false; break; }
-                            if (!free) continue;
-                            List<StashScoredIcon> cands = StashScanner.RecognizeAt(png, fg.X + c * fg.CellSize, fg.Y + r * fg.CellSize, fg.CellSize, w, h);
+                            bool free = true, blank = true;
+                            for (int yy = 0; yy < h && free; yy++) for (int xx = 0; xx < w; xx++)
+                            {
+                                if (owner[r + yy, c + xx] != null) { free = false; break; }
+                                if (!empty[r + yy, c + xx]) blank = false;
+                            }
+                            if (!free || blank) continue;
+                            double ax = fg.X + c * fg.CellSize, ay = fg.Y + r * fg.CellSize;
+                            // Test intact artwork first. Text, counts and durability
+                            // bars can mask it, so retry with UI regions excluded.
+                            List<StashScoredIcon> cands = StashScanner.RecognizeAt(frame, ax, ay, fg.CellSize, w, h, true);
+                            bool intact = cands.Count > 0 && cands[0].Correlation >= 0.88 && cands[0].Quality <= 26 &&
+                                (cands.Count == 1 || cands[1].Quality - cands[0].Quality >= 8);
+                            if (!intact) cands = StashScanner.RecognizeAt(frame, ax, ay, fg.CellSize, w, h);
                             if (cands.Count == 0) continue;
                             double q0 = cands[0].Quality;
                             int tied = 0;
@@ -360,14 +392,41 @@ namespace TarkovQuestOpsHelper
                             // of the visible grid. The last row/column often contains
                             // clipped UI glow or the right stash behind the window.
                             bool interior = c + w <= fg.Cols - 1 && r < fg.Rows - 1;
+                            bool extended = w > 3 || h > 3 || (w * h > 4);
+                            if (StashScanner.IsConfigurable(cands[0].Icon.Id) && cands[0].Correlation < 0.90) continue;
+                            if ((extended || StashScanner.IsConfigurable(cands[0].Icon.Id)) && (tied != 1 || !strong)) continue;
                             bool medium = interior && q0 <= 50.0 && cands[0].Correlation >= 0.70 && margin >= 0.8;
                             if (!strong && !medium) continue; // reject weak generic leather/handle lookalikes
                             StashScoredIcon chosen = cands[0];
-                            for (int ti = 0; ti < tied; ti++)
+                            if (tied > 1)
                             {
-                                StashScoredIcon ci = cands[ti];
-                                ShortEntry ie = _entries.Find(e => e.Id == ci.Icon.Id);
-                                if (ie != null && rawNorms.Exists(t => t.Contains(ie.Normalized))) { chosen = ci; break; }
+                                // Only text inside this item's own label can settle a tie.
+                                chosen = null;
+                                for (int ti = 0; ti < tied; ti++)
+                                {
+                                    StashScoredIcon ci = cands[ti];
+                                    ShortEntry ie = _entries.Find(e => e.Id == ci.Icon.Id);
+                                    if (ie == null) continue;
+                                    foreach (ScreenOcrLine line in lines)
+                                    {
+                                        double dx = (line.Left + line.Right) * 0.5 - fg.X - (c + w - 0.5) * fg.CellSize;
+                                        double dy = line.Top - fg.Y - r * fg.CellSize;
+                                        if (dy < -0.12 * fg.CellSize || dy > 0.38 * fg.CellSize) continue;
+                                        string token = Normalize(line.Text);
+                                        // OCR may merge adjacent labels. Check the edge of
+                                        // the matching word against this cell, not the
+                                        // center of the entire merged line.
+                                        double left = fg.X + (c + w - 1) * fg.CellSize;
+                                        bool prefix = line.Left >= left - 2 && line.Left < left + fg.CellSize &&
+                                            token.StartsWith(ie.Normalized, StringComparison.Ordinal);
+                                        bool suffix = line.Right > left && line.Right <= left + fg.CellSize + 2 &&
+                                            token.EndsWith(ie.Normalized, StringComparison.Ordinal);
+                                        if (prefix || suffix || (Math.Abs(dx) < 0.55 * fg.CellSize && token == ie.Normalized))
+                                        { chosen = ci; break; }
+                                    }
+                                    if (chosen != null) break;
+                                }
+                                if (chosen == null) continue;
                             }
                             ShortEntry fe = _entries.Find(e => e.Id == chosen.Icon.Id);
                             if (fe == null) continue;
@@ -376,27 +435,6 @@ namespace TarkovQuestOpsHelper
                             extras.Add(fi);
                             for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) owner[r + yy, c + xx] = fi;
                             break;
-                        }
-                    }
-                }
-                // A single OCR-blind slot enclosed left and right by the same 1x1 item
-                // is that same stack item. Require visible (non-empty) pixels as well.
-                using (MemoryStream fm = new MemoryStream(png))
-                using (Bitmap check = new Bitmap(fm))
-                {
-                    for (int r = 0; r < fg.Rows; r++)
-                    {
-                        for (int c = 1; c < fg.Cols - 1; c++)
-                        {
-                            if (owner[r, c] != null) continue;
-                            StashFoundItem a = owner[r, c - 1], b = owner[r, c + 1];
-                            if (a == null || b == null || a.ItemId != b.ItemId || a.CellsW != 1 || a.CellsH != 1) continue;
-                            int lx = (int)(fg.X + c * fg.CellSize) + 3, ty = (int)(fg.Y + r * fg.CellSize) + 3;
-                            int rx = (int)(fg.X + (c + 1) * fg.CellSize) - 3, by = (int)(fg.Y + (r + 1) * fg.CellSize) - 3;
-                            if (!CellLooksOccupied(check, lx, ty, rx, by)) continue;
-                            StashFoundItem fi = new StashFoundItem { ItemId = a.ItemId, ItemName = a.ItemName, Col = c, Row = r, CellsW = 1, CellsH = 1, CellSize = (float)fg.CellSize, Score = 0.5, Quality = 0.5, Ambiguous = 0, Correlation = 1.0,
-                                Bounds = new System.Drawing.RectangleF((float)(fg.X + c * fg.CellSize), (float)(fg.Y + r * fg.CellSize), (float)fg.CellSize, (float)fg.CellSize) };
-                            extras.Add(fi); owner[r, c] = fi;
                         }
                     }
                 }
@@ -420,7 +458,7 @@ namespace TarkovQuestOpsHelper
             return output;
         }
 
-        private static List<ScreenOcrLine> ReadEnhancedTop(byte[] png, StashGridInfo g)
+        private static List<ScreenOcrLine> ReadEnhancedTop(byte[] png, StashGridInfo g, ScreenOcr.LineReader reader)
         {
             List<ScreenOcrLine> lines = new List<ScreenOcrLine>();
             try
@@ -458,7 +496,7 @@ namespace TarkovQuestOpsHelper
                         {
                             enlarged.Save(outPng, ImageFormat.Png);
                             string error;
-                            List<ScreenOcrLine> found = ScreenOcr.ReadLines(outPng.ToArray(), out error);
+                            List<ScreenOcrLine> found = reader.ReadLines(outPng.ToArray(), out error);
                             foreach (ScreenOcrLine line in found)
                             {
                                 line.Left = x0 + line.Left / scale; line.Right = x0 + line.Right / scale;
@@ -470,8 +508,17 @@ namespace TarkovQuestOpsHelper
                         // Adjacent labels can be glued into one OCR line or missed
                         // entirely. Recognize every cell separately; each crop
                         // contains only the short name belonging to that slot.
-                        for (int r = 0; r < g.Rows; r++)
+                        int width = enlarged.Width, height = enlarged.Height;
+                        List<ScreenOcrLine>[] rows = new List<ScreenOcrLine>[g.Rows];
+                        // Each worker owns its OCR engines. Serialize GDI+ access and
+                        // merge rows in reading order so ties remain deterministic.
+                        var options = new System.Threading.Tasks.ParallelOptions {
+                            MaxDegreeOfParallelism = Math.Max(1, Math.Min(4, Environment.ProcessorCount / 2))
+                        };
+                        System.Threading.Tasks.Parallel.For<ScreenOcr.LineReader>(0, g.Rows, options,
+                            () => new ScreenOcr.LineReader(), (r, state, worker) =>
                         {
+                            List<ScreenOcrLine> row = rows[r] = new List<ScreenOcrLine>();
                             for (int c = 0; c < g.Cols; c++)
                             {
                                 int lx = (int)Math.Ceiling(g.X + c * g.CellSize + 1);
@@ -480,29 +527,37 @@ namespace TarkovQuestOpsHelper
                                 int by = (int)Math.Ceiling(g.Y + r * g.CellSize + g.CellSize * 0.36);
                                 int ex = (lx - x0) * scale, ey = (ty - y0) * scale;
                                 int ew = (rx - lx) * scale, eh = (by - ty) * scale;
-                                if (ex < 0 || ey < 0 || ex + ew > enlarged.Width || ey + eh > enlarged.Height) continue;
+                                if (ex < 0 || ey < 0 || ex + ew > width || ey + eh > height) continue;
                                 try
                                 {
-                                    using (Bitmap one = enlarged.Clone(new Rectangle(ex, ey, ew, eh), PixelFormat.Format24bppRgb))
+                                    Bitmap crop;
+                                    lock (enlarged) crop = enlarged.Clone(new Rectangle(ex, ey, ew, eh), PixelFormat.Format24bppRgb);
+                                    using (Bitmap one = crop)
                                     using (MemoryStream onePng = new MemoryStream())
                                     {
                                         one.Save(onePng, ImageFormat.Png);
                                         string err;
-                                        List<ScreenOcrLine> cellLines = ScreenOcr.ReadLines(onePng.ToArray(), out err);
+                                        List<ScreenOcrLine> cellLines = worker.ReadLines(onePng.ToArray(), out err);
                                         foreach (ScreenOcrLine line in cellLines)
                                         {
                                             line.Left = x0 + (ex + line.Left) / scale; line.Right = x0 + (ex + line.Right) / scale;
                                             line.Top = y0 + (ey + line.Top) / scale; line.Bottom = y0 + (ey + line.Bottom) / scale;
                                             line.Text = line.Text.Replace(" ", "");
-                                            lines.Add(line);
+                                            row.Add(line);
                                         }
-                                        if (cellLines.Count == 0 && CellLooksOccupied(src, lx, ty, rx, by))
-                                            ReadStrongGrayCell(src, lx, ty, rx, by, lines);
+                                        if (cellLines.Count == 0)
+                                        {
+                                            bool occupied;
+                                            lock (src) occupied = CellLooksOccupied(src, lx, ty, rx, by);
+                                            if (occupied) ReadStrongGrayCell(worker, src, lx, ty, rx, by, row);
+                                        }
                                     }
                                 }
                                 catch { }
                             }
-                        }
+                            return worker;
+                        }, worker => { });
+                        foreach (List<ScreenOcrLine> row in rows) lines.AddRange(row);
                     }
                 }
             }
@@ -522,12 +577,13 @@ namespace TarkovQuestOpsHelper
             return false;
         }
 
-        private static void ReadStrongGrayCell(Bitmap src, int lx, int ty, int rx, int by, List<ScreenOcrLine> output)
+        private static void ReadStrongGrayCell(ScreenOcr.LineReader reader, Bitmap src, int lx, int ty, int rx, int by, List<ScreenOcrLine> output)
         {
             try
             {
                 int fx0 = Math.Max(0, lx - 4), fy0 = Math.Max(0, ty - 4);
-                int fx1 = Math.Min(src.Width, rx + 4), fy1 = Math.Min(src.Height, by + 3);
+                int fx1, fy1;
+                lock (src) { fx1 = Math.Min(src.Width, rx + 4); fy1 = Math.Min(src.Height, by + 3); }
                 int sw = fx1 - fx0, sh = fy1 - fy0; if (sw < 8 || sh < 8) return;
                 const int scale = 4;
                 for (int variant = 0; variant < 2; variant++)
@@ -538,7 +594,7 @@ namespace TarkovQuestOpsHelper
                         {
                             gr.InterpolationMode = InterpolationMode.HighQualityBicubic;
                             gr.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                            gr.DrawImage(src, new Rectangle(0, 0, sw * scale, sh * scale), fx0, fy0, sw, sh, GraphicsUnit.Pixel);
+                            lock (src) gr.DrawImage(src, new Rectangle(0, 0, sw * scale, sh * scale), fx0, fy0, sw, sh, GraphicsUnit.Pixel);
                         }
                         if (variant == 0) MakeGrayContrast(bmp, 1.55f);
                         else MakeGrayFixedContrast(bmp, 1.55f);
@@ -547,7 +603,7 @@ namespace TarkovQuestOpsHelper
                         {
                             bmp.Save(png, ImageFormat.Png);
                             string err;
-                            foreach (ScreenOcrLine line in ScreenOcr.ReadLines(png.ToArray(), out err))
+                            foreach (ScreenOcrLine line in reader.ReadLines(png.ToArray(), out err))
                             {
                                 line.Left = fx0 + line.Left / scale; line.Right = fx0 + line.Right / scale;
                                 line.Top = fy0 + line.Top / scale; line.Bottom = fy0 + line.Bottom / scale;

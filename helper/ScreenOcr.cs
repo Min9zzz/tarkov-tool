@@ -53,64 +53,77 @@ namespace TarkovQuestOpsHelper
 
         public static List<ScreenOcrLine> ReadLines(byte[] png, out string error)
         {
-            List<ScreenOcrLine> lines = new List<ScreenOcrLine>();
-            error = "";
-            try
+            return new LineReader().ReadLines(png, out error);
+        }
+
+        // Reuse WinRT engines sequentially for a single screenshot only.
+        internal sealed class LineReader
+        {
+            private readonly List<OcrEngine> engines = new List<OcrEngine>();
+            public List<ScreenOcrLine> ReadLines(byte[] png, out string error)
             {
-                if (png == null || png.Length == 0) { error = "截图为空"; return lines; }
-                List<Language> available = new List<Language>();
-                foreach (Language l in OcrEngine.AvailableRecognizerLanguages) available.Add(l);
-                Language zh = FindLanguage(available, "zh", "zh-Hans-CN");
-                Language en = FindLanguage(available, "en", "en-US");
-                List<Language> languages = new List<Language>();
-                if (zh != null) languages.Add(zh);
-                if (en != null) languages.Add(en);
-                if (languages.Count == 0) { error = "Windows 没有安装英文或简体中文 OCR 语言包"; return lines; }
-                using (InMemoryRandomAccessStream stream = new InMemoryRandomAccessStream())
-                using (DataWriter writer = new DataWriter(stream.GetOutputStreamAt(0)))
+                List<ScreenOcrLine> lines = new List<ScreenOcrLine>();
+                error = "";
+                try
                 {
-                    writer.WriteBytes(png);
-                    Wait(writer.StoreAsync());
-                    Wait(writer.FlushAsync());
-                    writer.DetachStream();
-                    stream.Seek(0);
-                    BitmapDecoder decoder = Wait(BitmapDecoder.CreateAsync(stream));
-                    SoftwareBitmap bitmap = Wait(decoder.GetSoftwareBitmapAsync());
-                    try
+                    if (png == null || png.Length == 0) { error = "截图为空"; return lines; }
+                    if (engines.Count == 0)
                     {
-                        foreach (Language language in languages)
+                        List<Language> available = new List<Language>();
+                        foreach (Language l in OcrEngine.AvailableRecognizerLanguages) available.Add(l);
+                        foreach (Language lang in new Language[] { FindLanguage(available, "zh", "zh-Hans-CN"), FindLanguage(available, "en", "en-US") })
                         {
-                            OcrEngine engine = OcrEngine.TryCreateFromLanguage(language);
-                            if (engine == null) continue;
-                            OcrResult ocr = Wait(engine.RecognizeAsync(bitmap));
-                            foreach (OcrLine line in ocr.Lines)
+                            if (lang == null) continue;
+                            OcrEngine e = OcrEngine.TryCreateFromLanguage(lang);
+                            if (e != null) engines.Add(e);
+                        }
+                        if (engines.Count == 0) { error = "Windows 没有安装英文或简体中文 OCR 语言包"; return lines; }
+                    }
+                    using (InMemoryRandomAccessStream stream = new InMemoryRandomAccessStream())
+                    using (DataWriter writer = new DataWriter(stream.GetOutputStreamAt(0)))
+                    {
+                        writer.WriteBytes(png);
+                        Wait(writer.StoreAsync());
+                        Wait(writer.FlushAsync());
+                        writer.DetachStream();
+                        stream.Seek(0);
+                        BitmapDecoder decoder = Wait(BitmapDecoder.CreateAsync(stream));
+                        SoftwareBitmap bitmap = Wait(decoder.GetSoftwareBitmapAsync());
+                        try
+                        {
+                            foreach (OcrEngine engine in engines)
                             {
-                                string text = (line.Text ?? "").Trim();
-                                if (text.Length == 0 || line.Words == null || line.Words.Count == 0) continue;
-                                double left = double.MaxValue, top = double.MaxValue, right = 0, bottom = 0;
-                                foreach (OcrWord word in line.Words)
+                                Language language = engine.RecognizerLanguage;
+                                OcrResult ocr = Wait(engine.RecognizeAsync(bitmap));
+                                foreach (OcrLine line in ocr.Lines)
                                 {
-                                    Rect r = word.BoundingRect;
-                                    if (r.Left < left) left = r.Left;
-                                    if (r.Top < top) top = r.Top;
-                                    if (r.Right > right) right = r.Right;
-                                    if (r.Bottom > bottom) bottom = r.Bottom;
+                                    string text = (line.Text ?? "").Trim();
+                                    if (text.Length == 0 || line.Words == null || line.Words.Count == 0) continue;
+                                    double left = double.MaxValue, top = double.MaxValue, right = 0, bottom = 0;
+                                    foreach (OcrWord word in line.Words)
+                                    {
+                                        Rect r = word.BoundingRect;
+                                        if (r.Left < left) left = r.Left;
+                                        if (r.Top < top) top = r.Top;
+                                        if (r.Right > right) right = r.Right;
+                                        if (r.Bottom > bottom) bottom = r.Bottom;
+                                    }
+                                    if (right <= left || bottom <= top) continue;
+                                    lines.Add(new ScreenOcrLine
+                                    {
+                                        Text = text, Language = language.LanguageTag,
+                                        Left = (int)Math.Floor(left), Top = (int)Math.Floor(top),
+                                        Right = (int)Math.Ceiling(right), Bottom = (int)Math.Ceiling(bottom)
+                                    });
                                 }
-                                if (right <= left || bottom <= top) continue;
-                                lines.Add(new ScreenOcrLine
-                                {
-                                    Text = text, Language = language.LanguageTag,
-                                    Left = (int)Math.Floor(left), Top = (int)Math.Floor(top),
-                                    Right = (int)Math.Ceiling(right), Bottom = (int)Math.Ceiling(bottom)
-                                });
                             }
                         }
+                        finally { try { bitmap.Dispose(); } catch { } }
                     }
-                    finally { try { bitmap.Dispose(); } catch { } }
                 }
+                catch (Exception e) { error = "屏幕文字识别失败：" + e.Message; }
+                return lines;
             }
-            catch (Exception e) { error = "屏幕文字识别失败：" + e.Message; }
-            return lines;
         }
 
         private static ScreenOcrResult ReadCore(byte[] png, bool allowCropFallback)

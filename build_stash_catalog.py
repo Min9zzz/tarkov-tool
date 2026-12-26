@@ -35,10 +35,6 @@ for line in (ROOT / "helper/price_item_names.tsv").read_text(encoding="utf-8").s
 raw = json.loads(json.loads(CACHE.read_text(encoding="utf-8"))["ItemsJson"])["data"]["items"]
 entries = []
 for item_id, item in raw.items():
-    types = item.get("types") or []
-    # Assembled guns/presets cannot be recognised from a single base item icon.
-    if "gun" in types or "preset" in types:
-        continue
     w, h = int(item.get("width") or 0), int(item.get("height") or 0)
     # base-image is the item artwork shown inside the game grid. The much
     # smaller iconLink is a dark opaque card and causes many false matches.
@@ -52,10 +48,18 @@ print("catalog candidates", len(entries), flush=True)
 # supports --parallel and HTTP/1.1 and fetches the full set in a few minutes.
 curl = r"C:\Windows\System32\curl.exe"
 conf = TEST / "icons_curl.conf"
+def valid_image(path):
+    try:
+        with Image.open(path) as image:
+            image.load()
+            return min(image.size) >= 16
+    except (OSError, ValueError):
+        return False
+
 lines = []
 for item_id, w, h, url in entries:
     dst = ICONS / (item_id + ".webp")
-    if dst.is_file() and dst.stat().st_size > 0:
+    if valid_image(dst):
         continue
     lines += ['url = "' + url + '"', 'output = "' + dst.as_posix() + '"']
 if lines:
@@ -71,13 +75,15 @@ if lines:
 def fetch(entry):
     item_id, w, h, url = entry
     dst = ICONS / (item_id + ".webp")
-    if not dst.is_file() or dst.stat().st_size == 0:
+    if not valid_image(dst):
         last = None
         for attempt in range(3):
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "TarkovTool-StashCatalog/1.0"})
+                source = (raw[item_id].get("gridImageLink") if attempt == 2 else None) or url
+                req = urllib.request.Request(source, headers={"User-Agent": "TarkovTool-StashCatalog/1.0"})
                 with urllib.request.urlopen(req, timeout=25) as resp:
                     dst.write_bytes(resp.read())
+                if not valid_image(dst): raise ValueError("invalid image")
                 break
             except Exception as exc:
                 last = exc
@@ -91,7 +97,9 @@ def fetch(entry):
         black = Image.new("RGBA", im.size, (0, 0, 0, 255))
         black.alpha_composite(im)
         rgb = black.convert("RGB").resize((w * S, h * S), Image.Resampling.LANCZOS)
-        return item_id, rgb.tobytes(), None
+        # Preserve opacity for matching dark items against the observed grid.
+        alpha = im.getchannel("A").resize(rgb.size, Image.Resampling.LANCZOS)
+        return item_id, rgb.tobytes() + alpha.tobytes(), None
     except Exception as exc:
         return item_id, None, str(exc)
 
@@ -108,14 +116,14 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
         if i % 500 == 0:
             print("icons", i, "/", len(entries), "ok", len(features), "fail", len(failures), "sec", round(time.time() - start, 1), flush=True)
 
-out = bytearray(b"TQSI1")
+out = bytearray(b"TQSI3")
 out += struct.pack("<I", len(features))
 for item_id, w, h, url in entries:
     data = features.get(item_id)
     if data is None:
         continue
     ident = item_id.encode("ascii")
-    out += struct.pack("<H", len(ident)) + ident + struct.pack("<BB", w, h) + data
+    out += struct.pack("<H", len(ident)) + ident + struct.pack("<BBB", w, h, int(bool({"gun", "preset"}.intersection(raw[item_id].get("types") or [])))) + data
 OUT.write_bytes(out)
 (TEST / "stash_catalog_summary.json").write_text(json.dumps({
     "candidates": len(entries), "built": len(features), "failures": failures[:30],
