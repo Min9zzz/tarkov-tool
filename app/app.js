@@ -60,14 +60,16 @@
     },
     {
       id: 'tasks', nav: '任务清单', icon: 'list',
-      title: '任务清单：先筛选，再打开详情',
+      title: '在任务清单中直接标记完成',
       intro: '任务按当前 PVP / PVE 模式分开保存。日志自动同步已完成、已接取和已失败，点任务可查看详情，也可以手动纠正状态。',
       gallery: [
-        { image: 'filters', alt: '筛选任务、暂不想做页签及任务右侧的勾选框', caption: '① 筛选任务　② 打开暂不想做列表　③ 勾选以暂时移出任务' },
-        { image: 'tasks', alt: '任务详情中的名称、状态按钮与目标', caption: '① 任务名称　② 标记完成、接取或失败　③ 核对目标', after: 2 }
+        { image: 'filters', alt: '任务名后的已完成复选框、右侧暂不想做选项和筛选栏', caption: '① 筛选任务　② 勾选已完成　③ 暂时移出任务　④ 查看暂不想做列表' },
+        { image: 'quickdone', alt: '已完成任务名称带删除线，旁边显示绿色勾选框', caption: '勾选后的任务。筛选为“未完成”时，勾选后该行会移出当前列表。', after: 2 },
+        { image: 'tasks', alt: '任务详情中的名称、状态按钮与目标', caption: '① 任务名称　② 标记完成、接取或失败　③ 核对目标', after: 3 }
       ],
       steps: [
         { title: '筛选想要的活', text: '用关键词、状态、商人、地图范围筛任务；“只看当前地图”等开关可把列表缩小到本趟相关的任务。' },
+        { title: '勾选已完成', text: '点任务名后的“已完成”即可保存，点任务名仍可查看详情。误点时可立即点提示中的“撤销”，或把任务状态筛选为“已完成”后取消勾选。标记失败的任务须先在详情中撤销失败。' },
         { title: '暂不想做', text: '每条任务右侧都有“暂不想做”复选框。勾选后任务会从任务清单移到顶栏“暂不想做”页签，不再计入可推进 / 下图准备 / 全地图任务数，地图上也不会显示它的任务标记；取消勾选即可移回并恢复标记。定位模式侧栏的任务列表下方也能切换同一份列表，PVP / PVE 分开保存。' },
         { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。需要在多个地点完成的任务会按地点划分目标，并单独标出“不限地点 / 多地可选”；下图准备里还会提示其他地点。这些只是目标分组，不代表各地点的完成进度。' },
         { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；“接取并追踪 / 加入本趟”等手动按钮用于补充或纠正同步结果。' },
@@ -845,8 +847,12 @@
     const actionable = (st === 'ready' || st === 'tracked') && applies;
     const trader = traderName(t.tr);
     return `<article class="task-card task-card-minimal status-${st} ${actionable ? 'is-map-actionable' : ''}" data-task-card="${esc(t.id)}">
-      <div class="task-card-body task-card-minimal-body" role="button" tabindex="0" data-open-task="${esc(t.id)}" aria-label="${esc(t.name)} · ${esc(trader)}，查看任务详情">
-        <h3 class="task-title">${esc(t.name)}</h3>
+      <div class="task-card-body task-card-minimal-body">
+        <h3 class="task-title" role="button" tabindex="0" data-open-task="${esc(t.id)}" aria-label="${esc(t.name)} · ${esc(trader)}，查看任务详情">${esc(t.name)}</h3>
+        <label class="task-quick-done" title="${st === 'failed' ? '请先在任务详情中撤销失败标记' : isDone(t.id) ? '取消完成标记' : '标记为已完成'}">
+          <input type="checkbox" data-done-toggle="${esc(t.id)}" ${isDone(t.id) ? 'checked' : ''} ${st === 'failed' ? 'disabled' : ''} aria-label="已完成：${esc(t.name)}">
+          <span>已完成</span>
+        </label>
         <span class="trader-inline task-card-trader">${traderAvatar(t.tr)}${esc(trader)}</span>
       </div>
       <label class="task-defer-toggle${isDeferred(t.id) ? ' is-on' : ''}" title="${isDeferred(t.id) ? '取消勾选，移回任务清单并恢复地图标记' : '暂不想做：移到暂不想做列表，并从地图隐藏该任务的标记'}">
@@ -3318,23 +3324,29 @@
   }
   function toggleDone(id, forced) {
     if (!currentTasks()[id]) return;
+    const mode = currentMode();
     const was = { done: isDone(id), tracked: isTracked(id), failed: isFailed(id) };
     const next = typeof forced === 'boolean' ? forced : !was.done;
-    const btnState = { failed: was.failed, tracked: was.tracked };
+    if (next === was.done) return;
     if (next) {
-      state.done[state.mode][id] = true;
-      delete state.tracked[state.mode][id];
-      delete state.failed[state.mode][id];
+      state.done[mode][id] = true;
+      delete state.tracked[mode][id];
+      delete state.failed[mode][id];
     } else {
-      delete state.done[state.mode][id];
+      delete state.done[mode][id];
     }
     afterMutation();
     const t = currentTasks()[id];
     showToast(next ? `已完成：${t.name}` : `已恢复为未完成：${t.name}`, {
       type: next ? 'success' : undefined, actionLabel: '撤销',
       onAction: () => {
-        if (next) { delete state.done[state.mode][id]; if (btnState.tracked) state.tracked[state.mode][id] = true; if (btnState.failed) state.failed[state.mode][id] = true; }
-        else state.done[state.mode][id] = true;
+        // The toast can outlive a mode change or another edit to this task.
+        if (!!state.done[mode][id] !== next || state.tracked[mode][id] || state.failed[mode][id]) return;
+        if (next) {
+          delete state.done[mode][id];
+          if (was.tracked) state.tracked[mode][id] = true;
+          if (was.failed) state.failed[mode][id] = true;
+        } else state.done[mode][id] = true;
         afterMutation();
       }
     });

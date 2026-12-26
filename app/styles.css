@@ -535,7 +535,20 @@ input[type="search"]::-webkit-search-cancel-button { opacity: 0.5; }
 .task-card.task-card-minimal.status-done:hover { opacity: 0.86; }
 .task-card.task-card-minimal.status-failed { opacity: 0.7; border-left-color: rgba(197, 107, 93, 0.65); background: rgba(197, 107, 93, 0.05); }
 .task-card.task-card-minimal .task-card-body { flex: 1 1 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }
-.task-card-minimal .task-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
+.task-card-minimal-body { position: relative; }
+.task-card-minimal .task-title::after { content: ""; position: absolute; inset: 0; }
+.task-card-minimal .task-title:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.task-card-minimal .task-quick-done {
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 4px; border-radius: 4px; cursor: pointer; white-space: nowrap;
+  font-size: 11px; line-height: 1.3; color: var(--muted);
+}
+.task-quick-done input { width: 13px; height: 13px; margin: 0; cursor: inherit; accent-color: #a6d48c; }
+.task-quick-done input:checked + span, .task-card-minimal .task-quick-done:hover { color: #b5d997; }
+.task-card-minimal .task-quick-done:hover { background: rgba(166,212,140,.09); }
+.task-card-minimal .task-quick-done:has(:disabled) { cursor: not-allowed; opacity: .55; }
+.task-card-minimal .task-card-trader { margin-left: auto; pointer-events: none; }
+.task-card-minimal .task-title { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 13px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
 .task-card-minimal .task-card-trader { flex: 0 0 auto; gap: 4px; color: #aeb6a8; font-size: 10.5px; line-height: 1.4; }
 .task-card-minimal .task-card-trader .avatar { width: 18px; height: 18px; border-radius: 4px; }
 .task-defer-toggle { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 3px 5px; border: 1px solid transparent; border-radius: 5px; color: var(--muted); font-size: 10.5px; line-height: 1.25; white-space: nowrap; cursor: pointer; }
@@ -1678,3 +1691,9 @@ body.raid-focus #map-viewport[style*="resize"] [data-map-marker] { cursor:inheri
 
 .close-setting select { flex:none; min-width:154px; width:auto; padding:6px 9px; border:1px solid var(--line-strong); color:var(--text); background:#171e21; border-radius:6px; }
 @media (max-width: 560px) { .close-setting { align-items:stretch; flex-direction:column; gap:8px; } }
+
+@media (max-width: 540px) {
+  .task-card.task-card-minimal .task-card-body { gap: 5px; }
+  .task-card.task-card-minimal { gap: 4px; padding-inline: 7px; }
+  .task-card-minimal .task-card-trader { font-size: 0; gap: 0; }
+}
