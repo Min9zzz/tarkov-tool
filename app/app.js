@@ -44,11 +44,14 @@
       intro: '这个工具围绕一趟行动展开：先选对模式和地图，任务状态由本地日志自动同步。',
       gallery: [
         { image: 'overview', alt: '顶部模式、地图栏、功能目录和设置入口', caption: '① 选择模式　② 选择地图　③ 切换功能　④ 打开设置' },
-        { image: 'server', alt: '常规界面导航栏右侧的服务器状态和红色离线提示', caption: '维护示例 · 鼠标停在服务器状态上可查看原因和最近查询时间。', after: 1 }
+        { image: 'server', alt: '常规界面导航栏右侧的服务器状态和红色离线提示', caption: '维护示例 · 鼠标停在服务器状态上可查看原因和最近查询时间。', after: 1 },
+        { image: 'recovery', alt: '设置顶部的服务器维护结束提醒开关', caption: '设置 → 服务器维护结束提醒。绿色为开启，点击一次即可关闭并保存。', after: 2 },
+        { image: 'notice', alt: '服务器已恢复在线的桌面弹窗', caption: '恢复在线时的提醒示例。点弹窗可提前关闭。', after: 3 }
       ],
       steps: [
         { title: '选择模式', text: '右上角“PVP / PVE”切换模式。两边的任务进度分开保存，先确认没有选错。' },
         { title: '查看服务器状态', text: '启动后自动查询 BSG 官方状态，每分钟刷新。绿色“在线”表示官方总体正常，红色“离线”表示更新维护或停机，黄色“部分异常”表示部分服务有问题。灰色“未知”表示暂时查不到，30 秒后自动重试。此提示只在常规界面显示。' },
+        { title: '等待维护结束', text: '提醒默认开启。工具运行期间，官方状态从离线恢复在线时，主屏幕右下角会弹窗 12 秒，并播放一次系统提示音。最小化、定位和专注模式下也有效。启动时已经在线不会提醒。请保持桌面助手运行，声音受系统静音和声音方案影响。' },
         { title: '开启日志自动同步', text: '页面底部“日志同步：开”会自动读取游戏日志，把已完成、已接取 / 进行中和已失败任务写入当前 PVP / PVE 任务进度。不再需要点开始截图或停止截图。' },
         { title: '挑地图、看任务', text: '在上方地图栏选这趟要下的地图，或在“全地图”里比较。任务卡可以标记完成、接取追踪，也可以打开详情看目标和物品。' },
         { title: '需要时用游戏截图定位', text: '在游戏内用系统截图按键保存带坐标的截图，页面会自动识别地图并显示人物位置与朝向。截图也可以查价。任务进度通过游戏日志同步。' }
@@ -189,7 +192,7 @@
       title: '显示、路径与更新',
       intro: '“设置与进度”窗口里可以改价格浮窗显示时间、快捷键、游戏截图目录、游戏日志目录、自动更新和进度备份。',
       gallery: [
-        { image: 'settings', alt: '设置中的快捷键、鼠标、仓库标价、价格浮窗、路径与更新入口', caption: '设置与进度 · 示例路径仅供参考，请使用自己的游戏目录。' },
+        { image: 'settings', alt: '设置中的快捷键、鼠标、仓库标价、价格浮窗、路径与更新入口', caption: '顶部开关控制维护结束提醒。示例路径仅供参考，请使用自己的游戏目录。' },
         { image: 'backup', alt: '导出进度、导入进度和清除当前模式进度三个按钮', caption: '进度备份与迁移 · 导入前先导出当前进度。', after: 3 }
       ],
       steps: [
@@ -2733,6 +2736,30 @@
     return (ui.helper?.mapMouseButtons || defaultMouse).split(',').map(Number);
   }
 
+  function renderRecoverySetting() {
+    const on = ui.helper?.recoveryEnabled !== false;
+    return `<label class="recovery-setting">
+      <span><strong>服务器维护结束提醒</strong><small>离线恢复在线时，弹窗并播放一次系统提示音。工具最小化后仍可提醒。</small></span>
+      <input type="checkbox" role="switch" aria-label="服务器维护结束提醒" data-recovery-toggle ${on ? 'checked' : ''} ${helperAvailable() ? '' : 'disabled'}>
+      <span class="recovery-switch" aria-hidden="true"></span>
+    </label>`;
+  }
+  async function saveRecoverySetting(input) {
+    const enabled = input.checked;
+    input.disabled = true;
+    try {
+      const res = await fetch('/api/recovery-alert', {method:'POST',body:enabled ? '1' : '0'});
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw Error();
+      ui.helper.recoveryEnabled = data.recoveryEnabled;
+      input.checked = data.recoveryEnabled;
+      showToast(enabled ? '已开启服务器维护结束提醒' : '已关闭服务器维护结束提醒', {type:'success'});
+    } catch {
+      input.checked = !enabled;
+      showToast('提醒设置保存失败，请检查桌面助手连接。', {type:'danger'});
+    } finally { input.disabled = false; }
+  }
+
   function renderMouseSettings() {
     const buttons = mouseButtons();
     return `<details class="hotkey-settings" data-map-mouse>
@@ -3148,6 +3175,7 @@
           <button type="button" class="modal-close" data-close-modal aria-label="关闭设置窗口">${icon('x')}</button>
         </div>
           <div class="modal-body">
+            ${renderRecoverySetting()}
             ${hotkeySettingsHtml}
             ${renderMouseSettings()}
             ${renderStashSettingsHtml()}
@@ -4797,6 +4825,7 @@
     });
 
     document.addEventListener('change', e => {
+      if (e.target.matches('[data-recovery-toggle]')) { saveRecoverySetting(e.target); return; }
       if (e.target.matches('[data-map-button]')) { checkMouseForm(e.target.closest('[data-map-mouse]')); return; }
       const keyError = e.target.closest('[data-hotkey-binding]')?.querySelector('[data-hotkey-error]');
       if (keyError) keyError.hidden = true;

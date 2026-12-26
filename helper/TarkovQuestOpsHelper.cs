@@ -173,6 +173,7 @@ namespace TarkovQuestOpsHelper
         public int MapOnlyHotkeyKey = HotkeyWindow.DefaultMapOnlyKey;
         public uint StashHotkeyModifiers = HotkeyWindow.MOD_CONTROL | HotkeyWindow.MOD_ALT;
         public int StashHotkeyKey = 0x50;
+        public bool RecoveryEnabled = true;
         public string MapMouseButtons = "1,0,0";
         public static bool ValidMapButtons(string value)
         {
@@ -266,6 +267,7 @@ namespace TarkovQuestOpsHelper
                         int parsedKey;
                         if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedKey)) cfg.HotkeyKey = parsedKey;
                     }
+                    else if (key == "recoveryenabled") cfg.RecoveryEnabled = val != "0";
                     else if (key == "mapmousebuttons" && HelperConfig.ValidMapButtons(val)) cfg.MapMouseButtons = val;
                     else if (key == "stashtradercolor" && HelperConfig.ValidColor(val)) cfg.StashTraderColor = val;
                     else if (key == "stashfleacolor" && HelperConfig.ValidColor(val)) cfg.StashFleaColor = val;
@@ -373,7 +375,7 @@ namespace TarkovQuestOpsHelper
             return cfg;
         }
 
-        public static void Save(HelperConfig cfg)
+        public static bool Save(HelperConfig cfg)
         {
             try
             {
@@ -385,6 +387,7 @@ namespace TarkovQuestOpsHelper
                 sb.AppendLine("hotkeyKey=" + cfg.HotkeyKey.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("stashHotkeyModifiers=" + cfg.StashHotkeyModifiers);
                 sb.AppendLine("stashHotkeyKey=" + cfg.StashHotkeyKey);
+                sb.AppendLine("recoveryEnabled=" + (cfg.RecoveryEnabled ? "1" : "0"));
                 sb.AppendLine("mapMouseButtons=" + cfg.MapMouseButtons);
                 sb.AppendLine("stashTraderColor=" + cfg.StashTraderColor);
                 sb.AppendLine("stashFleaColor=" + cfg.StashFleaColor);
@@ -408,8 +411,9 @@ namespace TarkovQuestOpsHelper
                 sb.AppendLine("priceDisplayMilliseconds=" + HelperConfig.NormalizePriceDisplayMilliseconds(cfg.PriceDisplayMilliseconds).ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("logsPath=" + (cfg.LogsPath ?? ""));
                 File.WriteAllText(FilePath, sb.ToString(), Encoding.UTF8);
+                return true;
             }
-            catch { }
+            catch { return false; }
         }
     }
 
@@ -1030,6 +1034,73 @@ namespace TarkovQuestOpsHelper
             {
                 try { _thread.Join(1200); } catch { }
             }
+        }
+    }
+
+    // A failed poll or a partial outage cannot establish an offline period.
+    internal sealed class RecoveryWatch
+    {
+        private bool offline;
+        public bool Observe(int status)
+        {
+            if (status == 1 || status == 3) offline = true;
+            if (status != 0 || !offline) return false;
+            offline = false;
+            return true;
+        }
+    }
+
+    internal sealed class RecoveryPopup : Form
+    {
+        private readonly Timer dismiss = new Timer { Interval = 12000 };
+        private readonly Font heading = new Font("Microsoft YaHei UI", 18, FontStyle.Bold, GraphicsUnit.Pixel);
+        private readonly Font detail = new Font("Microsoft YaHei UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+
+        public RecoveryPopup()
+        {
+            Text = "塔科夫服务器恢复提醒";
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            DoubleBuffered = true;
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = Color.FromArgb(22, 29, 31);
+            ClientSize = new Size(352, 106);
+            Rectangle work = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(work.Right - Width - 18, work.Bottom - Height - 18);
+            Cursor = Cursors.Hand;
+            dismiss.Tick += delegate { Close(); };
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= 0x08000000 | 0x80; // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+                return cp;
+            }
+        }
+        protected override void OnShown(EventArgs e) { base.OnShown(e); dismiss.Start(); }
+        protected override void OnClick(EventArgs e) { base.OnClick(e); Close(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Graphics g = e.Graphics;
+            Color green = Color.FromArgb(166, 212, 140);
+            using (var edge = new Pen(Color.FromArgb(72, 89, 76))) g.DrawRectangle(edge, 0, 0, Width - 1, Height - 1);
+            using (var ink = new SolidBrush(green)) g.FillEllipse(ink, 20, 23, 10, 10);
+            TextRenderer.DrawText(g, "塔科夫服务器已恢复在线", heading, new Point(37, 15), Color.WhiteSmoke);
+            TextRenderer.DrawText(g, "BSG 官方状态已从离线变为在线", detail, new Point(17, 47), green);
+            TextRenderer.DrawText(g, "点击关闭  ·  12 秒后自动消失", detail, new Point(17, 74), Color.Silver);
+            TextRenderer.DrawText(g, "×", heading, new Point(316, 12), Color.Silver);
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { dismiss.Dispose(); heading.Dispose(); detail.Dispose(); }
+            base.Dispose(disposing);
         }
     }
 
@@ -1767,6 +1838,37 @@ namespace TarkovQuestOpsHelper
         public uint StashHotkeyModifiers { get { return _config.StashHotkeyModifiers; } }
         public int StashHotkeyKey { get { return _config.StashHotkeyKey; } }
         public string StashHotkeyText { get { return HotkeyWindow.Format(StashHotkeyModifiers, StashHotkeyKey); } }
+        private readonly RecoveryWatch _recovery = new RecoveryWatch();
+        private RecoveryPopup _recoveryPopup;
+        public bool RecoveryEnabled { get { return _config.RecoveryEnabled; } }
+        public bool SetRecoveryEnabled(bool enabled)
+        {
+            bool saved = false;
+            _ui.Invoke((Action)delegate {
+                bool before = RecoveryEnabled;
+                _config.RecoveryEnabled = enabled;
+                saved = ConfigStore.Save(_config);
+                if (!saved) { _config.RecoveryEnabled = before; return; }
+                if (!enabled && _recoveryPopup != null) _recoveryPopup.Close();
+            });
+            return saved;
+        }
+
+        private void CheckRecovery(int status)
+        {
+            if (!_recovery.Observe(status) || !RecoveryEnabled || _exiting) return;
+            try
+            {
+                if (_recoveryPopup != null) _recoveryPopup.Close();
+                _recoveryPopup = new RecoveryPopup();
+                _recoveryPopup.FormClosed += delegate { _recoveryPopup = null; };
+                _recoveryPopup.Show();
+            }
+            catch (Exception ex) { HelperLog.Write("Recovery popup: " + ex.Message); }
+            try { System.Media.SystemSounds.Asterisk.Play(); }
+            catch (Exception ex) { HelperLog.Write("Recovery sound: " + ex.Message); }
+        }
+
         public string MapMouseButtons { get { return _config.MapMouseButtons; } }
         public void SetMapButtons(string buttons)
         {
@@ -1993,6 +2095,8 @@ namespace TarkovQuestOpsHelper
         private void TimerTick(object sender, EventArgs e)
         {
             _timerTickCount++;
+            // Keep observing even when Chromium throttles background pages.
+            CheckRecovery(BsgServerStatus.Poll());
             IntPtr found = FindOverlayWindow();
             lock (_sync)
             {
@@ -3929,6 +4033,7 @@ namespace TarkovQuestOpsHelper
         {
             if (disposing)
             {
+                try { if (_recoveryPopup != null) _recoveryPopup.Close(); } catch { }
                 try { UpdateService.InstallReady -= OnUpdateInstallReady; } catch { }
                 try { ApplyPositioningWindowChrome(_targetHwnd, false); } catch { }
                 try { HidePriceOverlayUi("dispose"); } catch { }
@@ -4472,7 +4577,7 @@ namespace TarkovQuestOpsHelper
             catch (NotSupportedException) { }
         }
 
-        public static object Snapshot()
+        public static int Poll()
         {
             lock (Gate)
             {
@@ -4482,8 +4587,16 @@ namespace TarkovQuestOpsHelper
                     busy = true;
                     ThreadPool.QueueUserWorkItem(Refresh);
                 }
+                return age > 90 || age < 0 ? -2 : code;
+            }
+        }
+
+        public static object Snapshot()
+        {
+            lock (Gate)
+            {
                 return new {
-                    code = age > 90 || age < 0 ? -2 : code,
+                    code = Poll(),
                     time = checkedUtc == DateTime.MinValue ? "" : checkedUtc.ToLocalTime().ToString("HH:mm:ss")
                 };
             }
@@ -4628,6 +4741,7 @@ namespace TarkovQuestOpsHelper
                         Dictionary<string, object> st = new Dictionary<string, object>();
                         st["helper"] = true;
                     st["version"] = UpdateService.CurrentVersion;
+                        st["recoveryEnabled"] = _ctx.RecoveryEnabled;
                         st["bsgStatus"] = BsgServerStatus.Snapshot();
                         st["port"] = Port;
                         st["locked"] = _ctx.Locked;
@@ -5015,6 +5129,15 @@ namespace TarkovQuestOpsHelper
                         string error;
                         bool ok = _ctx.UnlockOverlay(out error);
                         SendJson(stream, 200, new Dictionary<string, object> { { "ok", ok }, { "locked", _ctx.Locked } });
+                        return;
+                    }
+                    if (path == "/api/recovery-alert" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new { ok = false }); return; }
+                        string enabled = Encoding.UTF8.GetString(body ?? new byte[0]);
+                        if (enabled != "1" && enabled != "0") { SendJson(stream, 400, new { ok = false }); return; }
+                        bool saved = _ctx.SetRecoveryEnabled(enabled == "1");
+                        SendJson(stream, saved ? 200 : 500, new { ok = saved, recoveryEnabled = _ctx.RecoveryEnabled });
                         return;
                     }
                     if (path == "/api/map-mouse" && method == "POST")

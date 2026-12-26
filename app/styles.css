@@ -1665,3 +1665,13 @@ body.raid-focus #map-viewport[style*="resize"] [data-map-marker] { cursor:inheri
   .topbar-inner { gap: 5px 8px; }
   .top-actions { flex: 1 0 100%; justify-content: space-between; gap: 4px; }
 }
+
+.recovery-setting { position:relative; display:flex; align-items:center; gap:16px; justify-content:space-between; margin:0 0 14px; padding:12px 14px; border:1px solid rgba(141,163,90,.32); background:rgba(141,163,90,.05); border-radius:8px; color:#e3e7d8; cursor:pointer; font-size:13px; }
+.recovery-setting small { display:block; color:#b7bcb0; margin-top:4px; font-size:11px; line-height:1.6; }
+.recovery-setting input { position:absolute; width:1px; height:1px; opacity:0; }
+.recovery-switch { flex:none; width:40px; height:22px; padding:3px; border-radius:14px; background:#555e61; }
+.recovery-switch::after { content:""; display:block; width:16px; height:16px; background:#f2f2ec; border-radius:50%; transition:transform .14s; }
+.recovery-setting input:checked + .recovery-switch { background:#a6d48c; }
+.recovery-setting input:checked + .recovery-switch::after { background:#1b291a; transform:translateX(18px); }
+.recovery-setting input:focus-visible + .recovery-switch { outline:2px solid var(--amber); outline-offset:3px; }
+.recovery-setting input:disabled + .recovery-switch { opacity:.55; }
