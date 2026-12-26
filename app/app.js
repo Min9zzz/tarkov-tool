@@ -87,7 +87,7 @@
       steps: [
         { title: '选择这趟的地图', text: '上方地图栏选择具体地图；如果选“全地图”，会看到各张地图的已接取任务总览。' },
         { title: '只看已接取的任务', text: '已经满足前置条件但没有接取的任务不会列出。想了解这些任务时，到任务搜索输入关键词查看详情。' },
-        { title: '核对携行清单', text: '携行清单会按这个地图汇总钥匙、需要带入的物品和待带出物品。同一物品的多个目标数量会累计，跨任务继续相加；点物品可看每个任务贡献的数量，勾选已经准备好的项目。“任务提供”单列接取后邮件领取的物品和数量，不算作需自带物品。' },
+        { title: '核对携行清单', text: '清单只列本图需要自备的钥匙和带入物品。相同物品的需求数量会累计。点击物品查看对应任务，备好后勾选。任务邮件发放的物品可在任务详情中查看，不算作需自带物品。' },
         { title: '复制清单', text: '点复制按钮，把任务与携行清单发到聊天或便签。切换地图或模式后，清单会按新的上下文重新计算。' }
       ],
       tip: '携行清单只依据已接取任务与任务数据计算，进图前请再结合游戏内仓库和实际任务要求核对。'
@@ -745,6 +745,8 @@
       const ids = (o.bring.ids || []).filter(Boolean);
       if (!ids.length) return;
       if (ids.every(id => isProvidedItem(t, id))) return;
+      // A supplied alternative satisfies this objective without extra packing.
+      if (mapKey && o.bring.any && ids.some(id => isProvidedItem(t, id))) return;
       const sortedIds = ids.slice().sort();
       const key = sortedIds.join('+') + (o.bring.any ? ':any' : '');
       let group = byKey.get(key);
@@ -911,35 +913,21 @@
   }
   function buildPackModel(focus, mapKey) {
     const packState = ensurePackMap(mapKey, false);
-    const keys = new Map(), brings = new Map(), collects = new Map(), provided = new Map();
-    function addProvided(id, count, task) {
-      if (!id) return;
-      if (!provided.has(id)) provided.set(id, { id, c: 0, tasks: [] });
-      const p = provided.get(id);
-      // startItems already lists the total handed out for the task. Count it
-      // once per task instead of adding every matching objective again.
-      if (task && !p.tasks.some(x => x.id === task.id)) { const amount = count || 1; p.c += amount; addTaskContribution(p.tasks, task, amount); }
-    }
+    const keys = new Map(), brings = new Map(), collects = new Map();
     focus.forEach(t => {
-      (t.start || []).forEach(s => addProvided(s.id, s.c || 1, t));
       taskKeyIdsForMap(t, mapKey).forEach(kid => {
-        if (isProvidedItem(t, kid)) { addProvided(kid, 1, t); return; }
+        if (isProvidedItem(t, kid)) return;
         if (!keys.has(kid)) keys.set(kid, { id: kid, key: 'key:' + kid, tasks: [] });
         addUniqueTask(keys.get(kid).tasks, t);
       });
       taskBringRequirements(t, mapKey).forEach(g => {
         const ids = g.ids.filter(Boolean).slice().sort();
-        if (ids.every(id => isProvidedItem(t, id))) {
-          ids.forEach(id => addProvided(id, g.c, t));
-          return;
-        }
         const key = 'bring:' + ids.join('+') + (g.any ? ':any' : '');
         if (!brings.has(key)) brings.set(key, { ids: g.ids.slice(), any: !!g.any, c: 0, key, tasks: [] });
         const b = brings.get(key); b.c += g.c; addTaskContribution(b.tasks, t, g.c);
       });
       (t.cols || []).forEach(c => {
-        if (!c.id) return;
-        if (isProvidedItem(t, c.id)) { addProvided(c.id, c.c || 1, t); return; }
+        if (!c.id || isProvidedItem(t, c.id)) return;
         if (!collects.has(c.id)) collects.set(c.id, { id: c.id, c: 0, fir: !!c.fir, tags: c.tags || [], key: 'collect:' + c.id, tasks: [] });
         const col = collects.get(c.id); col.c += c.c || 1; col.fir = col.fir || !!c.fir; addTaskContribution(col.tasks, t, c.c || 1);
       });
@@ -948,10 +936,7 @@
     const keyRows = toRows(keys).map(x => ({ ...x, kind: 'key', checked: !!packState[x.key] }));
     const bringRows = Array.from(brings.values()).sort((a, b) => a.tasks.length - b.tasks.length || itemName(a.ids[0]).localeCompare(itemName(b.ids[0]), 'zh-Hans-CN')).map(x => ({ ...x, kind: 'bring', checked: !!packState[x.key] }));
     const collectRows = toRows(collects).map(x => ({ ...x, kind: 'collect', checked: !!packState[x.key] }));
-    const providedRows = Array.from(provided.values()).sort((a, b) => a.tasks.length - b.tasks.length || itemName(a.id).localeCompare(itemName(b.id), 'zh-Hans-CN'));
-    const all = [...keyRows, ...bringRows, ...collectRows];
-    const checked = all.filter(x => x.checked).length;
-    return { keyRows, bringRows, collectRows, providedRows, total: all.length, checked, packState };
+    return { keyRows, bringRows, collectRows };
   }
   function packTaskLinksHTML(row) {
     return (row.tasks || []).map(ref => {
@@ -1029,10 +1014,6 @@
         ${empty}
         ${packSectionHTML('钥匙', 'key', model.keyRows, model.keyRows.length, 'keys')}
         ${packSectionHTML('带入战局', 'backpack', model.bringRows, model.bringRows.length, 'brings')}
-        ${model.providedRows.length ? `<section class="pack-section pack-provided-section">
-          <h3 class="pack-section-title"><span class="title-main">${icon('gift')}任务提供 <span class="count">接取后邮件领取 · 不用自备</span></span></h3>
-          ${model.providedRows.map(row => `<div class="pack-row is-provided">${packIconHTML([row.id])}<span class="pack-info"><span class="pack-name">${esc(itemName(row.id))}</span><span class="pack-meta">×${row.c} · ${esc(row.tasks.map(x => x.name + (x.c ? ' ×' + x.c : '')).join('、'))}</span></span></div>`).join('')}
-        </section>` : ''}
       </div>
       <div class="pack-foot"><span class="pack-foot-note">点击物品或钥匙展开对应任务；点击任务查看详情和完整要求。左侧方框仅用于标记“已备”。</span></div>
     </section>`;
@@ -1066,9 +1047,6 @@
 
   function prepChipsForTask(t, mapKey) {
     const chips = [];
-    (t.start || []).forEach(s => {
-      if (s.id) chips.push({ kind: 'provided', text: '任务提供：' + itemName(s.id), count: s.c || 1 });
-    });
     const keys = taskKeyIdsForMap(t, mapKey);
     keys.forEach(id => {
       if (isProvidedItem(t, id)) return;
@@ -1131,7 +1109,7 @@
           ${objItems.length ? objItems.map((o, i) => `<div class="obj-line ${o.optional ? 'optional' : ''}"><span class="obj-bullet">${o.optional ? '?' : (i + 1)}</span><span>${esc(o.text)}${o.optional ? '（可选）' : ''}${o.n ? ` <span class="obj-extra">×${o.n}</span>` : ''}</span></div>`).join('') : '<div class="obj-line">当前地图没有可直接推进的目标。</div>'}
         </div>
         ${otherLocationGroups.length ? `<div class="prep-location-more">${icon('map')}<span>其他地点：</span>${otherLocationGroups.map(g => `<span class="prep-location-chip"><strong>${esc(g.label)}</strong> · ${g.objectives.length} 项</span>`).join('')}<button type="button" class="prep-location-open" data-open-task="${esc(t.id)}">按地点查看</button></div>` : ''}
-        ${chips.length ? `<div class="prep-res">${shownChips.map(ch => `<span class="res-chip ${ch.kind === 'key' ? 'keys' : (ch.kind === 'bring' ? '' : 'items')}">${icon(ch.kind === 'key' ? 'key' : (ch.kind === 'bring' ? 'backpack' : (ch.kind === 'provided' ? 'gift' : (ch.kind === 'use' ? 'list' : 'box'))))}${esc(ch.text)}${ch.count && ch.count > 1 ? ` ×${ch.count}` : ''}</span>`).join('')}${more > 0 ? `<span class="res-chip">+${more} 项</span>` : ''}</div>` : ''}
+        ${chips.length ? `<div class="prep-res">${shownChips.map(ch => `<span class="res-chip ${ch.kind === 'key' ? 'keys' : (ch.kind === 'bring' ? '' : 'items')}">${icon(ch.kind === 'key' ? 'key' : (ch.kind === 'bring' ? 'backpack' : (ch.kind === 'use' ? 'list' : 'box')))}${esc(ch.text)}${ch.count && ch.count > 1 ? ` ×${ch.count}` : ''}</span>`).join('')}${more > 0 ? `<span class="res-chip">+${more} 项</span>` : ''}</div>` : ''}
       </div>
     </article>`;
   }
@@ -1189,7 +1167,7 @@
       </div>
       ${empty}
       <div class="allmaps-grid">${cards}</div>
-      <div class="allmaps-foot">${offmapSection}<p class="allmaps-note">${icon('info')}全地图总览用于调度。进入具体地图后，“携行清单”会把该图的钥匙、带入物品、待带出物品和任务提供物品去重汇总。</p></div>`;
+      <div class="allmaps-foot">${offmapSection}<p class="allmaps-note">${icon('info')}全地图总览用于调度。进入具体地图后，“携行清单”会把本图需要自备的钥匙和带入物品去重汇总。</p></div>`;
   }
   function renderPrepView() {
     const container = $('#prep-content');
@@ -1275,18 +1253,6 @@
     if (!model.keyRows.length && !model.bringRows.length) lines.push('本图没有必须提前带进图的钥匙或物品。', '');
     lines.push(`本趟可做任务（${focus.length}）`);
     focus.forEach(t => lines.push(`● 已接取  ${t.name}（${traderName(t.tr)}）`));
-    lines.push('');
-    if (model.collectRows.length) {
-      lines.push(`找到并带出 / 上交（${model.collectRows.length}）`);
-      model.collectRows.forEach(r => lines.push(`${r.checked ? '☑' : '☐'} ${itemName(r.id)} ×${r.c}${r.fir ? '（需战局中找到）' : ''}  — ${r.tasks.map(x => x.name).join('、')}`));
-      lines.push('');
-    }
-    if (model.providedRows.length) {
-      lines.push('任务接取后提供');
-      model.providedRows.forEach(r => lines.push(`· ${itemName(r.id)} ×${r.c}  — ${r.tasks.map(x => x.name).join('、')}`));
-      lines.push('');
-    }
-    if (model.total === 0) lines.push('此图暂无额外携带要求。');
     const text = lines.join('\n');
     copyText(text).then(ok => {
       if (ok) showToast('已复制任务与携行清单', { type: 'success' });
