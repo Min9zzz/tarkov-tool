@@ -4175,6 +4175,9 @@ namespace TarkovQuestOpsHelper
                     // surfaces ignore LWA_COLORKEY).
                     + " --disable-gpu"
                     + " --disable-features=msEdgeFirstRunExperience,msEdgeSyncPromo,msEdgeOnRamp"
+                    // Edge intercepts right drags before the page can cancel them.
+                    // Keep native gestures out of this dedicated app process only.
+                    + (isEdge ? ",msEdgeMouseGestureSupported,msEdgeMouseGestureDefaultEnabled" : "")
                     + " --disable-session-crashed-bubble --hide-crash-restore-bubble"
                     + " --window-size=" + w + "," + h
                     + " --window-position=" + x + "," + y
