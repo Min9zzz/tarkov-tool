@@ -131,7 +131,7 @@
                 <option value="all">全部任务</option>
                 <option value="incomplete">未完成（含已接取）</option>
                 <option value="ready">前置已满足</option>
-                <option value="tracked">已接取 / 追踪中</option>
+                <option value="tracked" selected>已接取 / 进行中</option>
                 <option value="locked">前置未齐</option>
                 <option value="done">已完成</option>
                 <option value="failed">已失败</option>
@@ -185,7 +185,7 @@
             </div>
 
             <button type="button" class="ghost-btn filter-clear" id="clear-filters-btn">清空全部筛选</button>
-            <p class="filter-note">“前置已满足”只按前置任务判断；角色等级、阵营、商人等级与声望请在游戏内确认。</p>
+            <p class="filter-note">默认只看已接取任务。缺少旧日志时，可切换到“全部任务”，打开详情手动接取并追踪。</p>
           </div>
         </aside>
 

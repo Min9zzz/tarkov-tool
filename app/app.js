@@ -60,19 +60,19 @@
     },
     {
       id: 'tasks', nav: '任务清单', icon: 'list',
-      title: '在任务清单中直接标记完成',
-      intro: '任务按当前 PVP / PVE 模式分开保存。日志自动同步已完成、已接取和已失败，点任务可查看详情，也可以手动纠正状态。',
+      title: '查看进行中的任务并标记完成',
+      intro: '任务清单默认只显示当前 PVP / PVE 模式下已接取且仍在进行的任务。接取后自动加入，完成或失败后移出，顶栏数字同步更新。',
       gallery: [
         { image: 'filters', alt: '任务名后的已完成复选框、右侧暂不想做选项和筛选栏', caption: '① 筛选任务　② 勾选已完成　③ 暂时移出任务　④ 查看暂不想做列表' },
-        { image: 'quickdone', alt: '已完成任务名称带删除线，旁边显示绿色勾选框', caption: '勾选后的任务。筛选为“未完成”时，勾选后该行会移出当前列表。', after: 2 },
+        { image: 'quickdone', alt: '已完成任务名称带删除线，旁边显示绿色勾选框', caption: '勾选后任务移出进行中列表。切换到“已完成”可查看或取消勾选。', after: 2 },
         { image: 'tasks', alt: '任务详情中的名称、状态按钮与目标', caption: '① 任务名称　② 标记完成、接取或失败　③ 核对目标', after: 3 }
       ],
       steps: [
-        { title: '筛选想要的活', text: '用关键词、状态、商人、地图范围筛任务；“只看当前地图”等开关可把列表缩小到本趟相关的任务。' },
+        { title: '筛选想要的活', text: '在已接取任务里按名称、商人或地图筛选。日志只包含保留的事件，漏掉的任务可切到“全部任务”手动接取并追踪。清空筛选可回到进行中列表。' },
         { title: '勾选已完成', text: '点任务名后的“已完成”即可保存，点任务名仍可查看详情。误点时可立即点提示中的“撤销”，或把任务状态筛选为“已完成”后取消勾选。标记失败的任务须先在详情中撤销失败。' },
         { title: '暂不想做', text: '每条任务右侧都有“暂不想做”复选框。勾选后任务会从任务清单移到顶栏“暂不想做”页签，不再计入可推进 / 下图准备 / 全地图任务数，地图上也不会显示它的任务标记；取消勾选即可移回并恢复标记。定位模式侧栏的任务列表下方也能切换同一份列表，PVP / PVE 分开保存。' },
         { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。需要在多个地点完成的任务会按地点划分目标，并单独标出“不限地点 / 多地可选”；下图准备里还会提示其他地点。这些只是目标分组，不代表各地点的完成进度。' },
-        { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；“接取并追踪 / 加入本趟”等手动按钮用于补充或纠正同步结果。' },
+        { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；“接取并追踪”可以手动补录。只点“加入本趟”的计划任务不会进入进行中清单。' },
         { title: '需要更多攻略', text: '详情底部可以打开完整 Wiki 攻略。游戏内任务日志和实际进度始终优先，任务数据会随版本更新而变化。' }
       ],
       tip: '“前置已满足 / 前置未齐”只根据前置任务判断；角色等级、阵营、商人等级与声望请在游戏内确认。'
@@ -196,12 +196,12 @@
       gallery: [
         { image: 'settings', alt: '设置中的快捷键、鼠标、仓库标价、价格浮窗、路径与更新入口', caption: '上方可设置维护提醒和关闭方式。示例路径仅供参考，请使用自己的游戏目录。' },
         { image: 'closechoice', alt: '首次关闭时选择最小化到系统托盘或直接退出', caption: '选择后自动记住。点取消或按 Esc 会留在当前窗口。', after: 1 },
-        { image: 'tray', alt: '金色准星图标及托盘不可用时的恢复提示', caption: '提示消失后，单击金色准星即可恢复窗口。也可以重新双击程序文件。', after: 1 },
+        { image: 'tray', alt: '系统托盘的金色准星和鼠标操作', caption: '单击金色准星恢复窗口，右键打开菜单。图标可能收在 ∧ 中。', after: 1 },
         { image: 'closemode', alt: '设置中的关闭窗口时选项', caption: '设置 → 关闭窗口时。选择“下次关闭时询问”可以重新选择。', after: 2 },
         { image: 'backup', alt: '导出进度、导入进度和清除当前模式进度三个按钮', caption: '进度备份与迁移 · 导入前先导出当前进度。', after: 5 }
       ],
       steps: [
-        { title: '第一次点右上角 ×', text: '选择“最小化到系统托盘”可隐藏主窗口，保留当前页面并继续接收维护提醒。点击后台运行提示即可恢复窗口。也可单击任务栏右下角的金色准星，找不到时点上箭头 ∧ 查看隐藏图标。若托盘图标不可用，任务栏也不会保留窗口。此时双击程序文件即可恢复原窗口。选择“直接退出”会关闭窗口并停止后台助手。' },
+        { title: '第一次点右上角 ×', text: '选择“最小化到系统托盘”可隐藏主窗口，保留当前页面并继续接收维护提醒。关闭后不弹出通知。单击任务栏右下角的金色准星，找不到时点上箭头 ∧ 查看隐藏图标。若托盘图标不可用，任务栏也不会保留窗口。此时双击程序文件即可恢复原窗口。若设置提示托盘不可用，可退出后使用发布页的安装包，装到当前用户的程序目录。选择“直接退出”会关闭窗口并停止后台助手。' },
         { title: '修改关闭方式', text: '在设置顶部找到“关闭窗口时”，选择新方式即可保存。无论当前设置如何，右键托盘图标选择“退出助手”都能彻底退出。' },
         { title: '设置价格浮窗显示时间', text: '在“价格浮窗显示时间”输入 0.5–10 秒（步进 0.1），默认 1 秒；点“保存”立即生效并写入本机配置。“恢复默认 1 秒”可以一键还原。只在最终价格或错误结果出现后计时，“查询中”不计时。' },
         { title: '检查版本更新', text: '点“检查更新”。有新版本时可选择“GitHub 直接更新（官方线路）”或“镜像更新（无需科学上网）”，两种方式都会校验 SHA-256。点“暂不更新”只会跳过本次运行，下次启动仍会提醒，不会永久忽略该版本。' },
@@ -338,7 +338,7 @@
         const srcMap = src[key] && src[key][mode];
         if (srcMap && typeof srcMap === 'object') {
           const tasks = DATA.tasks[mode] || {};
-          Object.keys(srcMap).forEach(id => { if (srcMap[id] && tasks[id]) out[key][mode][id] = true; });
+          Object.keys(srcMap).forEach(id => { if (srcMap[id] && tasks[id]) out[key][mode][id] = key === 'tracked' && srcMap[id] === 'planned' ? 'planned' : true; });
         }
       });
       if (src.pack && src.pack[mode] && typeof src.pack[mode] === 'object') {
@@ -384,7 +384,7 @@
   if (hadSavedState) saveState();
   let derived = null;
   const ui = {
-    filters: { status: 'all', trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false },
+    filters: { status: 'tracked', trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false },
     limit: 40,
     drawerId: null,
     drawerStack: [],
@@ -615,6 +615,8 @@
     ctx.mapCounts = mapCounts;
     ctx.ready = ready;
     ctx.trackedCount = trackedCount;
+    // Prep pins can include future tasks. Keep them out of the accepted list.
+    ctx.acceptedCount = order.filter(id => status[id] === 'tracked' && tracked[id] !== 'planned' && !state.deferred[mode][id]).length;
     ctx.doneCount = doneCount;
     ctx.failedCount = failedCount;
     ctx.lockedCount = lockedCount;
@@ -684,6 +686,7 @@
     arr = arr.filter(t => !isDeferred(t.id));
     arr = arr.filter(t => {
       const st = statusOf(t.id);
+      if (f.status === 'tracked' && state.tracked[state.mode][t.id] === 'planned') return false;
       if (f.status === 'incomplete' && (st === 'done' || st === 'failed')) return false;
       if (f.status !== 'all' && f.status !== 'incomplete' && st !== f.status) return false;
       if (f.trader && t.tr !== f.trader) return false;
@@ -776,9 +779,9 @@
       btn.setAttribute('aria-selected', String(on));
     });
     const topMapCount = activeCountForMap(currentMap());
-    $('#tab-count-quests').textContent = derived.ready ? String(derived.ready) : '';
+    $('#tab-count-quests').textContent = String(derived.acceptedCount);
+    $('#tab-quests').title = '已接取并进行中 ' + derived.acceptedCount + ' 个任务';
     $('#tab-count-prep').textContent = topMapCount ? String(topMapCount) : '';
-    $('#tab-quests').title = `${derived.ready} 个任务前置已满足`;
     $('#tab-prep').title = `${mapName(currentMap())}：${topMapCount} 个任务可推进`;
     $('#tab-count-maps').textContent = EFT_MAPS.maps.length ? String(EFT_MAPS.maps.length) : '';
     $('#tab-maps').title = EFT_MAPS.maps.length ? `${EFT_MAPS.maps.length} 张 Wiki 互动地图` : 'Wiki 互动地图';
@@ -876,13 +879,21 @@
     const total = arr.length;
     const shown = arr.slice(0, ui.limit);
     listEl.innerHTML = shown.map(renderTaskCard).join('');
-    $('#task-empty').hidden = total !== 0;
+    const empty = $('#task-empty');
+    empty.hidden = total !== 0;
+    if (!total) {
+      const noActive = ui.filters.status === 'tracked' && !derived.acceptedCount;
+      empty.querySelector('h3').textContent = noActive ? '当前模式暂无已接取的任务' : '没有符合条件的任务';
+      empty.querySelector('p').textContent = noActive
+        ? '请确认 PVP / PVE 模式，点底部“手动同步”读取日志。旧日志缺失时可从全部任务中手动接取并追踪。'
+        : '换个关键词，或者清空筛选条件再试一次。';
+      $('#empty-clear-btn').textContent = noActive ? '查看全部任务' : '清空筛选';
+    }
     $('#load-more-wrap').hidden = total <= ui.limit;
     $('#results-count').innerHTML = `显示 <b>${shown.length}</b> / <b>${total}</b> 个任务`;
     const map = currentMap();
     const mapCount = activeCountForMap(map);
     $('#results-map-hint').innerHTML = `${icon('map')}${map === 'all' ? '当前视图：' : '当前地图：'}${esc(mapName(map))} · ${mapCount} 项可推进`;
-    $('#tab-count-quests').textContent = derived.ready ? String(derived.ready) : '';
     $('#tab-count-prep').textContent = mapCount ? String(mapCount) : '';
     $('#tab-prep').title = `${mapName(map)}：${mapCount} 个任务可推进`;
     $('#filter-map-name').textContent = mapName(map);
@@ -1139,7 +1150,7 @@
         <div class="prep-card-main" role="button" tabindex="0" data-open-task="${esc(t.id)}">
           <div class="task-title-row">
             <h3 class="task-title">${esc(t.name)}</h3>
-            <span class="status-pill ${st}">${statusText(st)}</span>
+            <span class="status-pill ${st}">${state.tracked[state.mode][t.id] === 'planned' ? '本趟计划' : statusText(st)}</span>
             ${tagsHTML(t)}
           </div>
           <div class="task-meta">
@@ -1182,7 +1193,7 @@
     return `<div class="offmap-row">
       <label class="task-check" title="标记为已完成"><input type="checkbox" data-done-toggle="${esc(t.id)}" ${isDone(t.id) ? 'checked' : ''} aria-label="标记 ${esc(t.name)} 为已完成"><span class="check-visual" aria-hidden="true">${icon('check')}</span></label>
       <div class="offmap-row-main" role="button" tabindex="0" data-open-task="${esc(t.id)}">
-        <div class="offmap-row-title"><strong>${esc(t.name)}</strong><span class="status-pill ${st}">${statusText(st)}</span><span class="tag amber">战局外</span></div>
+        <div class="offmap-row-title"><strong>${esc(t.name)}</strong><span class="status-pill ${st}">${state.tracked[state.mode][t.id] === 'planned' ? '本趟计划' : statusText(st)}</span><span class="tag amber">战局外</span></div>
         <div class="offmap-row-note">${esc(traderName(t.tr))} · 仓库 / 商人处交付 · 不需进入战局</div>
       </div>
       <button type="button" class="track-btn ${tracked ? 'is-on' : ''}" data-track-id="${esc(t.id)}" aria-pressed="${tracked}">${icon('pin')}</button>
@@ -2210,7 +2221,7 @@
           if (trackedMap[id]) { delete trackedMap[id]; touched = true; }
         } else {
           if (doneMap[id]) return;
-          if (!trackedMap[id] || failedMap[id]) { trackedMap[id] = true; trackedAdded++; touched = true; }
+          if (trackedMap[id] !== true || failedMap[id]) { trackedMap[id] = true; trackedAdded++; touched = true; }
           if (failedMap[id]) delete failedMap[id];
         }
         if (touched) applied++;
@@ -2347,7 +2358,7 @@
     if (!t) { ui.drawerId = null; root.innerHTML = ''; return; }
     const st = statusOf(t.id);
     const gate = gateOf(t.id);
-    const tracked = isTracked(t.id);
+    const tracked = state.tracked[state.mode][t.id] === true;
     const mapKey = currentMap();
     const mapApplies = taskAppliesToMap(t, mapKey);
     const nonraid = isNonRaidTask(t);
@@ -2359,6 +2370,7 @@
     let gateTitle = '', gateDesc = '';
     if (st === 'done') { gateTitle = '已完成'; gateDesc = '这个任务已经从未完成列表移除。需要时可以在下方撤销完成标记。'; }
     else if (st === 'failed') { gateTitle = '已标记为失败'; gateDesc = '失败状态会用于判断“需要前置失败”的任务。你可以在下方撤销这个标记。'; }
+    else if (st === 'tracked' && !tracked) { gateTitle = '已加入本趟'; gateDesc = '收到接取日志或手动接取并追踪后，此任务会出现在进行中清单里。'; }
     else if (st === 'tracked') { gateTitle = gate.ok ? '已接取，进行中' : '已手动追踪，但前置尚未满足'; gateDesc = gate.ok ? '它已被你加入本趟准备；下面列出完整的目标、钥匙和携带物。' : '前置任务尚未满足；仍可在此查看目标、钥匙和携带物。'; }
     else if (st === 'ready') { gateTitle = '前置已满足'; gateDesc = '前置任务已完成。角色等级、阵营、商人 LL 与声望仍需在游戏内确认；接取后可以在当前地图推进。'; }
     else { gateTitle = '前置条件未满足'; gateDesc = '请先完成前置任务；如果已经接取，也可以手动追踪，让它出现在下图准备中。角色等级、阵营、商人等级与声望以游戏内为准。'; }
@@ -2753,7 +2765,7 @@
   function renderCloseSetting() {
     const mode = ui.helper?.closeMode || 'ask';
     return `<label class="recovery-setting close-setting">
-      <span><strong>关闭窗口时</strong><small>关闭后隐藏任务栏按钮。单击右下角或 ∧ 中的金色准星即可恢复，找不到图标时请双击程序文件。</small></span>
+      <span><strong>关闭窗口时</strong><small>${ui.helper?.trayAvailable === false ? '托盘图标不可用。双击程序文件可恢复窗口。请退出后使用安装包安装到当前用户目录。' : '缩到托盘时静默隐藏窗口。单击右下角或 ∧ 中的金色准星恢复，右键可退出助手。'}</small></span>
       <select aria-label="关闭窗口时" data-close-mode ${helperAvailable() ? '' : 'disabled'}>
         ${[['ask','下次关闭时询问'],['tray','最小化到系统托盘'],['exit','直接退出']].map(([key,label]) =>
           `<option value="${key}" ${key===mode?'selected':''}>${label}</option>`).join('')}
@@ -3326,7 +3338,7 @@
   function toggleDone(id, forced) {
     if (!currentTasks()[id]) return;
     const mode = currentMode();
-    const was = { done: isDone(id), tracked: isTracked(id), failed: isFailed(id) };
+    const was = { done: isDone(id), tracked: state.tracked[currentMode()][id], failed: isFailed(id) };
     const next = typeof forced === 'boolean' ? forced : !was.done;
     if (next === was.done) return;
     if (next) {
@@ -3345,29 +3357,29 @@
         if (!!state.done[mode][id] !== next || state.tracked[mode][id] || state.failed[mode][id]) return;
         if (next) {
           delete state.done[mode][id];
-          if (was.tracked) state.tracked[mode][id] = true;
+          if (was.tracked) state.tracked[mode][id] = was.tracked;
           if (was.failed) state.failed[mode][id] = true;
         } else state.done[mode][id] = true;
         afterMutation();
       }
     });
   }
-  function toggleTracked(id) {
+  function toggleTracked(id, planOnly) {
     if (!currentTasks()[id]) return;
     const st = statusOf(id);
     if (st === 'done' || st === 'failed') { showToast('已完成或已失败的任务不能加入本趟清单', { type: 'danger' }); return; }
-    if (isTracked(id)) {
+    if (isTracked(id) && (planOnly || state.tracked[state.mode][id] !== 'planned')) {
       delete state.tracked[state.mode][id];
       showToast(`已移出本趟：${currentTasks()[id].name}`);
     } else {
-      state.tracked[state.mode][id] = true;
+      state.tracked[state.mode][id] = planOnly ? 'planned' : true;
       showToast(`已加入本趟：${currentTasks()[id].name}`, { type: 'success' });
     }
     afterMutation();
   }
   function toggleFailed(id) {
     if (!currentTasks()[id]) return;
-    const was = { done: isDone(id), tracked: isTracked(id), failed: isFailed(id) };
+    const was = { done: isDone(id), tracked: state.tracked[currentMode()][id], failed: isFailed(id) };
     if (was.failed) {
       delete state.failed[state.mode][id];
     } else {
@@ -3380,7 +3392,7 @@
       actionLabel: '撤销',
       onAction: () => {
         if (was.failed) { state.failed[state.mode][id] = true; }
-        else { delete state.failed[state.mode][id]; if (was.done) state.done[state.mode][id] = true; if (was.tracked) state.tracked[state.mode][id] = true; }
+        else { delete state.failed[state.mode][id]; if (was.done) state.done[state.mode][id] = true; if (was.tracked) state.tracked[state.mode][id] = was.tracked; }
         afterMutation();
       }
     });
@@ -3413,8 +3425,8 @@
     }
     saveState(); updatePackUIOnly();
   }
-  function resetFilters() {
-    ui.filters = { status: 'all', trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false };
+  function resetFilters(status = 'tracked') {
+    ui.filters = { status, trader: '', search: '', sort: 'smart', core: false, kappa: false, keys: false, items: false, mapOnly: false };
     ui.limit = 40;
     syncFilterControls();
     renderTaskList();
@@ -3703,7 +3715,7 @@
       const allTracked = Number(derived.trackedCount) || 0;
       message = allTracked > 0
       ? `当前任务筛选：当前模式已接取 ${allTracked} 个任务，但这张地图没有对应的“任务相关”标注。其他已勾选类型照常显示。`
-      : '当前任务筛选：当前模式还没有已接取的任务。请到任务清单点“接取并追踪”。“任务相关”之外的已勾选类型照常显示。';
+      : '当前任务筛选：当前模式还没有已接取的任务。请在任务清单切换到“全部任务”，再打开详情点“接取并追踪”。“任务相关”之外的已勾选类型照常显示。';
     } else if (taskMarkersShown === 0) {
       message = `当前任务筛选：已接取 ${taskCount} 个相关任务，但当前楼层、“任务相关”勾选或搜索条件下没有匹配标注。其他已勾选类型照常显示。`;
     } else {
@@ -4477,7 +4489,7 @@
     const allFocusCount = getFocusTasks(mapKey).length;
     const listHtml = tasks.length
       ? tasks.map(t => raidTaskHTML(t, mapKey)).join('')
-      : `<div class="raid-task-empty">${icon('pin')}<span>本趟还没有重点任务。${allFocusCount ? `本图有 ${allFocusCount} 个可推进任务，` : ''}退出后在任务清单点开任务，在详情里“接取并追踪”即可加入本趟。</span></div>`;
+      : `<div class="raid-task-empty">${icon('pin')}<span>本趟还没有重点任务。${allFocusCount ? `本图有 ${allFocusCount} 个可推进任务，` : ''}退出后在任务清单选择“全部任务”，点开任务，在详情里“接取并追踪”即可加入本趟。</span></div>`;
     host.innerHTML = `<div class="raid-task-head">
         <div class="raid-task-head-copy" data-window-drag title="按住拖动窗口">
           <strong>任务列表</strong>
@@ -4824,7 +4836,7 @@
         return;
       }
       const trackEl = e.target.closest('[data-track-id]');
-      if (trackEl) { toggleTracked(trackEl.dataset.trackId); return; }
+      if (trackEl) { toggleTracked(trackEl.dataset.trackId, !trackEl.closest('.drawer-action-row')); return; }
       if (e.target.closest('[data-drawer-done]')) { const id = ui.drawerId; if (id) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; toggleDone(id); } return; }
       if (e.target.closest('[data-drawer-fail]')) { const id = ui.drawerId; if (id) { ui.drawerScroll = $('.drawer-scroll')?.scrollTop || 0; toggleFailed(id); } return; }
       if (e.target.closest('[data-drawer-fail]')) { return; }
@@ -4842,7 +4854,7 @@
       const modeBtn = e.target.closest('[data-mode]');
       if (modeBtn && modeBtn.closest('#mode-switch')) {
         if (state.mode !== modeBtn.dataset.mode) {
-          state.mode = modeBtn.dataset.mode; ui.limit = 40; ui.drawerId = null; ui.drawerStack = []; ui.drawerHidden = false;
+          state.mode = modeBtn.dataset.mode; ui.filters.status = 'tracked'; syncFilterControls(); ui.limit = 40; ui.drawerId = null; ui.drawerStack = []; ui.drawerHidden = false;
           saveState(); recompute(); renderAll();
         }
         return;
@@ -4861,7 +4873,7 @@
       }
       if (e.target.closest('#brand-link')) { e.preventDefault(); state.tab = 'quests'; saveState(); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
       if (e.target.closest('#focus-mode-toggle')) { enterRaidFocusManually(); return; }
-      if (e.target.closest('#empty-clear-btn')) { resetFilters(); return; }
+      if (e.target.closest('#empty-clear-btn')) { resetFilters(ui.filters.status === 'tracked' && !derived.acceptedCount ? 'all' : 'tracked'); return; }
       if (e.target.closest('#clear-filters-btn')) { resetFilters(); return; }
       const mobileFilterBtn = e.target.closest('#mobile-filter-btn');
       if (mobileFilterBtn) { openFiltersOnMobile(); return; }

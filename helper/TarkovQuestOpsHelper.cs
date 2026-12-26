@@ -1086,7 +1086,9 @@ namespace TarkovQuestOpsHelper
         private readonly ContextMenuStrip menu;
         private readonly Action restore;
         private Data data;
-        private bool disposed, skipUp, unavailable;
+        private bool disposed, skipUp;
+        private volatile bool unavailable;
+        public bool Available { get { return !unavailable; } }
 
         public BoardTray(ContextMenuStrip menu, Action restore)
         {
@@ -1179,13 +1181,9 @@ namespace TarkovQuestOpsHelper
         private readonly Font heading = new Font("Microsoft YaHei UI", 18, FontStyle.Bold, GraphicsUnit.Pixel);
         private readonly Font detail = new Font("Microsoft YaHei UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
 
-        private readonly bool trayHint;
-        public bool MissingIcon { get; set; }
-        public RecoveryPopup(bool hint = false)
+        public RecoveryPopup()
         {
-            trayHint = hint;
-            if (hint) dismiss.Interval = 5000;
-            Text = hint ? "塔科夫工具后台运行" : "塔科夫服务器恢复提醒";
+            Text = "塔科夫服务器恢复提醒";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
@@ -1216,15 +1214,7 @@ namespace TarkovQuestOpsHelper
         {
             base.OnPaint(e);
             Graphics g = e.Graphics;
-            if (trayHint)
-              {
-                  using (var edge = new Pen(Color.Goldenrod)) g.DrawRectangle(edge,0,0,Width-1,Height-1);
-                  TextRenderer.DrawText(g,"塔科夫工具已在后台运行",heading,new Point(17,15),Color.WhiteSmoke);
-                  TextRenderer.DrawText(g,MissingIcon ? "托盘图标暂不可用，双击程序文件可恢复窗口" : "在任务栏右下角或 ∧ 中找金色准星图标",detail,new Point(17,47),Color.Gold);
-                  TextRenderer.DrawText(g,"点此恢复窗口  ·  提示将在 5 秒后消失",detail,new Point(17,74),Color.Silver);
-                  return;
-              }
-              Color green = Color.FromArgb(166, 212, 140);
+            Color green = Color.FromArgb(166, 212, 140);
             using (var edge = new Pen(Color.FromArgb(72, 89, 76))) g.DrawRectangle(edge, 0, 0, Width - 1, Height - 1);
             using (var ink = new SolidBrush(green)) g.FillEllipse(ink, 20, 23, 10, 10);
             TextRenderer.DrawText(g, "塔科夫服务器已恢复在线", heading, new Point(37, 15), Color.WhiteSmoke);
@@ -1344,7 +1334,6 @@ namespace TarkovQuestOpsHelper
         private readonly string _baseDir;
         private Control _ui;
         private BoardTray _tray;
-        private RecoveryPopup _trayHint;
         private ContextMenuStrip _menu;
         private ToolStripMenuItem _miShow;
         private ToolStripMenuItem _miLock;
@@ -1992,6 +1981,7 @@ namespace TarkovQuestOpsHelper
         private IntPtr _boardWindow;
         private bool _choosingClose;
         private CloseChoice _choiceDialog;
+        public bool TrayAvailable { get { return _tray != null && _tray.Available; } }
         public string CloseMode { get { return _config.CloseMode; } }
         public bool SaveCloseMode(string mode)
         {
@@ -2089,17 +2079,13 @@ namespace TarkovQuestOpsHelper
                 if (mode == "exit") { ExitApplication(); return; }
                 // A missing icon must not turn a close into a taskbar minimize.
                 // Launching the executable again restores this same window.
-                bool ready = _tray != null && _tray.Ensure();
+                CheckTray();
                 if (IsBoard(hwnd))
                 {
                     CaptureWindowGeometry(hwnd);
                     if (_closeButton != null && !_closeButton.IsDisposed) _closeButton.Hide();
                     ShowWindow(hwnd,SW_HIDE);
                 }
-                if (_trayHint != null && !_trayHint.IsDisposed) _trayHint.Close();
-                _trayHint = new RecoveryPopup(true) { MissingIcon = !ready };
-                _trayHint.Click += delegate { RequestShow(); };
-                _trayHint.Show();
             }
             finally { _choiceDialog = null; _choosingClose = false; }
         }
@@ -2135,12 +2121,7 @@ namespace TarkovQuestOpsHelper
         private void CheckTray()
         {
             if (_tray == null || _exiting) return;
-            bool missing = !_tray.Ensure();
-            if (_trayHint != null && !_trayHint.IsDisposed && _trayHint.MissingIcon != missing)
-            {
-                _trayHint.MissingIcon = missing;
-                _trayHint.Invalidate();
-            }
+            _tray.Ensure();
         }
 
         private void SetupHotkey()
@@ -3151,7 +3132,6 @@ namespace TarkovQuestOpsHelper
         {
             if (_exiting) return;
             if (_choiceDialog != null) { _choiceDialog.Activate(); return; }
-            if (_trayHint != null && !_trayHint.IsDisposed) _trayHint.Close();
             CheckTray();
             IntPtr hwnd = IsBoard(_boardWindow) ? _boardWindow : FindOverlayWindow();
             if (hwnd == IntPtr.Zero)
@@ -4352,7 +4332,7 @@ namespace TarkovQuestOpsHelper
             try { if (_stashHotkey != null) _stashHotkey.Dispose(); } catch { }
             try { if (_server != null) _server.Stop(); } catch { }
             try { if (_watcher != null) _watcher.Dispose(); } catch { }
-            try { if (_trayHint != null) _trayHint.Dispose(); if (_tray != null) _tray.Dispose(); } catch { }
+            try { if (_tray != null) _tray.Dispose(); } catch { }
             try { if (_ui != null) _ui.Dispose(); } catch { }
             ExitThread();
         }
@@ -4420,7 +4400,7 @@ namespace TarkovQuestOpsHelper
                 try { if (_stashHotkey != null) _stashHotkey.Dispose(); } catch { }
                 try { if (_server != null) _server.Stop(); } catch { }
                 try { if (_watcher != null) _watcher.Dispose(); } catch { }
-                try { if (_trayHint != null) _trayHint.Dispose(); if (_tray != null) _tray.Dispose(); } catch { }
+                try { if (_tray != null) _tray.Dispose(); } catch { }
                 try { if (_ui != null) _ui.Dispose(); } catch { }
             }
             base.Dispose(disposing);
@@ -5130,6 +5110,7 @@ namespace TarkovQuestOpsHelper
                         st["helper"] = true;
                     st["version"] = UpdateService.CurrentVersion;
                         st["closeMode"] = _ctx.CloseMode;
+                        st["trayAvailable"] = _ctx.TrayAvailable;
                         st["recoveryEnabled"] = _ctx.RecoveryEnabled;
                         st["bsgStatus"] = BsgServerStatus.Snapshot();
                         st["port"] = Port;
