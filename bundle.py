@@ -9,6 +9,12 @@ maps_js = (app / 'maps.js').read_text(encoding='utf-8')
 app_js = (app / 'app.js').read_text(encoding='utf-8')
 favicon_b64 = base64.b64encode((root / 'assets' / 'tarkov-tool-favicon.png').read_bytes()).decode('ascii')
 html = html.replace('href="assets/tarkov-tool-favicon.png"', 'href="data:image/png;base64,' + favicon_b64 + '"')
+# Ship trader portraits with the portable page so the picker works offline.
+trader_images = {
+    path.stem: 'data:image/webp;base64,' + base64.b64encode(path.read_bytes()).decode('ascii')
+    for path in sorted((root / 'assets' / 'traders').glob('*.webp'))
+}
+app_js = 'window.__TRADER_IMAGES__ = ' + json.dumps(trader_images, separators=(',', ':')) + ';\n' + app_js
 tutorial_images = {}
 tutorial_dir = root / 'assets' / 'tutorial'
 for image_path in sorted(tutorial_dir.glob('*.webp')):

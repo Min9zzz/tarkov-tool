@@ -1709,3 +1709,39 @@ body.raid-focus #map-viewport[style*="resize"] [data-map-marker] { cursor:inheri
   #view-quests .task-card-minimal-body { flex-wrap: wrap; }
   #view-quests .task-card-minimal-body .task-title { flex: 1 1 100%; }
 }
+
+/* Keep trader names visible without scrolling the task search horizontally. */
+#view-quests .results { container-type: inline-size; }
+.trader-picker {
+  display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 10px;
+}
+.trader-choice {
+  display: flex; flex: 1 0 auto; flex-direction: column; align-items: center;
+  justify-content: center; gap: 5px; padding: 6px 4px;
+  font-size: 11px; font-weight: 600; line-height: 1.2; white-space: nowrap;
+  border-radius: 8px; border: 1px solid var(--line);
+  background: linear-gradient(155deg,#1a2124,#111618); color: #d6d7ce;
+  cursor: pointer;
+}
+.trader-choice .avatar { width: 32px; height: 32px; border-radius: 6px; }
+.trader-choice:hover { border-color: #788181; color: var(--text); }
+.trader-choice[aria-pressed="true"] {
+  border-color: var(--amber); background: linear-gradient(155deg,#392d18,#201b12);
+  color: var(--amber-bright); box-shadow: inset 0 -2px var(--amber);
+}
+.trader-choice[aria-pressed="true"] .avatar { border-color: var(--amber); }
+.trader-choice:focus-visible { outline: 2px solid var(--amber-bright); outline-offset: 1px; }
+@container (min-width: 1140px) {
+  .trader-choice { flex-direction: row; padding: 5px; gap: 6px; font-size: 12px; }
+  .trader-choice .avatar { width: 30px; height: 30px; }
+}
+@container (max-width: 740px) {
+  .trader-choice { flex-basis: 15%; }
+}
+@container (max-width: 520px) {
+  .trader-choice { flex-basis: 23%; padding: 5px 2px; }
+  .trader-choice .avatar { width: 26px; height: 26px; }
+}
+@container (max-width: 330px) {
+  .trader-choice { flex-basis: 30%; }
+}

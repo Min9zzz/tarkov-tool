@@ -17,7 +17,7 @@
   const MAP_NAME_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m.n]));
   const TRADER_BY_ID = Object.fromEntries(DATA.traders.map(t => [t.id, t]));
   const TRADER_INDEX = Object.fromEntries(DATA.traders.map((t, i) => [t.id, i]));
-  const TRADER_IMG = id => 'https://assets.tarkov.dev/' + id + '.webp';
+  const TRADER_IMG = id => window.__TRADER_IMAGES__?.[id] || 'https://assets.tarkov.dev/' + id + '.webp';
   const ITEMS = DATA.items || {};
   const EFT_MAPS = (window.EFT_MAPS && Array.isArray(window.EFT_MAPS.maps)) ? window.EFT_MAPS : { maps: [], assets: {}, icons: {}, thumbs: {}, sourceName: '逃离塔科夫中文Wiki', sourceBase: 'https://www.eftarkov.com', sourceIndex: 'https://www.eftarkov.com/map', generatedAt: '' };
   const WIKI_MAP_BY_ID = Object.fromEntries(EFT_MAPS.maps.map(m => [m.id, m]));
@@ -61,14 +61,14 @@
     {
       id: 'tasks', nav: '任务搜索', icon: 'list',
       title: '搜索任务并查看详情',
-      intro: '输入任务名、目标、钥匙或物品，即可搜索当前模式下的所有任务。打开详情不会改变任务进度。未接取、暂不想做和已结束的任务也能找到。',
+      intro: '直接点商人头像查看该商人的任务，或输入任务名、目标、钥匙或物品搜索。打开详情不会改变任务进度。未接取、暂不想做和已结束的任务也能找到。',
       gallery: [
-        { image: 'filters', alt: '任务搜索输入框、结果和筛选条件', caption: '① 输入关键词　② 按需筛选　③ 点任务名查看详情' },
+        { image: 'filters', alt: '商人头像和名字、关键词输入框与任务搜索结果', caption: '① 点击商人　② 可输入关键词缩小范围　③ 点任务名查看详情' },
         { image: 'quickdone', alt: '任务搜索中的已完成复选框', caption: '完成状态会保存在当前模式下。误点可点撤销。', after: 2 },
         { image: 'tasks', alt: '任务详情中的名称、状态按钮与目标', caption: '① 任务名称　② 标记完成、接取或失败　③ 核对目标', after: 3 }
       ],
       steps: [
-        { title: '输入关键词', text: '空白时不列任务。可以输入中文或英文名称，也可以用空格组合多个关键词。默认跨地图查找，任务名称匹配的结果优先。' },
+        { title: '按商人或关键词查找', text: '点击头像或名字即可查看该商人的任务，选中后会高亮。再点一次取消选择，保留输入的关键词。未选择商人且搜索框为空时不列任务。可以输入中文或英文名称，也可以用空格组合多个关键词。默认跨地图查找，任务名称匹配的结果优先。' },
         { title: '勾选已完成', text: '在下图准备中勾选任务前的方框，或在搜索结果中勾选“已完成”。完成后该任务从下图准备移除，仍可通过搜索查看。' },
         { title: '暂不想做', text: '勾选后任务不再计入下图准备和地图统计。仍可在搜索结果或“暂不想做”中取消勾选。' },
         { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。需要在多个地点完成的任务会按地点划分目标，并单独标出“不限地点 / 多地可选”；下图准备里还会提示其他地点。这些只是目标分组，不代表各地点的完成进度。' },
@@ -643,7 +643,7 @@
     return (t.cols && t.cols.length) || (t.use && t.use.length) || (t.obj || []).some(o => o.bring);
   }
   function matchesSearch(t, query) {
-    if (!query || !query.trim()) return false;
+    if (!query || !query.trim()) return true;
     const hay = taskHaystack(t);
     return query.toLowerCase().split(/\s+/).filter(Boolean).every(tok => hay.includes(tok));
   }
@@ -657,6 +657,7 @@
     else if (sort === 'smart') {
       const query = ui.filters.search.trim().toLowerCase();
       const rank = t => {
+        if (!query) return 0;
         const names = [t.name, t.en].filter(Boolean).map(n => n.toLowerCase());
         if (names.includes(query)) return 0;
         if (names.some(n => n.startsWith(query))) return 1;
@@ -678,7 +679,7 @@
   }
   function getFilteredTasks() {
     const f = ui.filters;
-    if (!f.search.trim()) return [];
+    if (!f.trader && !f.search.trim()) return [];
     const mapKey = currentMap();
     let arr = (DATA.order[state.mode] || []).map(id => currentTasks()[id]).filter(Boolean);
     arr = arr.filter(t => {
@@ -840,6 +841,11 @@
     showToast(deferred ? '已移到暂不想做：' + t.name : '已取消暂不想做：' + t.name, { type: 'success', duration: 3300 });
   }
   function renderTaskList() {
+    const trader = ui.filters.trader;
+    const searching = !!(trader || ui.filters.search.trim());
+    $$('#trader-picker [data-quest-trader]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.questTrader === trader));
+    });
     const arr = getFilteredTasks();
     const listEl = $('#task-list');
     const total = arr.length;
@@ -848,15 +854,15 @@
     const empty = $('#task-empty');
     empty.hidden = total !== 0;
     if (!total) {
-      const searching = !!ui.filters.search.trim();
-      empty.querySelector('h3').textContent = searching ? '没有匹配的任务' : '输入关键词查找任务';
-      empty.querySelector('p').textContent = searching ? '换个关键词，或清空筛选后重新搜索。' : '未接取的任务也可以查看目标、前置条件和奖励。';
+      empty.querySelector('h3').textContent = searching ? '没有匹配的任务' : '选择商人或输入关键词';
+      empty.querySelector('p').textContent = searching ? '换个关键词，或清空筛选后重新搜索。' : '点击头像查看该商人的任务，再点一次取消选择。';
       $('#empty-clear-btn').hidden = !searching;
     }
     $('#load-more-wrap').hidden = total <= ui.limit;
-    $('#results-count').innerHTML = !ui.filters.search.trim() ? '' : `显示 <b>${shown.length}</b> / <b>${total}</b> 个任务`;
+    $('#view-quests .results-head').hidden = !searching;
+    $('#results-count').innerHTML = !searching ? '' : `显示 <b>${shown.length}</b> / <b>${total}</b> 个任务`;
     const map = currentMap();
-    $('#results-map-hint').textContent = ui.filters.mapOnly ? mapName(map) : '';
+    $('#results-map-hint').textContent = [trader && traderName(trader), ui.filters.mapOnly && mapName(map)].filter(Boolean).join(' · ');
     $('#filter-map-name').textContent = mapName(map);
   }
   function deferredTaskList() {
@@ -4885,7 +4891,7 @@
         ui.limit = 40; renderTaskList(); return;
       }
       if (e.target.id === 'status-select') { ui.filters.status = e.target.value; ui.limit = 40; renderTaskList(); return; }
-      if (e.target.id === 'trader-select') { ui.filters.trader = e.target.value; ui.limit = 40; renderTaskList(); return; }
+      if (e.target.id === 'trader-select') { selectQuestTrader(e.target.value); return; }
       if (e.target.id === 'sort-select') { ui.filters.sort = e.target.value; ui.limit = 40; renderTaskList(); return; }
     });
 
@@ -5113,7 +5119,24 @@
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
+  function selectQuestTrader(id) {
+    ui.filters.trader = id;
+    $('#trader-select').value = id;
+    ui.limit = 40;
+    renderTaskList();
+  }
   function initFilterControls() {
+    const picker = $('#trader-picker');
+    picker.innerHTML = DATA.traders.map(t => `<button type="button" class="trader-choice"
+      data-quest-trader="${esc(t.id)}" aria-pressed="false" title="查看 ${esc(t.n)} 的任务，再点一次取消选择">
+      ${traderAvatar(t.id)}<span>${esc(t.n)}</span>
+    </button>`).join('');
+    picker.addEventListener('click', e => {
+      const choice = e.target.closest('[data-quest-trader]');
+      if (!choice) return;
+      const id = choice.dataset.questTrader;
+      selectQuestTrader(ui.filters.trader === id ? '' : id);
+    });
     const sel = $('#trader-select');
     if (sel) {
       sel.innerHTML = '<option value="">全部商人</option>' + DATA.traders.map(t => `<option value="${esc(t.id)}">${esc(t.n)}</option>`).join('');
