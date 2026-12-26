@@ -1076,7 +1076,7 @@ namespace TarkovQuestOpsHelper
         }
         [StructLayout(LayoutKind.Sequential)]
         private struct Key { public int size; public IntPtr hwnd; public int id; public Guid guid; }
-        [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern bool Shell_NotifyIcon(int op,ref Data data);
+        [DllImport("shell32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool Shell_NotifyIcon(int op,ref Data data);
         [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref Key key,out Rectangle bounds);
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
@@ -1086,7 +1086,7 @@ namespace TarkovQuestOpsHelper
         private readonly ContextMenuStrip menu;
         private readonly Action restore;
         private Data data;
-        private bool disposed, skipUp;
+        private bool disposed, skipUp, unavailable;
 
         public BoardTray(ContextMenuStrip menu, Action restore)
         {
@@ -1117,9 +1117,20 @@ namespace TarkovQuestOpsHelper
             Key key = new Key { size=Marshal.SizeOf(typeof(Key)), hwnd=Handle, id=1 };
             Rectangle bounds;
             // S_FALSE also means registered (in the overflow area).
-            try { if (Shell_NotifyIconGetRect(ref key,out bounds)>=0) return true; }
+            try { if (Shell_NotifyIconGetRect(ref key,out bounds)>=0) return RecordStatus(true); }
             catch (EntryPointNotFoundException) {}
-            return Shell_NotifyIcon(1,ref data) || Shell_NotifyIcon(0,ref data);
+            return RecordStatus(Shell_NotifyIcon(1,ref data) || Shell_NotifyIcon(0,ref data));
+        }
+        private bool RecordStatus(bool ok)
+        {
+            bool failed = !ok;
+            if (unavailable != failed)
+            {
+                int error = Marshal.GetLastWin32Error();
+                unavailable = failed;
+                HelperLog.Write(ok ? "Tray registration restored" : "Tray registration failed, Win32=" + error);
+            }
+            return ok;
         }
         public void ShowBalloonTip(int timeout,string title,string text,ToolTipIcon kind)
         {
@@ -1169,6 +1180,7 @@ namespace TarkovQuestOpsHelper
         private readonly Font detail = new Font("Microsoft YaHei UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
 
         private readonly bool trayHint;
+        public bool MissingIcon { get; set; }
         public RecoveryPopup(bool hint = false)
         {
             trayHint = hint;
@@ -1208,7 +1220,7 @@ namespace TarkovQuestOpsHelper
               {
                   using (var edge = new Pen(Color.Goldenrod)) g.DrawRectangle(edge,0,0,Width-1,Height-1);
                   TextRenderer.DrawText(g,"塔科夫工具已在后台运行",heading,new Point(17,15),Color.WhiteSmoke);
-                  TextRenderer.DrawText(g,"在任务栏右下角或 ∧ 中找金色准星图标",detail,new Point(17,47),Color.Gold);
+                  TextRenderer.DrawText(g,MissingIcon ? "托盘图标暂不可用，双击程序文件可恢复窗口" : "在任务栏右下角或 ∧ 中找金色准星图标",detail,new Point(17,47),Color.Gold);
                   TextRenderer.DrawText(g,"点此恢复窗口  ·  提示将在 5 秒后消失",detail,new Point(17,74),Color.Silver);
                   return;
               }
@@ -1333,8 +1345,6 @@ namespace TarkovQuestOpsHelper
         private Control _ui;
         private BoardTray _tray;
         private RecoveryPopup _trayHint;
-        private bool _inTray;
-        private int _trayFailures;
         private ContextMenuStrip _menu;
         private ToolStripMenuItem _miShow;
         private ToolStripMenuItem _miLock;
@@ -2077,9 +2087,9 @@ namespace TarkovQuestOpsHelper
                     }
                 }
                 if (mode == "exit") { ExitApplication(); return; }
-                if (_tray == null || !_tray.Ensure()) { KeepAccessible(hwnd); return; }
-                _inTray = true;
-                _trayFailures = 0;
+                // A missing icon must not turn a close into a taskbar minimize.
+                // Launching the executable again restores this same window.
+                bool ready = _tray != null && _tray.Ensure();
                 if (IsBoard(hwnd))
                 {
                     CaptureWindowGeometry(hwnd);
@@ -2087,12 +2097,9 @@ namespace TarkovQuestOpsHelper
                     ShowWindow(hwnd,SW_HIDE);
                 }
                 if (_trayHint != null && !_trayHint.IsDisposed) _trayHint.Close();
-                if (_inTray)
-                {
-                    _trayHint = new RecoveryPopup(true);
-                    _trayHint.Click += delegate { RequestShow(); };
-                    _trayHint.Show();
-                }
+                _trayHint = new RecoveryPopup(true) { MissingIcon = !ready };
+                _trayHint.Click += delegate { RequestShow(); };
+                _trayHint.Show();
             }
             finally { _choiceDialog = null; _choosingClose = false; }
         }
@@ -2128,18 +2135,12 @@ namespace TarkovQuestOpsHelper
         private void CheckTray()
         {
             if (_tray == null || _exiting) return;
-            if (_tray.Ensure()) { _trayFailures = 0; return; }
-            if (!_inTray || ++_trayFailures < 2) return;
-            KeepAccessible(_boardWindow);
-        }
-
-        private void KeepAccessible(IntPtr hwnd)
-        {
-            _inTray = false;
-            if (_trayHint != null && !_trayHint.IsDisposed) _trayHint.Close();
-            HelperLog.Write("Tray unavailable, keeping taskbar entry");
-            if (IsBoard(hwnd)) ShowWindow(hwnd, 6); // SW_MINIMIZE
-            else RequestShow();
+            bool missing = !_tray.Ensure();
+            if (_trayHint != null && !_trayHint.IsDisposed && _trayHint.MissingIcon != missing)
+            {
+                _trayHint.MissingIcon = missing;
+                _trayHint.Invalidate();
+            }
         }
 
         private void SetupHotkey()
@@ -3150,7 +3151,6 @@ namespace TarkovQuestOpsHelper
         {
             if (_exiting) return;
             if (_choiceDialog != null) { _choiceDialog.Activate(); return; }
-            _inTray = false;
             if (_trayHint != null && !_trayHint.IsDisposed) _trayHint.Close();
             CheckTray();
             IntPtr hwnd = IsBoard(_boardWindow) ? _boardWindow : FindOverlayWindow();
