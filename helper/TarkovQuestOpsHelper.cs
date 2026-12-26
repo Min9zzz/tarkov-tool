@@ -173,6 +173,13 @@ namespace TarkovQuestOpsHelper
         public int MapOnlyHotkeyKey = HotkeyWindow.DefaultMapOnlyKey;
         public uint StashHotkeyModifiers = HotkeyWindow.MOD_CONTROL | HotkeyWindow.MOD_ALT;
         public int StashHotkeyKey = 0x50;
+        public string MapMouseButtons = "1,0,0";
+        public static bool ValidMapButtons(string value)
+        {
+            return value != null && value.Length == 5 && value[1] == ',' && value[3] == ',' &&
+                value[0] != value[2] && "012".Contains(value[0].ToString()) &&
+                "012".Contains(value[2].ToString()) && "012".Contains(value[4].ToString());
+        }
         public string StashTraderColor = "#1759B6";
         public string StashFleaColor = "#BD293A";
         public static bool ValidColor(string value)
@@ -259,6 +266,7 @@ namespace TarkovQuestOpsHelper
                         int parsedKey;
                         if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedKey)) cfg.HotkeyKey = parsedKey;
                     }
+                    else if (key == "mapmousebuttons" && HelperConfig.ValidMapButtons(val)) cfg.MapMouseButtons = val;
                     else if (key == "stashtradercolor" && HelperConfig.ValidColor(val)) cfg.StashTraderColor = val;
                     else if (key == "stashfleacolor" && HelperConfig.ValidColor(val)) cfg.StashFleaColor = val;
                     else if (key == "stashhotkeymodifiers") { uint m; if (uint.TryParse(val, out m)) cfg.StashHotkeyModifiers = m; }
@@ -377,6 +385,7 @@ namespace TarkovQuestOpsHelper
                 sb.AppendLine("hotkeyKey=" + cfg.HotkeyKey.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("stashHotkeyModifiers=" + cfg.StashHotkeyModifiers);
                 sb.AppendLine("stashHotkeyKey=" + cfg.StashHotkeyKey);
+                sb.AppendLine("mapMouseButtons=" + cfg.MapMouseButtons);
                 sb.AppendLine("stashTraderColor=" + cfg.StashTraderColor);
                 sb.AppendLine("stashFleaColor=" + cfg.StashFleaColor);
                 sb.AppendLine("mapOnlyHotkeyModifiers=" + cfg.MapOnlyHotkeyModifiers.ToString(CultureInfo.InvariantCulture));
@@ -1758,6 +1767,14 @@ namespace TarkovQuestOpsHelper
         public uint StashHotkeyModifiers { get { return _config.StashHotkeyModifiers; } }
         public int StashHotkeyKey { get { return _config.StashHotkeyKey; } }
         public string StashHotkeyText { get { return HotkeyWindow.Format(StashHotkeyModifiers, StashHotkeyKey); } }
+        public string MapMouseButtons { get { return _config.MapMouseButtons; } }
+        public void SetMapButtons(string buttons)
+        {
+            _ui.Invoke((Action)delegate {
+                _config.MapMouseButtons = buttons;
+                ConfigStore.Save(_config);
+            });
+        }
         public string StashTraderColor { get { return _config.StashTraderColor; } }
         public string StashFleaColor { get { return _config.StashFleaColor; } }
 
@@ -1872,9 +1889,10 @@ namespace TarkovQuestOpsHelper
         {
             error = null;
             if (!HotkeyWindow.IsValidGesture(modifiers, key)) { error = "快捷键组合无效。"; return false; }
-            if ((modifiers == HotkeyModifiers && key == HotkeyKey) ||
-                (modifiers == MapOnlyHotkeyModifiers && key == MapOnlyHotkeyKey))
-            { error = "不能与鼠标锁定或专注模式的快捷键相同。"; return false; }
+            if (modifiers == HotkeyModifiers && key == HotkeyKey)
+            { error = "关闭仓库标价与鼠标锁定快捷键冲突。"; return false; }
+            if (modifiers == MapOnlyHotkeyModifiers && key == MapOnlyHotkeyKey)
+            { error = "关闭仓库标价与专注模式快捷键冲突。"; return false; }
             bool ok = false;
             _ui.Invoke((Action)delegate {
                 ok = _stashHotkey.Register(modifiers, key);
@@ -2301,13 +2319,29 @@ namespace TarkovQuestOpsHelper
             error = null;
         }
 
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref uint value, int size);
+
+        private static void SetFocusBorder(IntPtr hwnd, bool hide)
+        {
+            // DWMWA_BORDER_COLOR on Windows 11. Older systems keep the elliptic region.
+            uint color = hide ? 0xfffffffeu : 0xffffffffu;
+            try { DwmSetWindowAttribute(hwnd, 34, ref color, sizeof(uint)); }
+            catch (DllNotFoundException) { }
+            catch (EntryPointNotFoundException) { }
+        }
+
         private void ApplyPositioningWindowChrome(IntPtr hwnd, bool active)
         {
             // The region is in window coordinates. Leave the outer rectangle in
             // place so switching modes cannot change saved window geometry.
             if (_focusRegionWindow != IntPtr.Zero && (!active || _focusRegionWindow != hwnd))
             {
-                if (IsWindow(_focusRegionWindow)) SetWindowRgn(_focusRegionWindow, IntPtr.Zero, true);
+                if (IsWindow(_focusRegionWindow))
+                {
+                    SetFocusBorder(_focusRegionWindow, false);
+                    SetWindowRgn(_focusRegionWindow, IntPtr.Zero, true);
+                }
                 _focusRegionWindow = IntPtr.Zero;
                 _positioningRegionApplied = false;
             }
@@ -2348,13 +2382,25 @@ namespace TarkovQuestOpsHelper
                 }
                 if (SetWindowRgn(hwnd, circle, true) == 0) return;
                 circle = IntPtr.Zero; // Windows owns the region after success.
+                SetFocusBorder(hwnd, true);
                 _focusRegionWindow = hwnd;
                 _positioningRegionApplied = true;
             }
             finally { if (circle != IntPtr.Zero) DeleteObject(circle); }
         }
 
-        public bool MoveOverlayWindow(int dx, int dy, out string error)
+        public bool MoveOverlayWindow(int dx, int dy, int dr, int outerWidth, out string error)
+        {
+            bool ok = false;
+            string message = null;
+            _ui.Invoke((Action)delegate {
+                ok = AdjustOverlayWindow(dx, dy, dr, outerWidth, out message);
+            });
+            error = message;
+            return ok;
+        }
+
+        private bool AdjustOverlayWindow(int dx, int dy, int dr, int outerWidth, out string error)
         {
             IntPtr hwnd;
             lock (_sync)
@@ -2369,18 +2415,38 @@ namespace TarkovQuestOpsHelper
             }
             try
             {
-                if (dx == 0 && dy == 0) { error = null; return true; }
+                if (_locked || !_focusOpacityActive || (dr != 0 && !_pureMapMode))
+                { error = "当前模式无法拖动。"; return false; }
+                if (IsZoomed(hwnd)) { error = "请先还原最大化窗口。"; return false; }
+                if (dx == 0 && dy == 0 && dr == 0) { error = null; return true; }
                 RECT rect;
                 if (!GetWindowRect(hwnd, out rect))
                 {
                     error = "无法读取任务板窗口位置。";
                     return false;
                 }
-                if (!SetWindowPos(hwnd, IntPtr.Zero, rect.Left + dx, rect.Top + dy, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
+                int w = rect.Right - rect.Left, h = rect.Bottom - rect.Top;
+                double ratio = outerWidth > 0 ? Math.Min(4, Math.Max(0.5, (double)w / outerWidth)) : 1;
+                dx = (int)Math.Round(Math.Max(-16384, Math.Min(16384, dx)) * ratio);
+                dy = (int)Math.Round(Math.Max(-16384, Math.Min(16384, dy)) * ratio);
+                uint flags = SWP_NOZORDER | SWP_NOACTIVATE;
+                if (dr != 0)
+                {
+                    Rectangle screen = Screen.FromHandle(hwnd).Bounds;
+                    int min = Math.Min(0, Math.Max((220 - w) / 2, (200 - h) / 2));
+                    int max = Math.Max(0, Math.Min((screen.Width - w) / 2, (screen.Height - h) / 2));
+                    dr = (int)Math.Max(min, Math.Min(max, Math.Round(dr * ratio)));
+                    dx = dy = -dr;
+                    w += 2 * dr;
+                    h += 2 * dr;
+                }
+                else flags |= SWP_NOSIZE;
+                if (!SetWindowPos(hwnd, IntPtr.Zero, rect.Left + dx, rect.Top + dy, w, h, flags))
                 {
                     error = "移动任务板窗口失败，Win32 错误码 " + Marshal.GetLastWin32Error() + "。";
                     return false;
                 }
+                if (dr != 0) ApplyPositioningWindowChrome(hwnd, true);
                 error = null;
                 return true;
             }
@@ -4474,6 +4540,7 @@ namespace TarkovQuestOpsHelper
                         st["stashPriceHotkey"] = _ctx.StashHotkeyText;
                         st["stashPriceHotkeyModifiers"] = _ctx.StashHotkeyModifiers;
                         st["stashPriceHotkeyKey"] = _ctx.StashHotkeyKey;
+                        st["mapMouseButtons"] = _ctx.MapMouseButtons;
                         st["stashTraderColor"] = _ctx.StashTraderColor;
                         st["stashFleaColor"] = _ctx.StashFleaColor;
                         st["stashPriceHotkeyOk"] = _ctx.StashHotkeyOk;
@@ -4792,7 +4859,7 @@ namespace TarkovQuestOpsHelper
                     if (path == "/api/window-move" && method == "POST")
                     {
                         if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
-                        int moveDx = 0, moveDy = 0;
+                        int moveDx = 0, moveDy = 0, radiusDelta = 0, outerWidth = 0;
                         string moveError = "";
                         try
                         {
@@ -4800,10 +4867,12 @@ namespace TarkovQuestOpsHelper
                             Dictionary<string, object> data = _json.DeserializeObject(bodyText) as Dictionary<string, object>;
                             if (data != null && data.ContainsKey("dx")) moveDx = Convert.ToInt32(data["dx"]);
                             if (data != null && data.ContainsKey("dy")) moveDy = Convert.ToInt32(data["dy"]);
+                            if (data != null && data.ContainsKey("dr")) radiusDelta = Convert.ToInt32(data["dr"]);
+                            if (data != null && data.ContainsKey("outerWidth")) outerWidth = Convert.ToInt32(data["outerWidth"]);
                         }
                         catch (Exception ex) { moveError = ex.Message; }
                         bool moveOk = string.IsNullOrEmpty(moveError);
-                        if (moveOk) moveOk = _ctx.MoveOverlayWindow(moveDx, moveDy, out moveError);
+                        if (moveOk) moveOk = _ctx.MoveOverlayWindow(moveDx, moveDy, radiusDelta, outerWidth, out moveError);
                         SendJson(stream, moveOk ? 200 : 409, new Dictionary<string, object> { { "ok", moveOk }, { "error", moveError ?? "" } });
                         return;
                     }
@@ -4821,6 +4890,19 @@ namespace TarkovQuestOpsHelper
                         string error;
                         bool ok = _ctx.UnlockOverlay(out error);
                         SendJson(stream, 200, new Dictionary<string, object> { { "ok", ok }, { "locked", _ctx.Locked } });
+                        return;
+                    }
+                    if (path == "/api/map-mouse" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream, 403, new { ok = false }); return; }
+                        string buttons = Encoding.UTF8.GetString(body ?? new byte[0]);
+                        if (!HelperConfig.ValidMapButtons(buttons))
+                        {
+                            SendJson(stream, 400, new { ok = false, error = "平移地图与移动窗口必须使用不同的鼠标键。" });
+                            return;
+                        }
+                        _ctx.SetMapButtons(buttons);
+                        SendJson(stream, 200, new { ok = true, mapMouseButtons = _ctx.MapMouseButtons });
                         return;
                     }
                     if (path == "/api/stash-colors" && method == "POST")

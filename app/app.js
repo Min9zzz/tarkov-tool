@@ -2644,6 +2644,53 @@
     </div>`;
   }
 
+  const defaultMouse = '1,0,0';
+  function mouseButtons() {
+    return (ui.helper?.mapMouseButtons || defaultMouse).split(',').map(Number);
+  }
+
+  function renderMouseSettings() {
+    const buttons = mouseButtons();
+    return `<details class="hotkey-settings" data-map-mouse>
+      <summary>${icon('grip')}<span>地图鼠标操作</span><span class="hotkey-edit-hint">修改</span></summary>
+      <div class="hotkey-settings-body">
+        <p class="field-hint">定位和专注模式下，解锁鼠标后按住并拖动。圆边优先调整大小，可以复用地图内部的鼠标键。</p>
+        ${['平移地图','移动窗口','调整专注模式圆边'].map((label,i) => `<label class="hotkey-key-label">${label}
+          <select data-map-button>${['左键','中键','右键'].map((key,j) => `<option value="${j}" ${buttons[i] === j ? 'selected' : ''}>${key}</option>`).join('')}</select>
+        </label>`).join('')}
+        <p class="hotkey-error" role="alert" hidden></p>
+        <div class="hotkey-key-row">
+          <button type="button" class="secondary-btn" data-mouse-action="save">保存鼠标设置</button>
+          <button type="button" class="ghost-btn" data-mouse-action="reset">恢复默认</button>
+        </div>
+      </div>
+    </details>`;
+  }
+
+  async function checkMouseForm(block, action) {
+    const inputs = Array.from(block.querySelectorAll('select'));
+    const buttons = action === 'reset' ? defaultMouse.split(',') : inputs.map(el => el.value);
+    const error = block.querySelector('[role=alert]');
+    const conflict = buttons[0] === buttons[1];
+    error.hidden = !conflict;
+    error.textContent = conflict ? '平移地图与移动窗口冲突，请选择不同的鼠标键。' : '';
+    block.querySelector('[data-mouse-action=save]').disabled = conflict;
+    if (!action || conflict) return;
+    const controls = block.querySelectorAll('button,select');
+    controls.forEach(el => el.disabled = true);
+    try {
+      const res = await fetch('/api/map-mouse', {method:'POST', body:buttons.join(',')});
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw Error();
+      ui.helper.mapMouseButtons = data.mapMouseButtons;
+      inputs.forEach((el,i) => el.value = buttons[i]);
+      showToast('鼠标设置已生效', {type:'success'});
+    } catch {
+      error.hidden = false;
+      error.textContent = '鼠标设置保存失败，请检查助手连接。';
+    } finally { controls.forEach(el => el.disabled = false); }
+  }
+
   function renderHotkeySettingsHtml() {
     return `<details class="hotkey-settings" data-hotkey-settings>
       <summary>${icon('clock')}<span>快捷键设置</span><span class="hotkey-edit-hint">修改</span></summary>
@@ -2815,6 +2862,14 @@
       return;
     }
     if (!helperAvailable()) { showToast('桌面悬浮窗助手没有连接，无法保存快捷键。', { type: 'danger', duration: 5500 }); return; }
+    const conflict = Object.entries(HOTKEY_BINDINGS).find(([name,b]) => name !== bindingName &&
+      Number(ui.helper[b.modsKey] ?? b.defaultMods) === modifiers && Number(ui.helper[b.keyKey] ?? b.defaultVk) === vk);
+    if (conflict) {
+      const msg = `「${binding.label}」和「${conflict[1].label}」快捷键冲突，请更换组合。`;
+      if (errEl) { errEl.hidden = false; errEl.textContent = msg; }
+      showToast(msg, {type:'danger'});
+      return;
+    }
     const buttons = Array.from(block.querySelectorAll('[data-hotkey-save],[data-hotkey-default]'));
     buttons.forEach(btn => { btn.disabled = true; });
     if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
@@ -3001,6 +3056,7 @@
         </div>
           <div class="modal-body">
             ${hotkeySettingsHtml}
+            ${renderMouseSettings()}
             ${renderStashSettingsHtml()}
             ${priceDisplaySettingsHtml}
             ${screenshotSettingsHtml}
@@ -3903,6 +3959,8 @@
     const mv = ui.mapView;
     const stage = $('#map-stage');
     if (!mv || !stage) return;
+    const vp = $('#map-viewport');
+    mv.circleSize = ui.raidFocus && ui.raidMapOnly && vp ? [vp.clientWidth,vp.clientHeight] : null;
     stage.style.transform = `translate(${mv.panX}px, ${mv.panY}px) scale(${mv.scale})`;
     stage.style.setProperty('--map-inv', String(1 / (mv.scale || 1)));
     const label = $('[data-map-zoom-label]');
@@ -4463,6 +4521,8 @@
       }
       if (e.target.closest('[data-stash-save]')) { saveStashColors(false); return; }
       if (e.target.closest('[data-stash-reset]')) { saveStashColors(true); return; }
+      const mouseBtn = e.target.closest('[data-mouse-action]');
+      if (mouseBtn) { checkMouseForm(mouseBtn.closest('[data-map-mouse]'), mouseBtn.dataset.mouseAction); return; }
       const hotkeySaveBtn = e.target.closest('[data-hotkey-save]');
       if (hotkeySaveBtn) { saveHotkeyFromForm(false, hotkeySaveBtn.closest('[data-hotkey-binding]')?.dataset.hotkeyBinding || 'lock'); return; }
       const hotkeyDefaultBtn = e.target.closest('[data-hotkey-default]');
@@ -4619,29 +4679,10 @@
       if (e.target.closest('#filters-toggle')) { toggleFiltersMobile(); return; }
     });
 
-    document.addEventListener('pointerdown', e => {
-      const handle = e.target && e.target.closest ? e.target.closest('[data-window-drag]') : null;
-      if (!handle || e.button !== 0 || !ui.raidFocus || !helperAvailable()) return;
-      e.preventDefault();
-      ui.windowDrag = { pointerId: e.pointerId, lastX: e.screenX, lastY: e.screenY };
-      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
-    });
-    document.addEventListener('pointermove', e => {
-      const drag = ui.windowDrag;
-      if (!drag || e.pointerId !== drag.pointerId) return;
-      const dx = Math.round(e.screenX - drag.lastX);
-      const dy = Math.round(e.screenY - drag.lastY);
-      if (!dx && !dy) return;
-      drag.lastX = e.screenX; drag.lastY = e.screenY;
-      fetch('/api/window-move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dx: dx, dy: dy }) }).catch(() => {});
-    });
-    const endWindowDrag = e => {
-      if (ui.windowDrag && (!e || e.pointerId === ui.windowDrag.pointerId)) ui.windowDrag = null;
-    };
-    document.addEventListener('pointerup', endWindowDrag);
-    document.addEventListener('pointercancel', endWindowDrag);
-
     document.addEventListener('change', e => {
+      if (e.target.matches('[data-map-button]')) { checkMouseForm(e.target.closest('[data-map-mouse]')); return; }
+      const keyError = e.target.closest('[data-hotkey-binding]')?.querySelector('[data-hotkey-error]');
+      if (keyError) keyError.hidden = true;
       const deferBox = e.target.closest && e.target.closest('[data-defer-toggle]');
       if (deferBox) { setTaskDeferred(deferBox.dataset.deferToggle, deferBox.checked); return; }
       if (e.target.id === 'helper-auto-clean-select') { changeAutoCleanSetting(e.target.value); return; }
@@ -4786,40 +4827,133 @@
       if (state.tab !== 'maps' || !ui.mapView) return;
       if (!e.target.closest || !e.target.closest('#map-viewport')) return;
       e.preventDefault();
+      if (ui.helper?.locked) return;
       zoomMapAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.15 : 1 / 1.15);
     }, { passive: false });
 
+    // Keep only accumulated motion while the native window is catching up.
+    let pendingMotion = null, moving = false;
+    async function flushMotion() {
+      if (moving || !pendingMotion) return;
+      const motion = pendingMotion;
+      pendingMotion = null;
+      if (ui.helper?.locked || !ui.raidFocus || (motion.dr && !ui.raidMapOnly)) return;
+      moving = true;
+      try {
+        const res = await fetch('/api/window-move', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({...motion, outerWidth:window.outerWidth})});
+        if (!res.ok) throw Error((await res.json()).error);
+      } catch (err) {
+        pendingMotion = null;
+        endMapDrag();
+        showToast(err.message || '无法移动窗口', {type:'danger'});
+      } finally {
+        moving = false;
+        if (pendingMotion) requestAnimationFrame(flushMotion);
+      }
+    }
+    function queueMotion(dx,dy,dr) {
+      if (!dx && !dy && !dr) return;
+      if (!pendingMotion || !!pendingMotion.dr !== !!dr) {
+        pendingMotion = {dx:0,dy:0,dr:0};
+        requestAnimationFrame(flushMotion);
+      }
+      pendingMotion.dx += dx;
+      pendingMotion.dy += dy;
+      pendingMotion.dr += dr;
+    }
+    function circlePoint(e,vp) {
+      if (!ui.raidFocus || !ui.raidMapOnly || !vp) return null;
+      const rect = vp.getBoundingClientRect();
+      const x = e.clientX - rect.left - rect.width/2, y = e.clientY - rect.top - rect.height/2;
+      const radius = Math.hypot(x,y);
+      if (radius < Math.min(rect.width, rect.height)/2 - 14) return null;
+      return {cx:e.screenX-x, cy:e.screenY-y, radius,
+        cursor:['ew','nwse','ns','nesw'][(Math.round(Math.atan2(y,x)*4/Math.PI)+4)%4]+'-resize'};
+    }
+    let blockClick = false;
+    document.addEventListener('click', e => {
+      if (blockClick && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); blockClick = false; }
+    }, true);
+    for (const type of ['contextmenu','auxclick']) document.addEventListener(type, e => {
+      if (ui.raidFocus && e.target.closest?.('#map-viewport,[data-window-drag]')) e.preventDefault();
+    });
     document.addEventListener('pointerdown', e => {
-      if (state.tab !== 'maps' || e.button !== 0 || !ui.mapView) return;
-      const vp = e.target.closest && e.target.closest('#map-viewport');
-      if (!vp) return;
-      if (e.target.closest('button, a, input, select, textarea, [data-map-marker]')) return;
-      const mv = ensureMapView();
-      ui.mapDrag = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, panX: mv.panX, panY: mv.panY, vp: vp };
-      try { vp.setPointerCapture(e.pointerId); } catch (err) {}
-      vp.classList.add('is-dragging');
+      blockClick = false;
+      if (state.tab !== 'maps' || !ui.mapView || ui.mapDrag || ui.helper?.locked) return;
+      const vp = e.target.closest?.('#map-viewport');
+      const handle = ui.raidFocus && e.target.closest?.('[data-window-drag]');
+      if (!vp && !handle) return;
+      const marker = e.target.closest('[data-map-marker]');
+      if (!marker && e.target.closest('button,a,input,select,textarea')) return;
+      const edge = circlePoint(e,vp);
+      const [pan,move,size] = mouseButtons();
+      let mode;
+      if (!ui.raidFocus) {
+        if (e.button !== 0 || marker) return;
+        mode = 'pan';
+      } else if (edge && e.button === size) mode = 'resize';
+      else if (e.button === move) mode = 'move';
+      else if (vp && e.button === pan) mode = 'pan';
+      else return;
+      if (mode !== 'pan' && !helperAvailable()) return;
+      e.preventDefault();
+      const target = marker || vp || handle;
+      ui.mapDrag = {pointerId:e.pointerId, target, mode, edge, focus:ui.raidFocus, circle:ui.raidMapOnly,
+        lastX:e.screenX,lastY:e.screenY,lastRadius:edge?.radius};
+      try { target.setPointerCapture(e.pointerId); } catch {}
     });
     document.addEventListener('pointermove', e => {
-      const drag = ui.mapDrag;
-      if (!drag || e.pointerId !== drag.pointerId || !ui.mapView) return;
-      ui.mapView.panX = drag.panX + (e.clientX - drag.startX);
-      ui.mapView.panY = drag.panY + (e.clientY - drag.startY);
-      ui.mapView.autoFit = false;
-      applyMapTransform();
+      const d = ui.mapDrag;
+      if (!d) {
+        const vp = e.target.closest?.('#map-viewport');
+        if (vp) vp.style.cursor = circlePoint(e,vp)?.cursor || '';
+        return;
+      }
+      if (e.pointerId !== d.pointerId) return;
+      if (!ui.mapView || ui.helper?.locked || d.focus !== ui.raidFocus || d.circle !== ui.raidMapOnly) return endMapDrag();
+      const dx = Math.round(e.screenX-d.lastX), dy = Math.round(e.screenY-d.lastY);
+      if (!d.started && Math.hypot(dx,dy) < 3) return;
+      d.started = true;
+      d.target.classList.add('is-dragging');
+      d.lastX += dx; d.lastY += dy;
+      if (d.mode === 'resize') {
+        const r = Math.hypot(e.screenX-d.edge.cx,e.screenY-d.edge.cy);
+        const dr = Math.round(r-d.lastRadius);
+        d.lastRadius += dr;
+        queueMotion(0,0,dr);
+      } else if (d.mode === 'move') queueMotion(dx,dy,0);
+      else {
+        ui.mapView.panX += dx;
+        ui.mapView.panY += dy;
+        ui.mapView.autoFit = false;
+        applyMapTransform();
+      }
     });
-    const endMapDrag = e => {
+    function endMapDrag(e) {
       const drag = ui.mapDrag;
       if (!drag || (e && e.pointerId !== drag.pointerId)) return;
       ui.mapDrag = null;
-      try { drag.vp.releasePointerCapture(drag.pointerId); } catch (err) {}
-      drag.vp.classList.remove('is-dragging');
-    };
-    document.addEventListener('pointerup', endMapDrag);
-    document.addEventListener('pointercancel', endMapDrag);
+      blockClick = !!drag.started;
+      try { drag.target.releasePointerCapture(drag.pointerId); } catch {}
+      drag.target.classList.remove('is-dragging');
+    }
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) document.addEventListener(type,endMapDrag);
+    window.addEventListener('blur', () => endMapDrag());
 
     window.addEventListener('resize', () => {
       if (state.tab !== 'maps' || !ui.mapView) return;
       clearTimeout(ui.mapResizeTimer);
+      const mv = ui.mapView, vp = $('#map-viewport');
+      if (ui.raidFocus && ui.raidMapOnly && mv.circleSize && vp?.clientWidth && vp.clientHeight) {
+        const [w,h] = mv.circleSize;
+        mv.panX += (vp.clientWidth-w)/2;
+        mv.panY += (vp.clientHeight-h)/2;
+        mv.fitScale *= Math.min(vp.clientWidth,vp.clientHeight)/Math.max(1,Math.min(w,h));
+        applyMapTransform();
+        ui.mapResizeTimer = setTimeout(() => { ui.focusFrameDirty = true; syncFocusWindowOpacity(); },140);
+        return;
+      }
       ui.mapResizeTimer = setTimeout(() => {
         if (ui.raidFocus) { ui.focusFrameDirty = true; syncFocusWindowOpacity(); }
         if (state.tab === 'maps' && ui.mapView) {
