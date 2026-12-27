@@ -36,6 +36,7 @@
         <button class="tab-btn" id="tab-maps" data-tab="maps" role="tab" aria-selected="false" aria-controls="view-maps">
           <span>全地图</span><span class="tab-count" id="tab-count-maps"></span>
         </button>
+        <button class="tab-btn" id="tab-story" data-tab="story" role="tab" aria-selected="false" aria-controls="view-story">主线任务</button>
       </nav>
 
       <span class="bsg-status" id="bsg-status" role="status" aria-live="polite" aria-atomic="true" data-state="pending">服务器状态：<strong>查询中</strong></span>
@@ -209,6 +210,12 @@
       <div id="deferred-content"></div>
     </section>
 
+    <section id="view-story" class="view" role="tabpanel" aria-labelledby="tab-story" hidden>
+      <div class="page-heading"><p class="eyebrow">STORYLINE</p><h1>主线任务</h1></div>
+      <div id="story-toolbar"><button type="button" class="secondary-btn" data-story-capture>开始截图</button>
+        <span id="story-report" role="status"></span></div>
+      <div class="task-list" id="story-list"></div>
+    </section>
     <section id="view-prep" class="view" role="tabpanel" aria-labelledby="tab-prep">
       <div id="prep-content"></div>
     </section>
