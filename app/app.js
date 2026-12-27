@@ -97,15 +97,16 @@
       id: 'maps', nav: '全地图与定位', icon: 'map',
       title: '全地图与战局定位',
       intro: '用交互地图查点位、任务标注和撤离点；进战局后，用游戏截图识别当前位置与朝向。',
-      image: 'maps',
-      imageAlt: '全地图页面的地图与楼层选择、标注筛选和任务筛选',
-      caption: '① 选择地图　② 切换楼层　③ 筛选标注　④ 手动进入定位模式',
+      gallery: [
+        { image: 'maps', alt: '全地图页面的地图与楼层选择、标注筛选和任务筛选', caption: '① 选择地图　② 切换楼层　③ 筛选标注　④ 手动进入定位模式' },
+        { image: 'exits', alt: '塔科夫街区一层地图上的升降梯撤离点，图标上方有白色上三角，下方显示名称', caption: '在街区一层也能看到“升降梯”的名称。白色上三角表示撤离点在更高楼层。', after: 5 }
+      ],
       steps: [
         { title: '选地图和楼层', text: '进入“全地图”，选择地图并切换楼层。可以拖动平移、滚轮或按钮放大；底图以矢量 SVG 内联渲染，高倍放大时建筑边界、文字和小图标仍保持清晰。点击带任务关联的标记会直接打开对应任务 Wiki；点击其他标注查看详情。' },
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。出生点可细分为 Scav、PMC、BOSS、邪教徒和其他敌人出生点；物品刷新点下可细分高级物资，如娃娃、情报、金蛋、气体分析仪及破冰船的高端电子仪器刷新点。当前任务筛选只过滤任务类标注，PVP/PVE 两种模式都可使用这些细分。当前 Wiki 地图数据没有私酒刷新点坐标。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
-        { title: '任务、出生点和撤离点的跨层箭头', text: '任务标记、出生点和撤离点在所有楼层显示。白色上三角表示目标在上层，下三角表示目标在下层，同层不加三角。跨层隐藏文字标签，其他标注只在本层显示。' },
+        { title: '任务、出生点和撤离点的跨层箭头', text: '任务标记、出生点和撤离点在所有楼层显示。白色上三角表示目标在上层，下三角表示目标在下层，同层不加三角。撤离点在所有楼层都显示名称。任务和出生点跨层时只显示图标和箭头，其他标注只在本层显示。' },
         { title: '手动进入定位模式', text: '点顶栏“定位模式”使用当前地图。进入战局时会自动切换一次。如果你手动切回常规界面，本局后续截图不会强制切回定位模式。圆形地图与拖动操作见下一节。' }
       ],
       tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度；顶栏“定位模式”可手动进入，左侧“常规”可随时返回。'
@@ -3779,8 +3780,8 @@
     const highlighted = isPriority(m.tid);
     const markerImage = highlighted && source ? priorityIcon(m.ic, source) : source;
     const currentFloor = String(m.f) === String(currentFloorKey);
-    // Off-floor markers show only their icon + direction triangle.
-    const label = currentFloor && m.lbl && (mapTopCategory(m.c) === '撤离点' || isMapLabelChosen(mv.mapId, m.id))
+    const isExit = mapTopCategory(m.c) === '撤离点';
+    const label = isExit || (currentFloor && m.lbl && isMapLabelChosen(mv.mapId, m.id))
       ? `<span class="map-marker-name">${esc(m.t)}</span>` : '';
     const taskWiki = !!m.tid;
     const floorHint = floorHints ? floorHints[String(m.id)] : null;
@@ -3789,7 +3790,7 @@
     const arrowHtml = `${hasUp ? '<span class="map-marker-floor-arrow map-marker-floor-up" aria-hidden="true"></span>' : ''}${hasDown ? '<span class="map-marker-floor-arrow map-marker-floor-down" aria-hidden="true"></span>' : ''}`;
     const hintTitle = hasUp ? '位于上层' : (hasDown ? '位于下层' : '');
     const markerTitle = m.t + (hintTitle ? ' · ' + hintTitle : '');
-    return `<button type="button" class="map-marker map-marker-${esc(ty)}${highlighted ? ' is-priority' : ''}${taskWiki ? ' map-marker-task-wiki' : ''}${hasUp ? ' has-floor-up' : ''}${hasDown ? ' has-floor-down' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(markerTitle)}" aria-label="${esc(markerTitle)}">${markerImage ? `<img class="map-marker-icon" src="${esc(markerImage)}" alt="">` : '<span class="map-marker-dot"></span>'}${arrowHtml}${label}</button>`;
+    return `<button type="button" class="map-marker map-marker-${esc(ty)}${isExit ? ' is-exit' : ''}${highlighted ? ' is-priority' : ''}${taskWiki ? ' map-marker-task-wiki' : ''}${hasUp ? ' has-floor-up' : ''}${hasDown ? ' has-floor-down' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(markerTitle)}" aria-label="${esc(markerTitle)}">${markerImage ? `<img class="map-marker-icon" src="${esc(markerImage)}" alt="">` : '<span class="map-marker-dot"></span>'}${arrowHtml}${label}</button>`;
   }
   function mapMarkerDetailHtml(map, floor, marker) {
     if (!marker) {

@@ -1224,6 +1224,8 @@ body.raid-focus .toast-stack { left: calc(var(--raid-side-width) + (100vw - var(
 .map-marker.has-floor-up, .map-marker.has-floor-down { z-index: 6; }
 .map-marker.has-floor-up:hover, .map-marker.has-floor-down:hover { z-index: 7; }
 .map-marker.has-floor-up.is-selected, .map-marker.has-floor-down.is-selected { z-index: 8; }
+.map-marker.is-exit { z-index: 7; }
+.map-marker.is-exit:hover { z-index: 9; }
 .map-marker.has-floor-down .map-marker-name { top: calc(100% + 12px); }
 .map-marker-name { position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%); max-width: 230px; padding: 1px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid rgba(223, 164, 62, .32); border-radius: 4px; background: rgba(8, 12, 14, .92); color: #f2ebdb; font-size: 10.5px; line-height: 1.35; pointer-events: none; }
 .map-player { position: absolute; z-index: 9; width: 26px; height: 26px; transform: translate(-50%, -50%) scale(var(--map-inv, 1)); pointer-events: none; }
