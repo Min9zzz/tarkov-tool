@@ -26,7 +26,7 @@
   const TRADER_BY_ID = Object.fromEntries(DATA.traders.map(t => [t.id, t]));
   const TRADER_INDEX = Object.fromEntries(DATA.traders.map((t, i) => [t.id, i]));
   const TRADER_IMG = id => window.__TRADER_IMAGES__?.[id] || 'https://assets.tarkov.dev/' + id + '.webp';
-  const ITEMS = DATA.items || {};
+  const ITEMS = { ...story.items, ...DATA.items };
   const EFT_MAPS = (window.EFT_MAPS && Array.isArray(window.EFT_MAPS.maps)) ? window.EFT_MAPS : { maps: [], assets: {}, icons: {}, thumbs: {}, sourceName: '逃离塔科夫中文Wiki', sourceBase: 'https://www.eftarkov.com', sourceIndex: 'https://www.eftarkov.com/map', generatedAt: '' };
   const WIKI_MAP_BY_ID = Object.fromEntries(EFT_MAPS.maps.map(m => [m.id, m]));
   const mapSvgTextCache = new Map();
@@ -81,7 +81,7 @@
         { title: '勾选已完成', text: '在下图准备中勾选任务前的方框，或在搜索结果中勾选“已完成”。完成后该任务从下图准备移除，仍可通过搜索查看。' },
         { title: '暂不想做', text: '勾选后任务不再计入下图准备和地图统计。仍可在搜索结果或“暂不想做”中取消勾选。' },
         { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。需要在多个地点完成的任务会按地点划分目标，并单独标出“不限地点 / 多地可选”；下图准备里还会提示其他地点。这些只是目标分组，不代表各地点的完成进度。' },
-        { title: '主线任务', text: '点击全地图右侧的主线任务，再点开始截图。用游戏截图键逐章截取含标题、状态和目标的完整页面，点击停止截图即可自动同步整批进度。期间暂停识价。未识别的项目保留原记录，点章节可手动调整。地图上主线指南针默认红底，设置里可修改主线任务标记颜色。' },
+        { title: '主线任务', text: '点击全地图右侧的主线任务，再点开始截图。用游戏截图键逐章截取含标题、状态和目标的完整页面，点击停止截图即可自动同步整批进度。期间暂停识价。整章完成时自动勾选主线步骤，分支保留原记录。取消整章完成可恢复逐项编辑。地图上主线指南针默认红底，设置里可修改主线任务标记颜色。' },
         { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；旧日志缺失时，在详情中点“接取并追踪”即可手动补录。' },
         { title: '需要更多攻略', text: '详情底部可以打开完整 Wiki 攻略。游戏内任务日志和实际进度始终优先，任务数据会随版本更新而变化。' }
       ],
@@ -91,14 +91,15 @@
       id: 'prep', nav: '下图准备', icon: 'backpack',
       title: '下图准备：这一趟带什么、做什么',
       intro: '下图准备只列已接取且进行中的任务。选择地图后，携行清单会按本图已接取的任务生成。',
-      image: 'prep',
-      imageAlt: '下图准备页面的本图可推进任务、携行清单和复制清单按钮',
-      caption: '① 专注列表　② 勾选已备物品　③ 专注此任务',
+      gallery: [
+        {image: 'prep',alt:'下图准备页面的本图可推进任务、携行清单和复制清单按钮',caption:'① 专注列表　② 勾选已备物品　③ 专注此任务'},
+        {image: 'storyPack',alt:'森林携行清单中主线修理目标需要的工具',caption:'主线示例 · 在森林修复通讯基站时需带一套工具。点击物品查看关联章节。',after:3}
+      ],
       steps: [
         { title: '选择这趟的地图', text: '上方地图栏选择具体地图；如果选“全地图”，会看到各张地图的已接取任务总览。' },
         { title: '只看已接取的任务', text: '已经满足前置条件但没有接取的任务不会列出。想了解这些任务时，到任务搜索输入关键词查看详情。' },
         { title: '专注此任务', text: '在已接取的战局任务旁点击“专注此任务”，可同时选择多个。下图准备和定位侧栏的专注列表会列出本图的选择，全地图总览可查看全部。点击“不再专注此任务”恢复原图标。PVP 和 PVE 分开保存。' },
-        { title: '核对携行清单', text: '清单只列本图需要自备的钥匙和带入物品。相同物品的需求数量会累计。点击物品查看对应任务，备好后勾选。任务邮件发放的物品可在任务详情中查看，不算作需自带物品。' },
+        { title: '核对携行清单', text: '清单只列本图需要自备的钥匙和带入物品。主线按已识别的当前目标准备，勾选完成后移除对应需求。相同物品的需求数量会累计。点击物品查看对应任务，备好后勾选。任务邮件发放的物品可在任务详情中查看，不算作需自带物品。' },
         { title: '复制清单', text: '点复制按钮，把任务与携行清单发到聊天或便签。切换地图或模式后，清单会按新的上下文重新计算。' }
       ],
       tip: '携行清单只依据已接取任务与任务数据计算，进图前请再结合游戏内仓库和实际任务要求核对。'
@@ -128,7 +129,7 @@
       gallery: [
         { image: 'position', alt: '定位模式的侧栏、楼层按钮、标注筛选和左下角透明度', caption: '定位模式 · 左侧展开专注列表，重点任务的罗盘表盘默认显示蓝色，白色三角提示楼层。' },
         { image: 'autoRaid', alt: '战局自动专注与锁定开关', caption: '设置 · 开启后下次入局自动专注并锁定，出局解锁并返回常规界面。', after: 1 },
-        { image: 'storyColor', alt: '主线任务标记颜色选择器', caption: '主线任务沿用指南针，默认红底。可单独修改颜色或恢复红色。', after: 1 },
+        { image: 'storyColor', alt: '主线任务和剧情相关标记的两个颜色选择器', caption: '主线目标默认红底，剧情解锁等其他剧情点默认黄底。可分别调色或恢复默认。', after: 1 },
         { image: 'priority', alt: '设置中的专注任务标记颜色和恢复蓝色按钮', caption: '设置 · 点击色块立即改色，点击恢复蓝色可重置。', after: 1 },
         { image: 'focus', alt: '专注模式的圆形地图和细边框', caption: '专注模式 · 图中的黑色外侧在桌面上透明。按住圆边向外拖动可放大。', after: 2 }
       ],
@@ -342,7 +343,7 @@
       storyCurrent: { pvp: {}, pve: {} },
       storySteps: { pvp: {}, pve: {} },
       priority: { pvp: {}, pve: {} },
-      storyColor:'#e63946',
+      storyColor:'#e63946', plotColor:'#ffcf30',
       priorityColor: '#328bff',
       pack: { pvp: {}, pve: {} },
       synced: {}
@@ -354,6 +355,7 @@
     if (!raw || typeof raw !== 'object') return out;
     const src = raw.data && typeof raw.data === 'object' ? raw.data : raw;
     if (/^#[0-9a-f]{6}$/i.test(src.storyColor)) out.storyColor=src.storyColor;
+    if (/^#[0-9a-f]{6}$/i.test(src.plotColor)) out.plotColor=src.plotColor;
     if (/^#[0-9a-f]{6}$/i.test(src.priorityColor)) out.priorityColor = src.priorityColor;
     if (MODES.includes(src.mode)) out.mode = src.mode;
     if (src.tab === 'prep' || src.tab === 'maps' || src.tab === 'deferred' || src.tab === 'story') out.tab = src.tab;
@@ -399,7 +401,7 @@
   function exportableState(s = state) {
     return {
       mode: s.mode, tab: s.tab, maps: s.maps,
-      done: s.done, tracked: s.tracked, failed: s.failed, deferred: s.deferred, storyCurrent: s.storyCurrent, storySteps: s.storySteps, priority: s.priority, storyColor:s.storyColor, priorityColor: s.priorityColor, pack: s.pack, synced: s.synced
+      done: s.done, tracked: s.tracked, failed: s.failed, deferred: s.deferred, storyCurrent: s.storyCurrent, storySteps: s.storySteps, priority: s.priority, storyColor:s.storyColor, plotColor:s.plotColor, priorityColor: s.priorityColor, pack: s.pack, synced: s.synced
     };
   }
   function saveState() {
@@ -781,7 +783,9 @@
   }
   function isProvidedItem(t, id) { return (t.start || []).some(s => s.id === id); }
   function taskKeyIdsForMap(t, mapKey) {
-    if (t.story) return [...new Set(applicableObjectives(t,mapKey).filter(o=>!o.optional).flatMap(o=>o.keys || []))];
+    if (t.story) return [...new Set(applicableObjectives(t,mapKey)
+      .filter(o=>!o.optional || state.storyCurrent[state.mode][o.id])
+      .flatMap(o=>(o.keys || []).filter(k=>!o.keyMaps?.[k] || mapKey==='all' || mapKey===o.keyMaps[k])))];
     if (mapKey === 'all') return keyIdsAll(t);
     const km = t.km || {};
     const hasMapInfo = Object.keys(km).some(k => (km[k] || []).length);
@@ -798,7 +802,8 @@
   function taskBringRequirements(t, mapKey = null) {
     const byKey = new Map();
     (t.obj || []).forEach(o => {
-      if (o.optional || !o.bring) return;
+      if (!o.bring || (o.optional && !(t.story && state.storyCurrent[state.mode][o.id]))) return;
+      if (t.story && !objectiveApplies(o,mapKey||'all')) return;
       if (mapKey && mapKey !== 'all' && !(o.raid && (!o.maps || !o.maps.length || o.maps.includes(mapKey)))) return;
       const ids = (o.bring.ids || []).filter(Boolean);
       if (!ids.length) return;
@@ -812,7 +817,9 @@
         group = { key: key, ids: ids.slice(), any: !!o.bring.any, c: 0, maps: [] };
         byKey.set(key, group);
       }
-      group.c += o.bring.c || 1;
+      // Multiple stages can describe the same physical hand-in or repair.
+      if(t.story) group.c=Math.max(group.c,o.bring.c||1);
+      else group.c += o.bring.c || 1;
       (o.maps || []).forEach(mk => { if (mk && !group.maps.includes(mk)) group.maps.push(mk); });
     });
     return Array.from(byKey.values());
@@ -2309,7 +2316,7 @@
   }
   function storySummary(t) {
     if(isDone(t.id)) return '章节已完成';
-    const n=t.obj.filter(o=>state.storyCurrent[state.mode][o.id]).length;
+    const n=t.obj.filter(o=>state.storyCurrent[state.mode][o.id]&&!storyStepDone(t,o)).length;
     return [n?'当前 '+n+' 项':'',storyCount(t)?'已勾选 '+storyCount(t)+' 项':''].filter(Boolean).join(' · ')||'暂无步骤记录';
   }
   function parseStoryShot(data, fallback) {
@@ -2369,7 +2376,7 @@
         chapters.add(mode+id);
         if(complete){
           set('done',mode,id,true);set('tracked',mode,id,false);set('failed',mode,id,false);
-          for(const o of chapter.obj)if(state.storyCurrent[mode][o.id])set('storyCurrent',mode,o.id,false);
+          for(const [step,box] of matches)if(box==='marked')set('storySteps',mode,step,true);
           continue;
         }
         if(state.done[mode][id])continue;
@@ -2377,7 +2384,7 @@
         for(const [step,box] of matches){
           goals.add(mode+step);
           const done=box==='marked'||!!state.storySteps[mode][step];
-          set('storySteps',mode,step,done);set('storyCurrent',mode,step,!done);
+          set('storySteps',mode,step,done);set('storyCurrent',mode,step,true);
         }
       }
       const skipped=batch.count-results.length;
@@ -2396,10 +2403,14 @@
     finally{storyBusy=false;refreshStoryCapture();}
   }
 
-  function storyCount(t) { return t.obj.filter(o => state.storySteps[state.mode][o.id]).length; }
+  function storyStepDone(t,o) {
+    return !!state.storySteps[state.mode][o.id] || (isDone(t.id) && !o.optional);
+  }
+  function storyCount(t) { return t.obj.filter(o => storyStepDone(t,o)).length; }
   function storyDetails(t) {
     return `<section class="drawer-section story-checks">
-      ${t.obj.map((o,i) => `<label class="story-step"><input type="checkbox" data-story-step="${o.id}" ${state.storySteps[state.mode][o.id] ? 'checked' : ''}><span>${i+1}. ${state.storyCurrent[state.mode][o.id]?'【当前】':''}${o.optional ? '【分支】' : ''}${esc(o.t)}${o.maps.length ? `<small>${esc(o.maps.map(mapName).join(' / '))}</small>` : ''}</span></label>`).join('')}
+      ${isDone(t.id)?'<p>章节已完成，已勾选主线步骤。分支保留原记录，取消整章完成可恢复逐项编辑。</p>':''}
+      ${t.obj.map((o,i) => `<label class="story-step"><input type="checkbox" data-story-step="${o.id}" ${storyStepDone(t,o) ? 'checked' : ''} ${isDone(t.id)&&!o.optional?'disabled':''}><span>${i+1}. ${!storyStepDone(t,o)&&state.storyCurrent[state.mode][o.id]?'【当前】':''}${o.optional ? '【分支】' : ''}${esc(o.t)}${o.maps.length ? `<small>${esc(o.maps.map(mapName).join(' / '))}</small>` : ''}</span></label>`).join('')}
     </section>`;
   }
   function renderDrawer() {
@@ -3306,6 +3317,9 @@
             <div class="priority-setting"><label for="story-color">${icon('target')} 主线任务标记颜色</label>
               <input id="story-color" type="color" value="${state.storyColor}">
               <button type="button" class="ghost-btn" data-reset-story>恢复红色</button></div>
+            <div class="priority-setting"><label for="plot-color">${icon('target')} 剧情相关标记颜色</label>
+              <input id="plot-color" type="color" value="${state.plotColor}">
+              <button type="button" class="ghost-btn" data-reset-plot>恢复黄色</button></div>
             ${renderStashSettingsHtml()}
             ${priceDisplaySettingsHtml}
             ${screenshotSettingsHtml}
@@ -3720,6 +3734,7 @@
     mapCategoryTopRows(map, rows).forEach(row => {
       if (row.kind === 'leaf') {
         rowsHtml += leafHtml(row);
+        if(row.name==='剧情相关') rowsHtml+='<p class="map-category-subhint">主线目标与剧情解锁点的底色可在设置中分别调整</p>';
         if (row.name === '任务相关') { rowsHtml += currentFilterHtml; currentFilterPlaced = true; }
         return;
       }
@@ -3886,7 +3901,7 @@
       (state.storyCurrent[state.mode][step] || !currentTasks()[id].obj.some(o=>state.storyCurrent[state.mode][o.id])));
   }
   function crossFloorMarker(m) {
-    return !!m.tid || storyLinks(m).length > 0 || ['出生点', '撤离点'].includes(mapTopCategory(m.c));
+    return !!m.tid || storyLinks(m).length > 0 || ['剧情相关','出生点', '撤离点'].includes(mapTopCategory(m.c));
   }
   function mapFloorHints(map, floorKey) {
     const indexByFloor = new Map(map.floors.map((f, i) => [String(f.key), i]));
@@ -3904,9 +3919,9 @@
   // Keep the original artwork and recolor only its neutral, light background.
   // Each icon keeps one cached variant, even while dragging the color picker.
   const priorityIcons = new Map();
-  function priorityIcon(key, source, main=false) {
-    const color=main?state.storyColor:state.priorityColor;
-    const cacheKey=(main?'story:':'priority:')+key;
+  function priorityIcon(key, source, kind) {
+    const color=state[kind+'Color'];
+    const cacheKey=kind+':'+key;
     const cached = priorityIcons.get(cacheKey);
     if (cached?.color === color) return cached.url;
     const entry = { color, url: source };
@@ -3934,7 +3949,7 @@
       }
       ctx.putImageData(frame, 0, 0);
       entry.url = canvas.toDataURL();
-      document.querySelectorAll(main?'#map-markers .is-story img':'#map-markers .is-priority img').forEach(el => {
+      document.querySelectorAll('#map-markers .is-'+kind+' img').forEach(el => {
         if (el.getAttribute('src') === source) el.src = entry.url;
       });
     };
@@ -3945,8 +3960,9 @@
     const ty = m.ty || 'point';
     const source = m.ic && EFT_MAPS.icons ? EFT_MAPS.icons[m.ic] : '';
     const main=storyLinks(m).length>0;
-    const highlighted = !main && isPriority(m.tid);
-    const markerImage = (main||highlighted) && source ? priorityIcon(m.ic, source,main) : source;
+    const plot=!main && mapTopCategory(m.c)==='剧情相关';
+    const kind=main?'story':plot?'plot':isPriority(m.tid)?'priority':'';
+    const markerImage = kind && source ? priorityIcon(m.ic,source,kind) : source;
     const currentFloor = String(m.f) === String(currentFloorKey);
     const isExit = mapTopCategory(m.c) === '撤离点';
     const label = isExit || (currentFloor && m.lbl && isMapLabelChosen(mv.mapId, m.id))
@@ -3958,7 +3974,7 @@
     const arrowHtml = `${hasUp ? '<span class="map-marker-floor-arrow map-marker-floor-up" aria-hidden="true"></span>' : ''}${hasDown ? '<span class="map-marker-floor-arrow map-marker-floor-down" aria-hidden="true"></span>' : ''}`;
     const hintTitle = hasUp ? '位于上层' : (hasDown ? '位于下层' : '');
     const markerTitle = (main?'主线任务 · '+storyLinks(m).map(([id])=>currentTasks()[id].name).filter((n,i,a)=>a.indexOf(n)===i).join(' / ')+' · ':'') + m.t + (hintTitle ? ' · ' + hintTitle : '');
-    return `<button type="button" class="map-marker map-marker-${esc(ty)}${isExit ? ' is-exit' : ''}${main?' is-story':''}${highlighted ? ' is-priority' : ''}${taskWiki ? ' map-marker-task-wiki' : ''}${hasUp ? ' has-floor-up' : ''}${hasDown ? ' has-floor-down' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(markerTitle)}" aria-label="${esc(markerTitle)}">${markerImage ? `<img class="map-marker-icon" src="${esc(markerImage)}" alt="">` : '<span class="map-marker-dot"></span>'}${arrowHtml}${label}</button>`;
+    return `<button type="button" class="map-marker map-marker-${esc(ty)}${isExit ? ' is-exit' : ''}${kind?' is-'+kind:''}${taskWiki ? ' map-marker-task-wiki' : ''}${hasUp ? ' has-floor-up' : ''}${hasDown ? ' has-floor-down' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(markerTitle)}" aria-label="${esc(markerTitle)}">${markerImage ? `<img class="map-marker-icon" src="${esc(markerImage)}" alt="">` : '<span class="map-marker-dot"></span>'}${arrowHtml}${label}</button>`;
   }
   function mapMarkerDetailHtml(map, floor, marker) {
     if (!marker) {
@@ -4919,6 +4935,10 @@
         }
         return;
       }
+      if(e.target.closest('[data-reset-plot]')){
+        const input=$('#plot-color');input.value=defaultState().plotColor;
+        input.dispatchEvent(new Event('input',{bubbles:true}));return;
+      }
       if(e.target.closest('[data-reset-story]')){
         const input=$('#story-color');input.value=defaultState().storyColor;
         input.dispatchEvent(new Event('input',{bubbles:true}));return;
@@ -5095,7 +5115,7 @@
       if (e.target.matches('[data-story-step]')) {
         const id = e.target.dataset.storyStep, done = state.storySteps[state.mode];
         if (e.target.checked) done[id] = true; else delete done[id];
-        delete state.storyCurrent[state.mode][id];
+        // Keep the scope of the last screenshot when its final visible step is checked.
         afterMutation(); return;
       }
       if (e.target.matches('[data-stash-timed]')) {
@@ -5211,8 +5231,8 @@
     if (searchEl) searchEl.addEventListener('input', () => { ui.filters.search = searchEl.value; ui.limit = 40; renderTaskList(); });
 
     document.addEventListener('input', e => {
-      if(e.target.id==='story-color'){
-        state.storyColor=e.target.value;saveState();
+      if(e.target.id==='story-color'||e.target.id==='plot-color'){
+        state[e.target.id==='story-color'?'storyColor':'plotColor']=e.target.value;saveState();
         if(state.tab==='maps')renderMapOverlays(true);
         return;
       }
