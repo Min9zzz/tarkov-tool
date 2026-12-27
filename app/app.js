@@ -15,6 +15,14 @@
   const FOCUS_LIST_AUTO_COLLAPSE_MS = 3000;
   const MAP_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m]));
   const MAP_NAME_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m.n]));
+  const story = window.EFT_STORY || { chapters: [], points: {} };
+  if (story.chapters.length) DATA.traders.unshift({id:'story', n:'主线任务'});
+  for (const mode of MODES) {
+    for (const chapter of story.chapters) {
+      if (!DATA.tasks[mode][chapter.id]) DATA.order[mode].push(chapter.id);
+      DATA.tasks[mode][chapter.id] = chapter;
+    }
+  }
   const TRADER_BY_ID = Object.fromEntries(DATA.traders.map(t => [t.id, t]));
   const TRADER_INDEX = Object.fromEntries(DATA.traders.map((t, i) => [t.id, i]));
   const TRADER_IMG = id => window.__TRADER_IMAGES__?.[id] || 'https://assets.tarkov.dev/' + id + '.webp';
@@ -52,7 +60,7 @@
         { title: '选择模式', text: '右上角“PVP / PVE”切换模式。两边的任务进度分开保存，先确认没有选错。' },
         { title: '查看服务器状态', text: '启动后自动查询 BSG 官方状态，每分钟刷新。绿色“在线”表示官方总体正常，红色“离线”表示更新维护或停机，黄色“部分异常”表示部分服务有问题。灰色“未知”表示暂时查不到，30 秒后自动重试。此提示只在常规界面显示。' },
         { title: '等待维护结束', text: '提醒默认开启。工具运行期间，官方状态从离线恢复在线时，主屏幕右下角会弹窗 12 秒，并播放一次系统提示音。最小化、定位和专注模式下也有效。启动时已经在线不会提醒。请保持桌面助手运行，声音受系统静音和声音方案影响。' },
-        { title: '开启日志自动同步', text: '页面底部“日志同步：开”会自动读取游戏日志，把已完成、已接取 / 进行中和已失败任务写入当前 PVP / PVE 任务进度。不再需要点开始截图或停止截图。' },
+        { title: '开启日志自动同步', text: '页面底部“日志同步：开”会自动读取游戏日志，把已完成、已接取 / 进行中和已失败任务写入当前 PVP / PVE 任务进度。开始截图和停止截图仅用于主线。' },
         { title: '挑地图、看任务', text: '在上方地图栏选这趟要下的地图，或在“全地图”里比较。下图准备只列已接取任务。查找其他任务时，点任务搜索并输入关键词。' },
         { title: '需要时用游戏截图定位', text: '在游戏内用系统截图按键保存带坐标的截图，页面会自动识别地图并显示人物位置与朝向。截图也可以查价。任务进度通过游戏日志同步。' }
       ],
@@ -65,6 +73,7 @@
       gallery: [
         { image: 'filters', alt: '商人头像和名字、关键词输入框与任务搜索结果', caption: '① 点击商人　② 可输入关键词缩小范围　③ 点任务名查看详情' },
         { image: 'quickdone', alt: '任务搜索中的已完成复选框', caption: '完成状态会保存在当前模式下。误点可点撤销。', after: 2 },
+        { image: 'story', alt: '主线章节中的截图识别入口与目标勾选框', caption: '主线任务 · 选择剧情截图，核对目标后确认保存。', after: 4 },
         { image: 'tasks', alt: '任务详情中的名称、状态按钮与目标', caption: '① 任务名称　② 标记完成、接取或失败　③ 核对目标', after: 3 }
       ],
       steps: [
@@ -72,6 +81,7 @@
         { title: '勾选已完成', text: '在下图准备中勾选任务前的方框，或在搜索结果中勾选“已完成”。完成后该任务从下图准备移除，仍可通过搜索查看。' },
         { title: '暂不想做', text: '勾选后任务不再计入下图准备和地图统计。仍可在搜索结果或“暂不想做”中取消勾选。' },
         { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。需要在多个地点完成的任务会按地点划分目标，并单独标出“不限地点 / 多地可选”；下图准备里还会提示其他地点。这些只是目标分组，不代表各地点的完成进度。' },
+        { title: '主线任务', text: '点“主线任务”或搜索“塔科夫之旅”，在章节中点击“接取并追踪”。已完成的步骤可手动勾选，也可点“开始截图”，用游戏截图键截取主线页后点“停止截图”。期间暂停识价，停止后在对应章节逐张选择本批截图，核对后确认保存。分支按实际路线选择，整章完成需单独标记。主线步骤由本机保存，PVP 和 PVE 分开记录。' },
         { title: '自动同步与手动纠正', text: '游戏日志会自动标记已接取、已完成和已失败；旧日志缺失时，在详情中点“接取并追踪”即可手动补录。' },
         { title: '需要更多攻略', text: '详情底部可以打开完整 Wiki 攻略。游戏内任务日志和实际进度始终优先，任务数据会随版本更新而变化。' }
       ],
@@ -117,11 +127,13 @@
       intro: '先在定位模式里选择楼层和标记。进入专注模式后，标题栏、侧栏和地图控件都会隐藏。',
       gallery: [
         { image: 'position', alt: '定位模式的侧栏、楼层按钮、标注筛选和左下角透明度', caption: '定位模式 · 左侧展开专注列表，重点任务的罗盘表盘默认显示蓝色，白色三角提示楼层。' },
+        { image: 'autoRaid', alt: '战局自动专注与锁定开关', caption: '设置 · 开启后下次入局自动专注并锁定，出局解锁并返回常规界面。', after: 1 },
         { image: 'priority', alt: '设置中的专注任务标记颜色和恢复蓝色按钮', caption: '设置 · 点击色块立即改色，点击恢复蓝色可重置。', after: 1 },
         { image: 'focus', alt: '专注模式的圆形地图和细边框', caption: '专注模式 · 图中的黑色外侧在桌面上透明。按住圆边向外拖动可放大。', after: 2 }
       ],
       steps: [
         { title: '专注列表', text: '左侧“任务列表”可添加重点任务，点击“专注列表”查看或移除。专注任务保留原图标，罗盘的白色表盘默认变为蓝色。可在设置中调整专注任务标记颜色。标记仍受地图筛选限制。' },
+        { title: '战局自动专注与锁定', text: '在设置中开启后，下次进入战局会切换到圆形地图，恢复上次的大小和位置，并锁定鼠标。按 {lock} 解锁后可自行移动、缩放或切换模式。离局自动解锁并返回常规界面。每次进出各执行一次，快捷键不可用时不会自动锁定。' },
         { title: '进入定位模式', text: '点顶栏“定位模式”，或等待进入战局后自动切换。手动进入只改变界面，在游戏里截图后才能看到自己的位置。' },
         { title: '切换专注模式', text: '在定位模式按 {mapOnly}。再按一次恢复定位窗口。按 Esc 直接回到常规界面。' },
         { title: '移动地图或窗口', text: '解锁后，按住{pan}拖动地图内容，按住{move}拖动圆内区域可移动整个窗口。普通定位模式也用这两个按键。' },
@@ -153,13 +165,13 @@
       intro: '在战局外打开仓库或容器，确认工具的 PVP / PVE 模式。工具会按物品比较商人最高收购价和跳蚤市场近期低价，显示较高的一项。',
       gallery: [
         { image: 'tags', alt: '蓝色商人价、红色跳蚤价、灰色无报价及带约等号的参考价', caption: '默认颜色与示例金额 · 标签显示单件价格，堆叠数量不乘算。' },
-        { image: 'stash', alt: '仓库标价面板里的两种颜色预览和关闭标价快捷键', caption: '设置 → 仓库标价 · 颜色和快捷键分别保存。', after: 2 }
+        { image: 'stash', alt: '仓库标价面板里的两种颜色预览和关闭标价快捷键', caption: '设置 → 仓库标价 · 消失方式、颜色和快捷键分别保存。', after: 2 }
       ],
       steps: [
         { title: '对准仓库截图', text: '把鼠标移到空白处，避免提示框挡住物品。按游戏内截图键，保持仓库画面不动，等待标签贴到识别出的物品上。多格物品在右下方的可见格显示价格。' },
         { title: '读懂标签', text: '默认蓝底表示商人价更高，红底表示跳蚤价更高或两者相同。只有一方有报价时用该方颜色。灰底“无报价”表示识别到了物品但没有有效价格。≈ 表示枪械或预设参考价，不含自定义改装。' },
         { title: '修改底色', text: '打开“设置”中的“仓库标价”，分别点两种色块预览效果，点“保存颜色”。“恢复默认颜色”可还原蓝色和红色。' },
-        { title: '刷新或关闭', text: '滚动仓库或移动物品后重新截图。按 {stashPrice} 关闭全部价格标签，进入战局也会自动关闭。关闭按键可在同一面板中修改。' }
+        { title: '刷新或关闭', text: '滚动仓库或移动物品后重新截图。按 {stashPrice} 关闭全部价格标签，进入战局也会自动关闭。在设置 → 仓库标价选择按键关闭或定时自动消失，填写 1–600 秒并点“保存方式”。计时从标签出现开始，新结果重新计时，快捷键仍可提前关闭。' }
       ],
       tip: '文字被遮挡、图标相似时可能漏识别。价格使用缓存，过期后会在后台刷新。出售前请核对游戏内报价。'
     },
@@ -176,7 +188,7 @@
         { title: '核对名称和来源', text: '先看浮窗识别出的名称，再看商人或跳蚤市场报价。如果名称不对，移开遮挡后重新悬停截图。' },
         { title: '延长阅读时间', text: '在“设置”找到“价格浮窗显示时间”，按 0.1 秒调整并保存。结果或错误提示出现后才开始计时，查询过程不计时。' }
       ],
-      tip: '这个时间只影响单件浮窗。仓库整批标价要按 {stashPrice} 关闭。'
+      tip: '这个时间只影响单件浮窗。仓库整批标价的消失方式在“仓库标价”中单独设置。'
     },
     {
       id: 'helper', nav: '日志同步与悬浮窗', icon: 'refresh',
@@ -278,6 +290,7 @@
   function itemName(id) { return itemInfo(id).n; }
   function itemImage(id) { return itemInfo(id).i || ''; }
   function traderAvatar(id, cls = '') {
+    if (id === 'story') return `<span class="avatar story-avatar ${cls}">${icon('list')}</span>`;
     const name = traderName(id);
     return `<span class="avatar ${cls}" title="${esc(name)}"><span class="avatar-fallback">${esc((name || '?').slice(0, 1))}</span><img src="${esc(TRADER_IMG(id))}" alt="" loading="lazy" onerror="this.remove()"></span>`;
   }
@@ -325,6 +338,8 @@
       tracked: { pvp: {}, pve: {} },
       failed: { pvp: {}, pve: {} },
       deferred: { pvp: {}, pve: {} },
+      storyCurrent: { pvp: {}, pve: {} },
+      storySteps: { pvp: {}, pve: {} },
       priority: { pvp: {}, pve: {} },
       priorityColor: '#328bff',
       pack: { pvp: {}, pve: {} },
@@ -348,6 +363,10 @@
           Object.keys(srcMap).forEach(id => { if (srcMap[id] && tasks[id]) out[key][mode][id] = key === 'tracked' && srcMap[id] === 'planned' ? 'planned' : true; });
         }
       });
+      for (const chapter of story.chapters) for (const o of chapter.obj) {
+        if (src.storyCurrent?.[mode]?.[o.id] === true) out.storyCurrent[mode][o.id] = true;
+        if (src.storySteps?.[mode]?.[o.id] === true) out.storySteps[mode][o.id] = true;
+      }
       if (src.pack && src.pack[mode] && typeof src.pack[mode] === 'object') {
         const pm = src.pack[mode];
         Object.keys(pm).forEach(mk => {
@@ -377,7 +396,7 @@
   function exportableState(s = state) {
     return {
       mode: s.mode, tab: s.tab, maps: s.maps,
-      done: s.done, tracked: s.tracked, failed: s.failed, deferred: s.deferred, priority: s.priority, priorityColor: s.priorityColor, pack: s.pack, synced: s.synced
+      done: s.done, tracked: s.tracked, failed: s.failed, deferred: s.deferred, storyCurrent: s.storyCurrent, storySteps: s.storySteps, priority: s.priority, priorityColor: s.priorityColor, pack: s.pack, synced: s.synced
     };
   }
   function saveState() {
@@ -489,11 +508,13 @@
   function isDeferred(id) { return !!(state.deferred[currentMode()] && state.deferred[currentMode()][id]); }
 
   function objectiveApplies(o, mapKey) {
+    if (o?.chapter && state.storySteps[state.mode][o.id]) return false;
     if (!o || !o.raid) return false;
     if (mapKey === 'all') return true;
     return !o.maps || o.maps.length === 0 || o.maps.includes(mapKey);
   }
   function taskAppliesToMap(t, mapKey) {
+    if (t.story) return t.obj.some(o => objectiveApplies(o,mapKey));
     if (mapKey === 'all') {
       if (t.obj && t.obj.length) return t.obj.some(o => o.raid);
       return true;
@@ -655,7 +676,7 @@
   function taskHaystack(t) {
     const mode = state.mode;
     if (ui.searchCache[mode][t.id]) return ui.searchCache[mode][t.id];
-    const parts = [t.name, t.en, t.intro, ...(t.wobj || [])];
+    const parts = [t.name, t.en, t.story ? '主线任务 剧情章节' : '', t.intro, ...(t.wobj || [])];
     (t.cols || []).forEach(c => parts.push(itemName(c.id), ...(c.tags || [])));
     (t.keys || []).forEach(k => parts.push(itemName(k.id)));
     (t.use || []).forEach(u => parts.push(itemName(u.id), ...(u.tags || [])));
@@ -726,7 +747,7 @@
       }
       return matchesSearch(t, f.search);
     });
-    return sortTasks(arr);
+    return f.trader === 'story' && f.sort === 'smart' ? arr : sortTasks(arr);
   }
 
   /* ------------------------------------------------------------------------
@@ -734,6 +755,7 @@
      ------------------------------------------------------------------------ */
   function tagsHTML(t) {
     const tags = [];
+    if (t.story) return `<span class="tag amber">主线 · 已勾选 ${storyCount(t)} 项</span>`;
     if (t.core) tags.push('<span class="tag amber">核心任务</span>');
     if (t.kappa) tags.push('<span class="tag amber">Kappa</span>');
     if (t.dspt) tags.push('<span class="tag">DSPT</span>');
@@ -754,6 +776,7 @@
   }
   function isProvidedItem(t, id) { return (t.start || []).some(s => s.id === id); }
   function taskKeyIdsForMap(t, mapKey) {
+    if (t.story) return [...new Set(applicableObjectives(t,mapKey).filter(o=>!o.optional).flatMap(o=>o.keys || []))];
     if (mapKey === 'all') return keyIdsAll(t);
     const km = t.km || {};
     const hasMapInfo = Object.keys(km).some(k => (km[k] || []).length);
@@ -850,7 +873,7 @@
     const trader = traderName(t.tr);
     return `<article class="task-card task-card-minimal status-${st} ${actionable ? 'is-map-actionable' : ''}" data-task-card="${esc(t.id)}">
       <div class="task-card-body task-card-minimal-body">
-        <h3 class="task-title" role="button" tabindex="0" data-open-task="${esc(t.id)}" aria-label="${esc(t.name)} · ${esc(trader)}，查看任务详情">${esc(t.name)}</h3>
+        <h3 class="task-title" role="button" tabindex="0" data-open-task="${esc(t.id)}" aria-label="${esc(t.name)} · ${esc(trader)}，查看任务详情">${esc(t.name)}${t.story ? ` <small class="story-count">已勾选 ${storyCount(t)} 项</small>` : ''}</h3>
         ${st === 'done' ? '' : `<span class="search-hit-state">${st === 'ready' || st === 'locked' ? '未接取' : statusText(st)}</span>`}
         <label class="task-quick-done" title="${st === 'failed' ? '请先在任务详情中撤销失败标记' : isDone(t.id) ? '取消完成标记' : '标记为已完成'}">
           <input type="checkbox" data-done-toggle="${esc(t.id)}" ${isDone(t.id) ? 'checked' : ''} ${st === 'failed' ? 'disabled' : ''} aria-label="已完成：${esc(t.name)}">
@@ -874,6 +897,7 @@
     showToast(deferred ? '已移到暂不想做：' + t.name : '已取消暂不想做：' + t.name, { type: 'success', duration: 3300 });
   }
   function renderTaskList() {
+    refreshStoryCapture();
     const trader = ui.filters.trader;
     const searching = !!(trader || ui.filters.search.trim());
     $$('#trader-picker [data-quest-trader]').forEach(button => {
@@ -1104,7 +1128,7 @@
     if (t.fobj || !t.obj || !t.obj.length) {
       (t.wobj || []).forEach((txt, i) => objItems.push({ text: txt, optional: false }));
     } else {
-      applicableObjectives(t, mapKey).forEach(o => objItems.push({ text: o.t, n: o.n, optional: !!o.optional }));
+      applicableObjectives(t, mapKey).forEach(o => objItems.push({ text: (o.chapter && state.storyCurrent[state.mode][o.id] ? '【当前】' : '') + o.t, n: o.n, optional: !!o.optional }));
     }
     const locationGroups = multiLocationObjectiveGroups(t);
     const otherLocationGroups = mapKey !== 'all' && locationGroups.length
@@ -1124,8 +1148,8 @@
           </div>
           <div class="task-meta">
             <span class="trader-inline">${traderAvatar(t.tr)}${esc(traderName(t.tr))}</span>
-            <span class="meta-item">${icon('target')}等级 ${t.lv}+</span>
-            <span class="meta-item">${icon('shield')}LL${t.ll}</span>
+            ${t.story ? '' : `<span class="meta-item">${icon('target')}等级 ${t.lv}+</span>
+            <span class="meta-item">${icon('shield')}LL${t.ll}</span>`}
             <span class="meta-item">${icon('map')}${esc(mapLabelOf(t))}</span>
           </div>
         </div>
@@ -1454,6 +1478,7 @@
     return ({ 3600: '每 1 小时', 21600: '每 6 小时', 86400: '每 1 天', 259200: '每 3 天' })[value] || '每 1 小时';
   }
   function updateHelperUI() {
+    refreshStoryCapture();
     const closeSelect = $('[data-close-mode]');
     if (closeSelect && !closeSelect.disabled && document.activeElement !== closeSelect && ui.helper?.closeMode &&
         closeSelect.value !== ui.helper.closeMode) closeSelect.value = ui.helper.closeMode;
@@ -2124,7 +2149,7 @@
         const mode = ev.mode === 'pvp' || ev.mode === 'pve' ? ev.mode : null;
         if (!mode) return;
         const tasks = DATA.tasks[mode];
-        if (!tasks || !tasks[ev.task]) return;
+        if (!tasks || !tasks[ev.task] || tasks[ev.task].story) return;
         const id = ev.task;
         const eventStatus = ev.status === 'tracked' || ev.status === 'failed' ? ev.status : 'done';
         const doneMap = state.done[mode], trackedMap = state.tracked[mode], failedMap = state.failed[mode];
@@ -2264,7 +2289,98 @@
       <span class="req-state ${info.stateClass}">${esc(info.state)}</span>
     </div>`;
   }
+  function storyCaptureBar() {
+    const active=!!ui.helper?.screenshotActive, count=active ? ui.helper.screenshotCount : ui.helper?.storyBatchCount;
+    return `<button type="button" class="secondary-btn" data-story-capture="${active?'stop':'start'}">${active?'停止截图':'开始截图'}</button>
+      <span style="font-size:12px;color:var(--amber-bright)">${active?'主线截图中 · 暂停识价 · '+(count||0)+' 张':count?'本批 '+count+' 张 · 打开对应章节核对':'主线专用 · 截图期间暂停识价'}</span>`;
+  }
+  function refreshStoryCapture(){
+    const holder=$('#trader-picker');
+    if(holder && !$('#story-toolbar')) holder.insertAdjacentHTML('afterend','<div id="story-toolbar" data-story-bar style="margin:10px 0"></div>');
+    for (const bar of $$('[data-story-bar]')){
+      bar.hidden=bar.id==='story-toolbar' && ui.filters.trader!=='story' && !ui.helper?.screenshotActive;
+      const html=storyCaptureBar();
+      if(bar.dataset.last!==html){bar.innerHTML=html;bar.dataset.last=html;}
+    }
+    const choice=$('[data-story-batch]');
+    if(choice){
+      const n=ui.helper?.storyBatchCount||0;
+      choice.hidden=!n;
+      if(choice.options.length!==n+1) choice.innerHTML='<option value="">选择本批截图识别</option>'+Array.from({length:n},(_,i)=>`<option value="${i}">第 ${i+1} 张</option>`).join('');
+    }
+  }
+  async function stopStoryCapture(){
+    try {
+      const data=await (await fetch('/api/screenshot/stop',{method:'POST',body:'story'})).json();
+      if(!data.ok) throw Error(data.error);
+      Object.assign(ui.helper,{screenshotActive:false,storyBatchCount:data.count});
+      refreshStoryCapture();
+      showToast(data.count?'已恢复识价。请在对应主线章节选择本批截图核对。':'已恢复识价，未找到新的主线截图。');
+    } catch(e){showToast(e.message,{type:'danger'});}
+  }
+  async function readStoryShot(input,batch=null) {
+    const file = input?.files?.[0], chapter = currentTasks()[ui.drawerId], mode = state.mode;
+    const panel = $('[data-story-review]');
+    if (!panel || !chapter?.story || (input && !file)) return;
+    if (input) input.value = '';
+    const norm = s => s.normalize('NFKC').toLowerCase().replace(/[^a-z0-9一-龥]/g,'');
+    panel.textContent = '正在本机识别截图…';
+    const controls = $$('.story-checks input,.story-checks button');
+    controls.forEach(el=>el.disabled=true);
+    try {
+      if (file && file.size > 24*1024*1024) throw Error('截图超过 24 MB，请选择较小的原图。');
+      const data = await (await fetch('/api/story-ocr',{method:'POST',body:file || (batch===null?'':'batch:'+batch)})).json();
+      if (!panel.isConnected) return;
+      if (!data.ok) throw Error(data.error || '无法读取截图');
+      const lines = data.lines.map(l=>({...l,key:norm(l.text)}));
+      const header = lines.filter(l=>l.y<data.height*.24);
+      if (!header.some(l=>l.key.includes(norm(chapter.name)) || l.key===norm(chapter.en || chapter.name)))
+        throw Error('截图标题与当前主线不匹配，请打开对应章节，使用包含标题的完整截图。');
+      const detected = lines.find(l=>l.y>data.height*.87 && /pve$|pvp$/.test(l.key))?.key.slice(-3);
+      if (detected && detected!==mode) throw Error('截图属于 '+detected.toUpperCase()+'，请先切换游戏模式。');
+      const active = header.some(l=>['激活','active'].includes(l.key));
+      const matches = new Map();
+      for (const line of lines) {
+        if (line.y<data.height*.25 || line.x>data.width*.65) continue;
+        const candidates = chapter.obj.filter(o=>norm(o.t).length>=4 && line.key.includes(norm(o.t)));
+        if (candidates.length===1) matches.set(candidates[0],line);
+      }
+      if (!matches.size) throw Error('没有匹配到明确的目标。请展开目标后截图，或手动勾选。');
+      panel.innerHTML = `<strong>${esc(chapter.name)} · ${mode.toUpperCase()}${active?' · 已激活':''}</strong>
+        <p>勾选已完成的目标。未勾选项会记作当前目标，未显示的步骤保持原记录。</p>
+        ${[...matches].map(([o,l])=>`<label class="story-step"><input type="checkbox" data-review-step="${o.id}" ${state.storySteps[mode][o.id] || l.box==='marked' ? 'checked' : ''}><span>${esc(o.t)}<small>${l.box==='empty'?'空框 · 未完成':l.box==='marked'?'检测到标记 · 请核对':'状态不确定 · 请核对'}</small></span></label>`).join('')}
+        ${!isAccepted(chapter.id) && !isDone(chapter.id) && statusOf(chapter.id)!=='failed' ? `<label class="story-step"><input data-review-track type="checkbox" ${active?'checked':''}>接取并追踪此章节</label>`:''}
+        <button class="secondary-btn" type="button">确认保存</button>`;
+      panel.querySelector('button').onclick = () => {
+        if (state.mode!==mode || ui.drawerId!==chapter.id) return;
+        for (const box of panel.querySelectorAll('[data-review-step]')) {
+          const id=box.dataset.reviewStep;
+          if (box.checked) { state.storySteps[mode][id]=true; delete state.storyCurrent[mode][id]; }
+          else { delete state.storySteps[mode][id]; state.storyCurrent[mode][id]=true; }
+        }
+        if (panel.querySelector('[data-review-track]')?.checked) state.tracked[mode][chapter.id]=true;
+        afterMutation();
+        showToast('已保存当前章节的截图进度',{type:'success'});
+      };
+    } catch (error) { panel.textContent = error.message || '识别失败，请手动勾选。'; }
+    finally { controls.forEach(el=>el.disabled=false); }
+  }
+
+
+  function storyCount(t) { return t.obj.filter(o => state.storySteps[state.mode][o.id]).length; }
+  function storyDetails(t) {
+    return `<section class="drawer-section story-checks">
+      <h3 class="drawer-section-title">${icon('list')}主线进度 · 已勾选 ${storyCount(t)} 项</h3>
+      <p>日志无法可靠同步主线步骤。按游戏进度勾选，分支只选自己的路线。章节完成后再点“标记完成”。</p>
+      <div data-story-bar>${storyCaptureBar()}</div>
+      <select aria-label="选择本批截图识别" data-story-batch hidden style="width:auto"></select>
+      <button class="secondary-btn" type="button" data-latest-story>${icon('camera')}识别最新截图</button> <label class="secondary-btn story-upload">选择截图<input type="file" accept="image/png,image/jpeg,image/webp" data-story-file hidden></label>
+      <div data-story-review role="status"></div>
+      ${t.obj.map((o,i) => `<label class="story-step"><input type="checkbox" data-story-step="${o.id}" ${state.storySteps[state.mode][o.id] ? 'checked' : ''}><span>${i+1}. ${state.storyCurrent[state.mode][o.id]?'【当前】':''}${o.optional ? '【分支】' : ''}${esc(o.t)}${o.maps.length ? `<small>${esc(o.maps.map(mapName).join(' / '))}</small>` : ''}</span></label>`).join('')}
+    </section>`;
+  }
   function renderDrawer() {
+    queueMicrotask(refreshStoryCapture);
     const root = $('#drawer-root');
     if (!root) return;
     if (!ui.drawerId) {
@@ -2398,8 +2514,8 @@
               ${t.en ? `<div class="drawer-title-en">${esc(t.en)}</div>` : ''}
               <div class="drawer-meta">
                 <span class="trader-inline">${esc(traderName(t.tr))}</span>
-                <span class="meta-item">${icon('target')}等级 ${t.lv}+</span>
-                <span class="meta-item">${icon('shield')}LL${t.ll}</span>
+                ${t.story ? '' : `<span class="meta-item">${icon('target')}等级 ${t.lv}+</span>
+                <span class="meta-item">${icon('shield')}LL${t.ll}</span>`}
                 <span class="meta-item">${icon('map')}${esc(mapLabelOf(t))}</span>
                 ${t.upd ? `<span class="meta-item">${icon('clock')}更新于 ${esc(t.upd)}</span>` : ''}
               </div>
@@ -2413,6 +2529,7 @@
           </div>
         </header>
         <div class="drawer-scroll" id="drawer-scroll">
+          ${t.story ? storyDetails(t) : `
           <div class="gate-card ${st}">
             <div class="gate-icon">${icon(gateIcon)}</div>
             <div class="gate-copy">
@@ -2455,6 +2572,7 @@
 
           ${t.img ? `<details class="more-box" style="margin-bottom:18px"><summary>${icon('map')}Wiki 攻略图 / 配图${icon('chevron', 'chevron')}</summary><div class="more-box-inner"><img class="guide-image" src="${esc(t.img)}" alt="${esc(t.name)} 的 Wiki 配图" loading="lazy" onerror="this.remove()"></div></details>` : ''}
 
+          `}
           <div class="wiki-panel">
             ${icon('external')}
             <div class="wiki-panel-copy"><strong>查看完整 Wiki 攻略</strong><span>包含地图点位、任务攻略图与玩家评论，详情以 Wiki 原页为准。</span></div>
@@ -2800,8 +2918,17 @@
       </label>`;
     };
     return `<details class="hotkey-settings" data-stash-settings>
-      <summary>${icon('clock')}<span>仓库标价</span><span class="hotkey-edit-hint">标签底色与关闭快捷键</span></summary>
+      <summary>${icon('clock')}<span>仓库标价</span><span class="hotkey-edit-hint">消失方式、底色与快捷键</span></summary>
       <div class="hotkey-settings-body">
+        <div class="hotkey-binding">
+          <div class="hotkey-binding-name">价格标签消失方式</div>
+          <div class="hotkey-key-row" style="flex-wrap:wrap">
+            <select aria-label="消失方式" data-stash-timed style="width:auto"><option value="0">按键关闭</option><option value="1" ${ui.helper?.stashTimed?'selected':''}>定时自动消失</option></select>
+            <label style="font-size:12px"><input aria-label="显示秒数" type="number" min="1" max="600" step="1" required style="width:72px" data-stash-seconds value="${Number(ui.helper?.stashSeconds)||10}" ${ui.helper?.stashTimed?'':'disabled'}> 秒</label>
+            <button class="secondary-btn" type="button" data-stash-time-save>保存方式</button>
+          </div>
+          <p class="hotkey-desc">可设 1–600 秒。新标签显示时重新计时，期间也可按快捷键提前关闭。</p>
+        </div>
         <div class="hotkey-binding">
           <div class="hotkey-binding-name">价格标签底色</div>
           <p class="hotkey-desc">点击色块预览。只有一方报价时使用该方颜色，同价时用跳蚤色，无报价时用灰色。</p>
@@ -3144,6 +3271,10 @@
         </div>
           <div class="modal-body">
             ${renderRecoverySetting()}
+            <label class="recovery-setting raid-auto-setting">
+              <span><strong>战局自动专注与锁定</strong><small>下次进局恢复上次的圆形地图位置和大小并锁定鼠标。离局解锁并返回常规界面。每次只切换一次，局内可用 ${esc(helperHotkeyText())} 解锁。关闭后沿用原定位模式。</small></span>
+              <input type="checkbox" role="switch" data-raid-auto ${ui.helper?.raidAuto ? 'checked' : ''} ${helperAvailable() ? '' : 'disabled'}><i class="recovery-switch"></i>
+            </label>
             ${renderCloseSetting()}
             ${hotkeySettingsHtml}
             ${renderMouseSettings()}
@@ -3241,6 +3372,8 @@
     state.tracked[state.mode] = {};
     state.failed[state.mode] = {};
     state.deferred[state.mode] = {};
+    state.storyCurrent[state.mode] = {};
+    state.storySteps[state.mode] = {};
     state.priority[state.mode] = {};
     state.pack[state.mode] = {};
     saveState(); recompute(); closeModal(); renderAll();
@@ -3474,6 +3607,8 @@
     const selectedCategories = Array.isArray(mv.categories) ? mv.categories : [];
     const currentTaskIds = ui.mapCurrentTasksOnly ? mapTrackedTaskIdSet(map) : null;
     const markers = floorMarkers.filter(m => {
+      if (storyLinks(m).length && storyLinks(m).every(([id])=>isDeferred(id))) return false;
+      if (currentTaskIds && storyLinks(m).length && !activeStoryLinks(m).length) return false;
       if (m.tid && isDeferred(m.tid)) return false;
       const topCategory = mapTopCategory(m.c);
       if (!selectedCategories.includes(mapMarkerFilterId(m))) return false;
@@ -3487,6 +3622,7 @@
   function mapTrackedTaskIdSet(map) {
     const ids = new Set();
     if (!map) return ids;
+    map.markers.forEach(m => activeStoryLinks(m).forEach(([id]) => ids.add(id)));
     map.markers.forEach(m => { if (m.tid && mapTopCategory(m.c) === '任务相关' && isAccepted(m.tid)) ids.add(String(m.tid)); });
     return ids;
   }
@@ -3719,8 +3855,12 @@
     list.hidden = !open;
     if (open) renderMapLabelList();
   }
+  function storyLinks(m) { return story.points[m.id] || []; }
+  function activeStoryLinks(m) {
+    return storyLinks(m).filter(([id,step]) => isAccepted(id) && !state.storySteps[state.mode][step]);
+  }
   function crossFloorMarker(m) {
-    return !!m.tid || ['出生点', '撤离点'].includes(mapTopCategory(m.c));
+    return !!m.tid || activeStoryLinks(m).length > 0 || ['出生点', '撤离点'].includes(mapTopCategory(m.c));
   }
   function mapFloorHints(map, floorKey) {
     const indexByFloor = new Map(map.floors.map((f, i) => [String(f.key), i]));
@@ -3777,7 +3917,7 @@
   function mapMarkerHtml(m, selected, mv, floorHints, currentFloorKey) {
     const ty = m.ty || 'point';
     const source = m.ic && EFT_MAPS.icons ? EFT_MAPS.icons[m.ic] : '';
-    const highlighted = isPriority(m.tid);
+    const highlighted = isPriority(m.tid) || activeStoryLinks(m).some(([id]) => isPriority(id));
     const markerImage = highlighted && source ? priorityIcon(m.ic, source) : source;
     const currentFloor = String(m.f) === String(currentFloorKey);
     const isExit = mapTopCategory(m.c) === '撤离点';
@@ -4299,10 +4439,20 @@
       return;
     }
     ui.liveMapHandledSeq = seq;
-    const statusRaidId = typeof live.raidId === 'string' ? live.raidId : '';
+    const statusRaidId = live.activeRaid || live.raidId || '';
     if (statusRaidId) ui.liveRaidId = statusRaidId;
     const raidId = statusRaidId || ui.liveRaidId || '';
     const raidFocusSuppressed = !!raidId && ui.autoFocusSuppressedRaidId === raidId;
+    // A screenshot may arrive before the first poll. Consume the entry only once.
+    if (live.autoFocus && raidId && !raidFocusSuppressed && ui.autoFocusedRaidId !== raidId) {
+      const entry = {mapId:live.activeMap || live.mapId};
+      if (enterRaidFocusFromStart(entry)) {
+        ui.autoFocusedRaidId = raidId;
+        toggleRaidMapOnly(true);
+        if (!ui.helper.hotkeyOk) showToast('解锁快捷键不可用，本局未自动锁定。',{type:'danger'});
+        if (!live.hasFix) return;
+      }
+    }
     if (!live.hasFix) {
       if (live.reason === 'raid-started' && live.mapId) {
         // Auto-focus once per raid entry. A manual mode choice for this raid
@@ -4321,13 +4471,14 @@
         clearRaidAutoFocusSuppression();
         if (ui.raidFocus) exitRaidFocus();
         if (wasFocus) showToast('战局已结束，已恢复完整界面', { type: 'success', duration: 3600 });
-      } else if (live.reason === 'no-coordinates') {
+      } else if (live.reason === 'no-coordinates' && !live.activeRaid) {
         if (ui.raidFocus) exitRaidFocus();
       } else if (live.reason === 'no-map') {
         showToast(live.error || '已读取截图坐标，但没能识别当前地图。', { type: 'danger', duration: 7200 });
       }
       return;
     }
+    if (raidFocusSuppressed && !ui.raidFocus) return;
     const located = locateLiveMapFix(live);
     if (located.error) {
       clearPlayerFix();
@@ -4715,6 +4866,28 @@
       if (mapZoomBtn) { zoomMapByButton(mapZoomBtn.dataset.mapZoom); return; }
       if (e.target.closest('[data-map-fit]')) { fitMapToViewport(); return; }
       if (e.target.closest('[data-map-locate-self]')) { focusMapOnPlayer(); return; }
+      if (e.target.closest('[data-stash-time-save]')) {
+        const sel=$('[data-stash-timed]'), input=$('[data-stash-seconds]'), btn=$('[data-stash-time-save]');
+        if (!input.reportValidity()) return;
+        const timed=sel.value==='1', seconds=timed?Number(input.value):(ui.helper?.stashSeconds||10);
+        btn.disabled=sel.disabled=input.disabled=true;
+        fetch('/api/stash-time',{method:'POST',body:sel.value+','+seconds}).then(r=>r.json()).then(data=>{
+          if(!data.ok) throw Error();
+          Object.assign(ui.helper,{stashTimed:timed,stashSeconds:seconds});
+          input.value=seconds;
+          showToast(timed?'仓库标价将在 '+seconds+' 秒后消失':'仓库标价已设为按键关闭');
+        }).catch(()=>showToast('保存失败，请检查助手连接。',{type:'danger'})).finally(()=>{
+          btn.disabled=sel.disabled=false;input.disabled=!timed;
+        });
+        return;
+      }
+      const capture=e.target.closest('[data-story-capture]');
+      if (capture) {
+        capture.disabled=true;
+        (capture.dataset.storyCapture==='start'?helperStartScreenshots():stopStoryCapture()).finally(()=>{capture.disabled=false;refreshStoryCapture();});
+        return;
+      }
+      if (e.target.closest('[data-latest-story]')) { readStoryShot(null); return; }
       if (e.target.closest('[data-reset-priority]')) {
         const input = $('#priority-color');
         input.value = defaultState().priorityColor;
@@ -4760,6 +4933,11 @@
       const mapMarkerEl = e.target.closest('[data-map-marker]');
       if (mapMarkerEl) {
         const marker = findWikiMapMarker(mapMarkerEl.dataset.mapMarker);
+        if (marker && storyLinks(marker).length) {
+          const [chapter,step] = activeStoryLinks(marker)[0] || storyLinks(marker)[0];
+          openWikiInBrowser(currentTasks()[chapter].wiki+'#obj-'+step);
+          return;
+        }
         if (marker && marker.tid) { openWikiMapMarkerTask(marker); return; }
         if (!ui.raidFocus) selectWikiMapMarker(mapMarkerEl.dataset.mapMarker);
         return;
@@ -4879,6 +5057,29 @@
     });
 
     document.addEventListener('change', e => {
+      if (e.target.matches('[data-story-step]')) {
+        const id = e.target.dataset.storyStep, done = state.storySteps[state.mode];
+        if (e.target.checked) done[id] = true; else delete done[id];
+        delete state.storyCurrent[state.mode][id];
+        afterMutation(); return;
+      }
+      if (e.target.matches('[data-story-batch]') && e.target.value!=='') {
+        readStoryShot(null,e.target.value);e.target.value='';return;
+      }
+      if (e.target.matches('[data-story-file]')) { readStoryShot(e.target); return; }
+      if (e.target.matches('[data-stash-timed]')) {
+        $('[data-stash-seconds]').disabled=e.target.value==='0';
+        return;
+      }
+      if (e.target.matches('[data-raid-auto]')) {
+        const input = e.target, on = input.checked;
+        input.disabled = true;
+        fetch('/api/raid-auto', {method:'POST',body:on?'1':'0'}).then(r=>r.json()).then(data=>{
+          if (!data.ok) throw Error();
+          ui.helper.raidAuto = on;
+        }).catch(()=>{ input.checked = !on; showToast('战局自动专注设置保存失败',{type:'danger'}); }).finally(()=>{input.disabled=false;});
+        return;
+      }
       if (e.target.matches('[data-close-mode]')) { saveCloseSetting(e.target); return; }
       if (e.target.matches('[data-recovery-toggle]')) { saveRecoverySetting(e.target); return; }
       if (e.target.matches('[data-map-button]')) { checkMouseForm(e.target.closest('[data-map-mouse]')); return; }

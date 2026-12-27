@@ -1780,3 +1780,14 @@ body.raid-sidebar-collapsed .raid-task-sidebar { overflow-y:auto; scrollbar-widt
 .raid-task-expand.priority-expand { border-top:1px solid var(--line-soft); }
 .raid-task-expand.priority-expand span { color:color-mix(in srgb,var(--priority) 62%,white); }
 .map-marker.is-priority { z-index:5; }
+
+.story-avatar { display:inline-grid; place-items:center; background:#332917; color:var(--amber-bright); }
+.story-avatar .ic { width:65%; height:65%; }
+.story-count { font-size:11px; font-weight:400; color:var(--amber-bright); }
+.story-checks p { color:#aeb7b4; font-size:12px; line-height:1.6; margin:6px 0 12px; }
+.story-checks .secondary-btn { cursor:pointer; margin:2px 4px 8px 0; }
+.story-step { display:flex; gap:9px; align-items:flex-start; padding:10px 4px; font-size:13px; line-height:1.55; cursor:pointer; border-bottom:1px solid var(--line); }
+.story-step input { margin:3px 0 0; flex:none; accent-color:var(--amber); width:15px; height:15px; }
+.story-step small { display:block; font-size:11px; color:var(--amber-bright); }
+.story-step:has(input:checked) span { color:#9cbb80; }
+[data-story-review]:not(:empty) { background:#192228; border:1px solid #435565; padding:12px; border-radius:8px; margin:6px 0; font-size:13px; }

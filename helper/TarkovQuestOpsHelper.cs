@@ -172,6 +172,10 @@ namespace TarkovQuestOpsHelper
         public int MapOnlyHotkeyKey = HotkeyWindow.DefaultMapOnlyKey;
         public uint StashHotkeyModifiers = HotkeyWindow.MOD_CONTROL | HotkeyWindow.MOD_ALT;
         public int StashHotkeyKey = 0x50;
+        public bool StashTimed;
+        public int StashSeconds = 10;
+        public bool RaidAuto;
+        public string CircleBounds = "";
         public string CloseMode = "ask";
         public static bool ValidCloseMode(string mode) { return mode == "ask" || mode == "tray" || mode == "exit"; }
         public bool RecoveryEnabled = true;
@@ -267,6 +271,10 @@ namespace TarkovQuestOpsHelper
                         int parsedKey;
                         if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedKey)) cfg.HotkeyKey = parsedKey;
                     }
+                    else if (key == "stashtimed") cfg.StashTimed = val=="1";
+                    else if (key == "stashseconds") { int n; if(int.TryParse(val,out n) && n>=1 && n<=600) cfg.StashSeconds=n; }
+                    else if (key == "raidauto") cfg.RaidAuto = val == "1";
+                    else if (key == "circlebounds") cfg.CircleBounds = val;
                     else if (key == "closemode" && HelperConfig.ValidCloseMode(val)) cfg.CloseMode = val;
                     else if (key == "recoveryenabled") cfg.RecoveryEnabled = val != "0";
                     else if (key == "mapmousebuttons" && HelperConfig.ValidMapButtons(val)) cfg.MapMouseButtons = val;
@@ -387,6 +395,10 @@ namespace TarkovQuestOpsHelper
                 sb.AppendLine("hotkeyKey=" + cfg.HotkeyKey.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("stashHotkeyModifiers=" + cfg.StashHotkeyModifiers);
                 sb.AppendLine("stashHotkeyKey=" + cfg.StashHotkeyKey);
+                sb.AppendLine("stashTimed="+(cfg.StashTimed?"1":"0"));
+                sb.AppendLine("stashSeconds="+cfg.StashSeconds);
+                sb.AppendLine("raidAuto=" + (cfg.RaidAuto ? "1" : "0"));
+                sb.AppendLine("circleBounds=" + cfg.CircleBounds);
                 sb.AppendLine("closeMode=" + cfg.CloseMode);
                 sb.AppendLine("recoveryEnabled=" + (cfg.RecoveryEnabled ? "1" : "0"));
                 sb.AppendLine("mapMouseButtons=" + cfg.MapMouseButtons);
@@ -1346,6 +1358,8 @@ namespace TarkovQuestOpsHelper
         private readonly object _liveMapSync = new object();
         private readonly string _liveMapSession = Guid.NewGuid().ToString("N");
         private long _liveMapSeq;
+        private string _activeRaid = "", _activeMap = "";
+        private bool _autoEntry;
         private LiveMapSnapshot _liveMapSnapshot = new LiveMapSnapshot();
         private string _raidEndLogFile = "";
         private long _raidEndLogOffset;
@@ -1931,6 +1945,49 @@ namespace TarkovQuestOpsHelper
         private CloseChoice _choiceDialog;
         public bool TrayAvailable { get { return _tray != null && _tray.Available; } }
         public string CloseMode { get { return _config.CloseMode; } }
+        public bool StashTimed { get { return _config.StashTimed; } }
+        public int StashSeconds { get { return _config.StashSeconds; } }
+        private System.Windows.Forms.Timer _stashTimer;
+        private void StopStashTimer()
+        {
+            var old = _stashTimer;
+            _stashTimer = null;
+            if (old != null) { old.Stop(); old.Dispose(); }
+        }
+        private void RestartStashTimer()
+        {
+            StopStashTimer();
+            if (!StashTimed || !StashPriceActive) return;
+            var timer = new System.Windows.Forms.Timer { Interval = StashSeconds * 1000 };
+            _stashTimer = timer;
+            timer.Tick += delegate {
+                if (_stashTimer == timer) CloseStashOverlayForm("timeout");
+            };
+            timer.Start();
+        }
+        public bool SaveStashTime(bool timed,int seconds)
+        {
+            if(seconds<1 || seconds>600) return false;
+            if(_ui.InvokeRequired) return (bool)_ui.Invoke(new Func<bool,int,bool>(SaveStashTime),timed,seconds);
+            bool oldMode=StashTimed;
+            int oldSeconds=StashSeconds;
+            _config.StashTimed=timed;
+            _config.StashSeconds=seconds;
+            if(ConfigStore.Save(_config)) { RestartStashTimer(); return true; }
+            _config.StashTimed=oldMode;
+            _config.StashSeconds=oldSeconds;
+            return false;
+        }
+        public bool RaidAuto { get { return _config.RaidAuto; } }
+        public bool SaveRaidAuto(bool enabled)
+        {
+            if (_ui.InvokeRequired) return (bool)_ui.Invoke(new Func<bool,bool>(SaveRaidAuto),enabled);
+            bool old = _config.RaidAuto;
+            _config.RaidAuto = enabled;
+            if (ConfigStore.Save(_config)) return true;
+            _config.RaidAuto = old;
+            return false;
+        }
         public bool SaveCloseMode(string mode)
         {
             if (!HelperConfig.ValidCloseMode(mode)) return false;
@@ -2418,9 +2475,31 @@ namespace TarkovQuestOpsHelper
             return true;
         }
 
+        private void RememberCircle(IntPtr hwnd)
+        {
+            RECT r;
+            if (!_pureMapMode || !_focusOpacityActive || hwnd == IntPtr.Zero || IsIconic(hwnd)
+                || !ReadLogicalBounds(hwnd, out r) || r.Right-r.Left < 120 || r.Bottom-r.Top < 100) return;
+            string rect = string.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},{4}",r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top,IsZoomed(hwnd)?1:0);
+            if (_config.CircleBounds == rect) return;
+            _config.CircleBounds = rect;
+            ConfigStore.Save(_config);
+        }
+        private void RestoreCircle()
+        {
+            string[] fields = _config.CircleBounds.Split(',');
+            int x,y,w,h;
+            if (fields.Length != 5 || !int.TryParse(fields[0],out x) || !int.TryParse(fields[1],out y)
+                || !int.TryParse(fields[2],out w) || !int.TryParse(fields[3],out h)
+                || w<120 || h<100 || w>32768 || h>32768) return;
+            _compactWindowX=x; _compactWindowY=y; _compactWindowWidth=w; _compactWindowHeight=h;
+            _compactWindowMaximized=fields[4]=="1"; _compactGeometryInitialized=true;
+        }
+
         private void CaptureWindowGeometry(IntPtr hwnd)
         {
             if (_geometryApplying || hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return;
+            RememberCircle(hwnd);
             bool zoomed = IsZoomed(hwnd);
             bool changed = false;
             if (_compactWindow)
@@ -2623,6 +2702,7 @@ namespace TarkovQuestOpsHelper
         {
             lock (_sync)
             {
+                if (!active) RememberCircle(_targetHwnd);
                 _pureMapMode = active;
                 IntPtr hwnd = _targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd) ? _targetHwnd : FindOverlayWindow();
                 if (hwnd != IntPtr.Zero)
@@ -2662,6 +2742,7 @@ namespace TarkovQuestOpsHelper
         {
             lock (_sync)
             {
+                if (!active) RememberCircle(_targetHwnd);
                 _focusOpacityActive = active;
                 if (!active) _pureMapMode = false;
                 if (active && titlebarHeightPx > 0) _positioningClipTop = Math.Max(1, Math.Min(120, titlebarHeightPx));
@@ -2925,6 +3006,7 @@ namespace TarkovQuestOpsHelper
                     _compactGeometryInitialized = true;
                     SaveGeometryConfig();
                 }
+                if (_autoEntry) RestoreCircle();
                 _compactWindow = true;
                 ApplyWindowGeometry(hwnd, true);
                 StartCompactWatch();
@@ -2937,6 +3019,7 @@ namespace TarkovQuestOpsHelper
                 lock (_sync)
                 {
                     _focusOpacityActive = false;
+                    _pureMapMode = false;
                     ApplyPositioningWindowChrome(hwnd, false);
                 }
                 StopCompactWatch();
@@ -3031,6 +3114,33 @@ namespace TarkovQuestOpsHelper
                 || string.Equals(ext, ".jpg", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(ext, ".jpeg", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(ext, ".bmp", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private List<string> _storyBatch = new List<string>();
+        private readonly HashSet<string> _storyExcluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public int StoryBatchCount { get { lock (_shotSync) return _storyBatch.Count; } }
+        public byte[] ReadStoryImage(int index)
+        {
+            string path;
+            lock (_shotSync) {
+                if(index<0 || index>=_storyBatch.Count) return null;
+                path=_storyBatch[index];
+            }
+            try { if(new FileInfo(path).Length<=24*1024*1024) return File.ReadAllBytes(path); }
+            catch(IOException) {} catch(UnauthorizedAccessException) {}
+            return null;
+        }
+        public byte[] LatestStoryImage()
+        {
+            try
+            {
+                string path;
+                lock (_shotSync) path = ListScreenshotPathsLocked().LastOrDefault(p => ScreenshotPositionInfo.TryParse(p)==null);
+                if (path != null && new FileInfo(path).Length <= 24*1024*1024) return File.ReadAllBytes(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
         }
 
         private List<string> ListScreenshotPathsLocked()
@@ -3270,6 +3380,7 @@ namespace TarkovQuestOpsHelper
                     return false;
                 }
                 _shotBaseline = new HashSet<string>(ListScreenshotPathsLocked(), StringComparer.OrdinalIgnoreCase);
+                _storyBatch.Clear();
                 _shotActive = true;
                 _shotStartedAt = DateTime.Now;
                 error = null;
@@ -3287,6 +3398,8 @@ namespace TarkovQuestOpsHelper
                     error = "当前没有在监听截图，请先点“开始截图”。";
                     return false;
                 }
+                _storyBatch = GetNewScreenshotPathsLocked().Where(p => ScreenshotPositionInfo.TryParse(p)==null).ToList();
+                _storyExcluded.UnionWith(_storyBatch);
                 _shotActive = false;
                 error = null;
                 HelperLog.Write("Screenshot capture stopped, new=" + GetNewScreenshotPathsLocked().Count);
@@ -3430,13 +3543,21 @@ namespace TarkovQuestOpsHelper
             if (string.IsNullOrEmpty(mapId)) return;
             lock (_liveMapSync)
             {
-                LiveMapSnapshot current = _liveMapSnapshot;
-                if (current != null && !current.hasFix && current.reason == "raid-started" && current.mapId == mapId) return;
+                if (_activeMap == mapId && _activeRaid.Length > 0) return;
+                string logsRoot = _watcher != null ? _watcher.LogsPath : "";
+                _activeRaid = CurrentRaidId(logsRoot, mapId);
+                if (_activeRaid.Length == 0) _activeRaid = Guid.NewGuid().ToString("N");
+                _activeMap = mapId;
+                _autoEntry = RaidAuto && source != "startup";
+                SetLiveMapSnapshot(new LiveMapSnapshot { hasFix=false, reason="raid-started", mapId=mapId, raidId=_activeRaid });
             }
-            string logsRoot = _watcher != null ? _watcher.LogsPath : "";
-            SetLiveMapSnapshot(new LiveMapSnapshot { hasFix = false, reason = "raid-started", mapId = mapId, raidId = CurrentRaidId(logsRoot, mapId) });
             HelperLog.Write("Live raid started, map=" + mapId + ", source=" + source);
             SetCompactWindowForRaid(true, "raid-start");
+            if (_autoEntry && _hotkeyOk && !Locked && IsBoard(_targetHwnd) && !IsIconic(_targetHwnd))
+            {
+                string error;
+                if (!LockOverlay(out error)) HelperLog.Write("Raid lock skipped: "+error);
+            }
         }
 
         private string CurrentRaidId(string logsRoot, string mapId)
@@ -3453,14 +3574,15 @@ namespace TarkovQuestOpsHelper
 
         private void MarkRaidEndedFromLog(string source)
         {
-            bool active;
+            bool release;
             lock (_liveMapSync)
             {
-                LiveMapSnapshot current = _liveMapSnapshot;
-                active = current != null && (current.hasFix || current.reason == "raid-started");
+                if (_activeRaid.Length == 0 && !_liveMapSnapshot.hasFix) return;
+                release = RaidAuto || _autoEntry;
+                _activeRaid = ""; _activeMap = ""; _autoEntry = false;
+                SetLiveMapSnapshot(new LiveMapSnapshot { hasFix = false, reason = "raid-ended" });
             }
-            if (!active) return;
-            SetLiveMapSnapshot(new LiveMapSnapshot { hasFix = false, reason = "raid-ended" });
+            if (release && Locked) { string ignored; UnlockOverlay(out ignored); }
             HelperLog.Write("Live raid ended, source=" + source);
             SetCompactWindowForRaid(false, "raid-end");
         }
@@ -3496,6 +3618,13 @@ namespace TarkovQuestOpsHelper
                 DateTime tb = File.GetLastWriteTimeUtc(b);
                 return tb.CompareTo(ta);
             });
+            lock (_shotSync)
+            {
+                // Stop may arrive before this tick. Keep the stopped batch excluded too.
+                added.RemoveAll(p => (_shotActive && !_shotBaseline.Contains(p)) || _storyExcluded.Contains(p));
+                _storyExcluded.IntersectWith(present);
+            }
+            if (added.Count == 0) return;
             string replayFile = _liveReplayFile;
             _liveReplayFile = "";
             foreach (string candidateFile in added)
@@ -3782,7 +3911,7 @@ namespace TarkovQuestOpsHelper
         private void CloseStashOverlayForm(string reason)
         {
             StashPriceOverlayForm overlay = _stashOverlay;
-            _stashOverlay = null;
+            StopStashTimer(); _stashOverlay = null;
             if (overlay != null)
             {
                 try { overlay.Close(); } catch { }
@@ -3931,7 +4060,7 @@ namespace TarkovQuestOpsHelper
                         _stashOverlay.FormClosed += delegate(object sender, FormClosedEventArgs args)
                         {
                             if (!ReferenceEquals(_stashOverlay, sender)) return;
-                            _stashOverlay = null;
+                            StopStashTimer(); _stashOverlay = null;
                         };
                     }
                     _stashOverlay.SetColors(StashTraderColor, StashFleaColor);
@@ -3942,6 +4071,7 @@ namespace TarkovQuestOpsHelper
                         _stashOverlay.SetLabels(labels);
                     }
                     _stashOverlay.TopMost = true;
+                    RestartStashTimer();
                     HelperLog.Write("Stash price overlay shown, labels=" + labels.Count);
                 });
             }
@@ -3954,6 +4084,9 @@ namespace TarkovQuestOpsHelper
             {
                 LiveMapSnapshot snap = _liveMapSnapshot ?? new LiveMapSnapshot();
                 Dictionary<string, object> d = new Dictionary<string, object>();
+                d["activeRaid"] = _activeRaid;
+                d["activeMap"] = _activeMap;
+                d["autoFocus"] = _autoEntry;
                 d["session"] = _liveMapSession;
                 d["sequence"] = _liveMapSeq;
                 d["hasFix"] = snap.hasFix;
@@ -4957,6 +5090,9 @@ namespace TarkovQuestOpsHelper
                         Dictionary<string, object> st = new Dictionary<string, object>();
                         st["helper"] = true;
                     st["version"] = UpdateService.CurrentVersion;
+                        st["stashTimed"] = _ctx.StashTimed;
+                        st["stashSeconds"] = _ctx.StashSeconds;
+                        st["raidAuto"] = _ctx.RaidAuto;
                         st["closeMode"] = _ctx.CloseMode;
                         st["trayAvailable"] = _ctx.TrayAvailable;
                         st["recoveryEnabled"] = _ctx.RecoveryEnabled;
@@ -5007,6 +5143,7 @@ namespace TarkovQuestOpsHelper
                         st["autoCleanNextRunUtc"] = _ctx.AutoCleanNextRunUtc;
                         st["autoCleanLastRunUtc"] = _ctx.AutoCleanLastRunUtc;
                         st["autoCleanLastSummary"] = _ctx.AutoCleanLastSummary;
+                        st["storyBatchCount"] = _ctx.StoryBatchCount;
                         st["screenshotActive"] = _ctx.ScreenshotCaptureActive;
                         st["screenshotCount"] = _ctx.ScreenshotNewCount;
                         int screenshotTotal;
@@ -5094,6 +5231,11 @@ namespace TarkovQuestOpsHelper
                         if (!sameOrigin) { SendJson(stream, 403, new Dictionary<string, object> { { "ok", false }, { "error", "forbidden" } }); return; }
                         string stopError;
                         bool stopOk = _ctx.StopScreenshotCapture(out stopError);
+                        if (Encoding.UTF8.GetString(body ?? new byte[0])=="story")
+                        {
+                            SendJson(stream,200,new {ok=stopOk,error=stopError,count=_ctx.StoryBatchCount});
+                            return;
+                        }
                         Dictionary<string, object> stopResp = new Dictionary<string, object>();
                         stopResp["dir"] = _ctx.ScreenshotDir;
                         if (!stopOk)
@@ -5354,6 +5496,42 @@ namespace TarkovQuestOpsHelper
                         if (!sameOrigin) { SendJson(stream, 403, new { ok = false }); return; }
                         _ctx.RequestShow();
                         SendJson(stream, 200, new { ok = true });
+                        return;
+                    }
+                    if (path == "/api/stash-time" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream,403,new {ok=false}); return; }
+                        var pair=Encoding.UTF8.GetString(body ?? new byte[0]).Split(',');
+                        int seconds;
+                        bool ok=pair.Length==2 && (pair[0]=="1" || pair[0]=="0") && int.TryParse(pair[1],out seconds) && _ctx.SaveStashTime(pair[0]=="1",seconds);
+                        SendJson(stream,ok?200:400,new {ok=ok});
+                        return;
+                    }
+                    if (path == "/api/raid-auto" && method == "POST")
+                    {
+                        if (!sameOrigin) { SendJson(stream,403,new {ok=false}); return; }
+                        string value=Encoding.UTF8.GetString(body);
+                        bool ok=(value=="1" || value=="0") && _ctx.SaveRaidAuto(value=="1");
+                        SendJson(stream,ok?200:400,new {ok=ok, raidAuto=_ctx.RaidAuto});
+                        return;
+                    }
+                    if (path == "/api/story-ocr" && method == "POST")
+                    {
+                        if (!sameOrigin || body.Length > 24*1024*1024) { SendJson(stream,403,new {ok=false}); return; }
+                        if (body.Length == 0) body=_ctx.LatestStoryImage();
+                        else if (body.Length<32)
+                        {
+                            int index;
+                            string selector=Encoding.ASCII.GetString(body);
+                            body=selector.StartsWith("batch:") && int.TryParse(selector.Substring(6),out index) ? _ctx.ReadStoryImage(index) : null;
+                        }
+                        if (body == null) { SendJson(stream,200,new {ok=false,error="没有找到菜单截图，请点击选择截图。"}); return; }
+                        string error;
+                        var storyLines=ScreenOcr.ReadLines(body,out error);
+                        if (!string.IsNullOrEmpty(error)) { SendJson(stream,200,new {ok=false,error=error}); return; }
+                        using(var ms=new MemoryStream(body))
+                        using(var image=new Bitmap(ms))
+                            SendJson(stream,200,new {ok=true,width=image.Width,height=image.Height,lines=storyLines.Select(l=>new {text=l.Text,x=l.Left,y=l.Top,box=StoryBox(image,l)}).ToArray()});
                         return;
                     }
                     if (path == "/api/close-mode" && method == "POST")
@@ -5647,6 +5825,32 @@ namespace TarkovQuestOpsHelper
             catch { }
         }
 
+        private static string StoryBox(Bitmap image, ScreenOcrLine line)
+        {
+            int size = (int)Math.Round(image.Height * 26.0 / 1440);
+            if (size < 8 || line.Top < image.Height/4 || line.Left > image.Width/2) return "";
+            int cy = (line.Top+line.Bottom)/2;
+            foreach (int cx in new[]{line.Left+size/2, line.Left-size})
+            {
+                if (cx<size || cx+size>=image.Width || cy+size>=image.Height) continue;
+                Func<int,int,bool> lit = (x,y) => {
+                    Color p=image.GetPixel(cx+x,cy+y);
+                    return p.G>120 && (p.R>115 || p.B>145);
+                };
+                int rim=0, fill=0, total=0, mid=size/4;
+                for(int i=-mid;i<=mid;i++)
+                {
+                    for(int d=size*3/8;d<=size*5/8;d++)
+                        if (lit(i,d)&&lit(i,-d) || lit(d,i)&&lit(-d,i)) { rim++; break; }
+                    for(int j=-mid;j<=mid;j++) { total++; if(lit(i,j)) fill++; }
+                }
+                if(rim < (2*mid+1)*.7) continue;
+                if(fill==0) return "empty";
+                if(fill>total*.09 && fill<total*.80) return "marked";
+            }
+            return "";
+        }
+
         private static bool ReadRequest(NetworkStream stream, out string header, out byte[] body)
         {
             header = "";
@@ -5679,6 +5883,7 @@ namespace TarkovQuestOpsHelper
                     break;
                 }
             }
+            if (contentLength < 0 || contentLength > 24*1024*1024) return false;
             using (MemoryStream bm = new MemoryStream())
             {
                 int already = all.Length - bodyStart;
