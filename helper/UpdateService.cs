@@ -9,9 +9,9 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.13.25.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.13.25.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.13.25")]
+[assembly: System.Reflection.AssemblyVersion("1.13.26.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.13.26.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.13.26")]
 
 namespace TarkovQuestOpsHelper
 {
@@ -20,7 +20,7 @@ namespace TarkovQuestOpsHelper
         // Filled with the real public repository before the first release build.
         public const string RepositoryOwner = "Min9zzz";
         public const string RepositoryName = "tarkov-tool";
-        public const string CurrentVersion = "1.13.25";
+        public const string CurrentVersion = "1.13.26";
 
         private static readonly string[] ApiSourceBases = new string[]
         {

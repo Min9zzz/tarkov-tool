@@ -1643,7 +1643,8 @@ body.raid-focus.raid-map-only #modal-root { display: none !important; }
 .stash-color-row input[type=color] { width:42px; min-width:0; height:26px; padding:2px; border-radius:4px; background:#141719; border:1px solid #586051; cursor:pointer; }
 .stash-color-row input::-webkit-color-swatch-wrapper { padding:0; }
 .stash-color-row input::-webkit-color-swatch { border:0; border-radius:2px; }
-.stash-tag-preview { text-align:center; font:700 13px/21px "Segoe UI",sans-serif; border:1px solid #202226; }
+.stash-tag-preview { text-align:center; font:700 13px/17px "Segoe UI",sans-serif; border:1px solid #202226; padding:1px 4px 2px; }
+.stash-tag-preview small { display:block; text-align:right; font:400 10px/13px "Microsoft YaHei UI",sans-serif; }
 
 [data-map-mouse] .hotkey-key-label { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 [data-map-mouse] select { min-width:6em; }

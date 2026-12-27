@@ -12,6 +12,17 @@ namespace TarkovQuestOpsHelper
         public string ItemName = "";
         public string PriceText = "";
         public string Winner = "none";
+        public string TraderName = "";
+        public string SourceText
+        {
+            get
+            {
+                if (Winner == "flea") return "跳蚤";
+                if (Winner != "trader") return "";
+                string name = (TraderName ?? "").Trim();
+                return name.Length == 0 || (name.Length == 24 && System.Text.RegularExpressions.Regex.IsMatch(name,"^[a-fA-F0-9]+$")) ? "商人" : name;
+            }
+        }
         public Rectangle ScreenBounds;
     }
 
@@ -22,6 +33,7 @@ namespace TarkovQuestOpsHelper
         private readonly Color ChromaKey = Color.FromArgb(255, 0, 255);
         private List<StashPriceLabel> _labels = new List<StashPriceLabel>();
         private readonly List<Font> _fonts = new List<Font>();
+        private readonly List<Font> _sources = new List<Font>();
         private const int SWP_NOACTIVATE = 0x0010, SWP_SHOWWINDOW = 0x0040;
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
 
@@ -38,8 +50,38 @@ namespace TarkovQuestOpsHelper
             TransparencyKey = ChromaKey;
             DoubleBuffered = true;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-            foreach (float size in new float[] { 10f, 9f, 8f, 7f, 6f })
-                _fonts.Add(new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Point));
+            for(int size=15; size>=8; size--)
+                _fonts.Add(new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Pixel));
+            for(int size=11; size>=8; size--)
+                _sources.Add(new Font("Microsoft YaHei UI", size, FontStyle.Regular, GraphicsUnit.Pixel));
+        }
+
+        // Fit complete names and amounts inside the original bottom-right cell.
+        private static void DrawRow(Graphics g, string value, List<Font> fonts, Brush ink, Rectangle row, bool right)
+        {
+            if (row.Width<1 || row.Height<1 || string.IsNullOrEmpty(value)) return;
+            using (StringFormat fmt = new StringFormat(StringFormat.GenericTypographic))
+            {
+                fmt.FormatFlags |= StringFormatFlags.NoWrap;
+                Font font = fonts[fonts.Count-1];
+                SizeF size = SizeF.Empty;
+                foreach (Font f in fonts)
+                {
+                    font = f;
+                    size = g.MeasureString(value,f,PointF.Empty,fmt);
+                    if (size.Width<=row.Width && size.Height<=row.Height+2) break;
+                }
+                float scale = Math.Min(1f,row.Width/Math.Max(1f,size.Width));
+                float left = row.X + (row.Width-size.Width*scale)*(right?1f:0.5f);
+                var state = g.Save();
+                try
+                {
+                    g.TranslateTransform(left,row.Y+(row.Height-size.Height)*0.5f);
+                    g.ScaleTransform(scale,1f);
+                    g.DrawString(value,font,ink,PointF.Empty,fmt);
+                }
+                finally { g.Restore(state); }
+            }
         }
 
         private Color _trader, _flea;
@@ -114,20 +156,22 @@ namespace TarkovQuestOpsHelper
                 try
                 {
                     g.SetClip(clip);
-                    int barHeight = Math.Max(14, Math.Min(22, bounds.Height * 24 / 100));
-                    int barWidth = Math.Min(bounds.Width - 4, Math.Max(24, bounds.Width - 4));
+                    string source = label.SourceText;
+                    int priceHeight = Math.Max(12, Math.Min(18, bounds.Height * 24 / 100));
+                    int sourceHeight = source.Length==0 ? 0 : Math.Max(10, Math.Min(13, bounds.Height / 6));
+                    int barHeight = Math.Min(clip.Height,priceHeight+sourceHeight+(sourceHeight>0?4:2));
+                    int barWidth = bounds.Width-4;
                     Rectangle bar = new Rectangle(bounds.X + (bounds.Width - barWidth) / 2, bounds.Bottom - barHeight - 1, barWidth, barHeight);
                     if (!clip.Contains(bar)) bar = Rectangle.Intersect(bar, clip);
                     Color fill = label.Winner == "trader" ? _trader : label.Winner == "flea" ? _flea : Color.FromArgb(52, 56, 62);
                     using (SolidBrush back = new SolidBrush(fill)) g.FillRectangle(back, bar);
                     using (Pen border = new Pen(Color.FromArgb(32, 34, 38), 1)) g.DrawRectangle(border, bar.X, bar.Y, bar.Width - 1, bar.Height - 1);
-                    Font chosen = _fonts[_fonts.Count - 1];
-                    foreach (Font candidate in _fonts)
+                    using (SolidBrush ink = new SolidBrush(Ink(fill)))
                     {
-                        if (g.MeasureString(label.PriceText, candidate).Width <= bar.Width - 3) { chosen = candidate; break; }
+                        int lower = Math.Min(sourceHeight,Math.Max(0,(bar.Height-2)/2));
+                        DrawRow(g,label.PriceText,_fonts,ink,new Rectangle(bar.X+2,bar.Y+1,bar.Width-4,priceHeight),false);
+                        if(lower>0) DrawRow(g,source,_sources,ink,new Rectangle(bar.X+2,bar.Bottom-lower-3,bar.Width-5,lower),true);
                     }
-                    using (StringFormat fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
-                    using (SolidBrush text = new SolidBrush(Ink(fill))) g.DrawString(label.PriceText, chosen, text, new RectangleF(bar.X, bar.Y - 1, bar.Width, bar.Height + 1), fmt);
                 }
                 finally { g.Restore(state); }
             }
@@ -135,7 +179,7 @@ namespace TarkovQuestOpsHelper
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { foreach (Font font in _fonts) font.Dispose(); _fonts.Clear(); }
+            if (disposing) { foreach (Font font in _fonts) font.Dispose(); _fonts.Clear(); foreach (Font font in _sources) font.Dispose(); _sources.Clear(); }
             base.Dispose(disposing);
         }
     }

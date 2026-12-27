@@ -171,7 +171,7 @@
       ],
       steps: [
         { title: '对准仓库截图', text: '把鼠标移到空白处，避免提示框挡住物品。按游戏内截图键，保持仓库画面不动，等待标签贴到识别出的物品上。多格物品在右下方的可见格显示价格。' },
-        { title: '读懂标签', text: '默认蓝底表示商人价更高，红底表示跳蚤价更高或两者相同。只有一方有报价时用该方颜色。灰底“无报价”表示识别到了物品但没有有效价格。≈ 表示枪械或预设参考价，不含自定义改装。' },
+        { title: '读懂标签', text: '标签右下角显示出价最高的商人名（如 Skier）或“跳蚤”。默认蓝底表示商人价更高，红底表示跳蚤价更高或两者相同。只有一方有报价时用该方颜色。灰底“无报价”表示识别到了物品但没有有效价格。≈ 表示枪械或预设参考价，不含自定义改装。' },
         { title: '修改底色', text: '打开“设置”中的“仓库标价”，分别点两种色块预览效果，点“保存颜色”。“恢复默认颜色”可还原蓝色和红色。' },
         { title: '刷新或关闭', text: '滚动仓库或移动物品后重新截图。按 {stashPrice} 关闭全部价格标签，进入战局也会自动关闭。在设置 → 仓库标价选择按键关闭或定时自动消失，填写 1–600 秒并点“保存方式”。计时从标签出现开始，新结果重新计时，快捷键仍可提前关闭。' }
       ],
@@ -2947,7 +2947,7 @@
       return `<label class="stash-color-row">
         <span>${label}</span>
         <input type="color" aria-label="${label}底色" data-stash-color="${source}" value="${color}">
-        <span class="stash-tag-preview" style="background-color:${color};color:${stashInk(color)}">28,500 ₽</span>
+        <span class="stash-tag-preview" style="background-color:${color};color:${stashInk(color)}">28,500 ₽<small>${source==='trader'?'Skier':'跳蚤'}</small></span>
       </label>`;
     };
     return `<details class="hotkey-settings" data-stash-settings>
@@ -2964,7 +2964,7 @@
         </div>
         <div class="hotkey-binding">
           <div class="hotkey-binding-name">价格标签底色</div>
-          <p class="hotkey-desc">点击色块预览。只有一方报价时使用该方颜色，同价时用跳蚤色，无报价时用灰色。</p>
+          <p class="hotkey-desc">右下角显示出价最高的商人名或“跳蚤”。同价时显示跳蚤，无报价时用灰色。</p>
           ${row('trader', '商人价更高', ui.helper?.stashTraderColor)}
           ${row('flea', '跳蚤价更高', ui.helper?.stashFleaColor)}
           <div class="hotkey-key-row">
