@@ -1742,3 +1742,41 @@ body.raid-focus #map-viewport[style*="resize"] [data-map-marker] { cursor:inheri
 @container (max-width: 330px) {
   .trader-choice { flex-basis: 30%; }
 }
+
+/* Selected raid tasks */
+.priority-panel { padding:12px 14px; border:1px solid color-mix(in srgb,var(--priority) 38%,#263036); border-radius:12px; background:linear-gradient(105deg,color-mix(in srgb,var(--priority) 9%,#101417),#101417 65%); min-width:0; }
+.priority-panel h2,.priority-setting label,.priority-setting,.priority-row { display:flex; align-items:center; gap:8px; }
+.priority-panel h2 { font-size:15px; margin:0 0 5px; }
+.priority-panel h2 .ic,.priority-setting .ic,.priority-expand .ic { color:var(--priority); }
+.priority-panel p { font-size:12px; color:#afb8be; margin:4px 0 0; }
+.priority-row { justify-content:space-between; padding:5px 0; }
+.priority-row + .priority-row { border-top:1px solid var(--line); }
+.priority-btn,.priority-switch,.priority-name { cursor:pointer; font-size:12px; color:#e2eaf1; }
+.priority-btn,.priority-switch { border:1px solid #48545c; background:#161d22; border-radius:6px; padding:5px 8px; white-space:nowrap; }
+.priority-btn[aria-pressed=true],.priority-btn:hover,.priority-switch:hover { border-color:var(--priority); background:color-mix(in srgb,var(--priority) 20%,#11161a); }
+.priority-name { text-align:left; border:0; background:none; padding:0; overflow-wrap:anywhere; font-weight:700; }
+.priority-name:hover { text-decoration:underline; }
+.priority-setting { padding:12px; border:1px solid var(--line); border-radius:9px; flex-wrap:wrap; font-size:13px; }
+.priority-setting label { flex:1; }
+.priority-setting input { cursor:pointer; width:42px; height:28px; padding:2px; background:transparent; border:1px solid #48545c; border-radius:6px; }
+.priority-panel + .allmaps-grid { margin-top:12px; }
+.prep-card-actions,.drawer-action-row,.task-card.task-card-minimal { flex-wrap:wrap; }
+.task-card .priority-btn,.raid-task-sidebar .priority-btn { font-size:10px; padding:3px 5px; }
+body.raid-sidebar-collapsed .raid-task-sidebar { overflow-y:auto; scrollbar-width:none; padding-bottom:42px; }
+@media(max-height:520px) {
+  .raid-task-expand,.raid-task-collapsed-exit,.raid-task-collapsed-drag { padding-block:3px; gap:2px; }
+  .raid-task-expand span { letter-spacing:0; }
+}
+@media(max-height:355px) {
+  .raid-task-expand .ic,.raid-task-collapsed-exit .ic,.raid-task-collapsed-drag span { display:none; }
+}
+.raid-task-sidebar .priority-panel { padding:8px; border:0; background:none; }
+.raid-task-sidebar .priority-panel h2,.raid-task-sidebar .raid-deferred-block[hidden] { display:none; }
+.raid-task-sidebar .priority-row { align-items:flex-start; flex-direction:column; padding:8px 0; }
+.raid-task-sidebar .priority-btn { margin-top:4px; }
+.priority-switch { margin:4px 6px; font-size:11px; }
+.raid-task-expand.priority-expand { border-top:1px solid var(--line-soft); }
+.raid-task-expand.priority-expand span { color:color-mix(in srgb,var(--priority) 62%,white); }
+.map-marker.is-priority { z-index:5; }
+.priority-target { display:grid; place-items:center; width:21px; height:21px; background:var(--priority); border-radius:50%; box-shadow:0 0 0 1px white,0 0 0 2px #091018,0 0 8px 2px var(--priority); color:white; pointer-events:none; }
+.priority-target .ic { width:17px; height:17px; filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }

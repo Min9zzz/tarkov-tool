@@ -1226,49 +1226,6 @@ namespace TarkovQuestOpsHelper
         }
     }
 
-    internal sealed class BoardHandle : IWin32Window
-    {
-        public IntPtr Handle { get; private set; }
-        public BoardHandle(IntPtr hwnd) { Handle = hwnd; }
-    }
-
-    // The board is a separate Edge/Chrome app window. Give its caption an
-    // owned close button so a tray close can keep the actual page alive.
-    internal sealed class BoardCloseButton : Form
-    {
-        private bool hover;
-        public BoardCloseButton()
-        {
-            FormBorderStyle = FormBorderStyle.None;
-            StartPosition = FormStartPosition.Manual;
-            ShowInTaskbar = false;
-            DoubleBuffered = true;
-            AutoScaleMode = AutoScaleMode.None;
-            AccessibleName = "关闭塔科夫工具";
-            AccessibleRole = AccessibleRole.PushButton;
-            BackColor = Color.FromArgb(16, 18, 19);
-        }
-        protected override bool ShowWithoutActivation { get { return true; } }
-        protected override CreateParams CreateParams
-        {
-            get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x08000080; return cp; }
-        }
-        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            e.Graphics.Clear(hover ? Color.FromArgb(196,43,28) : BackColor);
-            float x = ClientSize.Width / 2f, y = ClientSize.Height / 2f;
-            float d = Math.Max(4, ClientSize.Width / 10f);
-            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using (Pen p = new Pen(Color.White, Math.Max(1, d / 4)))
-            {
-                e.Graphics.DrawLine(p, x-d,y-d,x+d,y+d);
-                e.Graphics.DrawLine(p, x-d,y+d,x+d,y-d);
-            }
-        }
-    }
-
     internal sealed class CloseChoice : Form
     {
         internal string Choice = "ask";
@@ -1289,7 +1246,7 @@ namespace TarkovQuestOpsHelper
             Font = bodyFont;
             Controls.Add(new Label { Text="关闭窗口后怎么做？", Font=titleFont, AutoSize=true, Location=new Point(19,17) });
             Controls.Add(new Label { Text="将记住本次选择。可在“设置 → 关闭窗口时”中修改。", AutoSize=true, ForeColor=Color.Silver, Location=new Point(20,52) });
-            AddOption("tray", "最小化到系统托盘", "保留当前页面，继续接收提醒", 84);
+            AddOption("tray", "最小化到系统托盘", "后台继续提醒，恢复时加载已保存进度", 84);
             AddOption("exit", "直接退出", "关闭窗口并停止后台助手", 142);
             var cancel = new Button { Text="取消", Bounds=new Rectangle(321,202,80,31), FlatStyle=FlatStyle.Flat, DialogResult=DialogResult.Cancel, Cursor=Cursors.Hand };
             cancel.FlatAppearance.BorderSize=0;
@@ -1948,7 +1905,6 @@ namespace TarkovQuestOpsHelper
             SetupHotkey();
 
             if (!_noTray) SetupTray();
-            if (!_noTray && !_noBrowser) StartCaption();
 
             _timer = new Timer();
             _timer.Interval = 500;
@@ -1970,8 +1926,6 @@ namespace TarkovQuestOpsHelper
             return true;
         }
 
-        private BoardCloseButton _closeButton;
-        private Timer _captionTimer;
         private IntPtr _boardWindow;
         private bool _choosingClose;
         private CloseChoice _choiceDialog;
@@ -1991,20 +1945,6 @@ namespace TarkovQuestOpsHelper
         {
             if (!_exiting && !_ui.IsDisposed) _ui.BeginInvoke((Action)ShowOverlay);
         }
-        private void StartCaption()
-        {
-            _captionTimer = new Timer { Interval = 65 };
-            _captionTimer.Tick += delegate {
-                try { SyncCaption(); }
-                catch (InvalidOperationException) { ClearCaption(); }
-                catch (System.ComponentModel.Win32Exception) { ClearCaption(); }
-            };
-            _captionTimer.Start();
-        }
-        private void ClearCaption()
-        {
-            if (_closeButton != null) { _closeButton.Dispose(); _closeButton = null; }
-        }
         private static bool IsBoard(IntPtr hwnd)
         {
             if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
@@ -2014,55 +1954,23 @@ namespace TarkovQuestOpsHelper
             GetWindowText(hwnd, name, name.Capacity);
             return name.ToString().Trim() == "塔科夫工具";
         }
-        private void SyncCaption()
-        {
-            if (_exiting || _choosingClose) return;
-            IntPtr hwnd = _boardWindow;
-            if (!IsBoard(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd) || _locked || _pureMapMode)
-            {
-                if (_closeButton != null && !_closeButton.IsDisposed && _closeButton.Visible) _closeButton.Hide();
-                return;
-            }
-            RECT client;
-            POINT origin = new POINT();
-            if (!GetClientRect(hwnd,out client) || !ClientToScreen(hwnd,ref origin)) return;
-            int dpi = 96;
-            try { dpi = Math.Max(96,(int)GetDpiForWindow(_ui.Handle)); } catch (EntryPointNotFoundException) {}
-            int width = 46*dpi/96, height = 30*dpi/96;
-            Rectangle bounds = new Rectangle(origin.X + client.Right - width, origin.Y + (IsZoomed(hwnd)?0:1), width, height);
-            if (_closeButton == null || _closeButton.IsDisposed)
-            {
-                _closeButton = new BoardCloseButton();
-                _closeButton.MouseClick += delegate(object sender, MouseEventArgs e) {
-                    if (e.Button == MouseButtons.Left && !_locked && !_pureMapMode && IsBoard(hwnd))
-                        _ui.BeginInvoke((Action)delegate { CloseBoard(hwnd); });
-                };
-            }
-            if (_closeButton.Bounds != bounds) _closeButton.Bounds = bounds;
-            double opacity = _focusOpacityActive ? _windowOpacity/100.0 : 1.0;
-            if (Math.Abs(_closeButton.Opacity-opacity) > .005) _closeButton.Opacity = opacity;
-            if (!_closeButton.Visible) _closeButton.Show(new BoardHandle(hwnd));
-        }
-        [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
-
-        private void CloseBoard(IntPtr hwnd)
+        private void OnBoardClosed()
         {
             if (_choosingClose || _exiting) return;
             _choosingClose = true;
             try
             {
-                bool present = IsBoard(hwnd);
                 string mode = CloseMode;
                 if (mode == "ask")
                 {
-                    Rectangle work = present ? Screen.FromHandle(hwnd).WorkingArea : Screen.PrimaryScreen.WorkingArea;
+                    Rectangle work = Screen.FromPoint(Cursor.Position).WorkingArea;
                     using (var dialog = new CloseChoice(work))
                     {
                         _choiceDialog = dialog;
-                        var result = present ? dialog.ShowDialog(new BoardHandle(hwnd)) : dialog.ShowDialog();
+                        var result = dialog.ShowDialog();
                         _choiceDialog = null;
                         if (_exiting) return;
-                        if (result != DialogResult.OK) { if (!IsBoard(hwnd)) ShowOverlay(); return; }
+                        if (result != DialogResult.OK) { ShowOverlay(); return; }
                         mode = dialog.Choice;
                         if (!SaveCloseMode(mode))
                         {
@@ -2071,15 +1979,7 @@ namespace TarkovQuestOpsHelper
                     }
                 }
                 if (mode == "exit") { ExitApplication(); return; }
-                // A missing icon must not turn a close into a taskbar minimize.
-                // Launching the executable again restores this same window.
                 CheckTray();
-                if (IsBoard(hwnd))
-                {
-                    CaptureWindowGeometry(hwnd);
-                    if (_closeButton != null && !_closeButton.IsDisposed) _closeButton.Hide();
-                    ShowWindow(hwnd,SW_HIDE);
-                }
             }
             finally { _choiceDialog = null; _choosingClose = false; }
         }
@@ -2416,20 +2316,17 @@ namespace TarkovQuestOpsHelper
             // Keep observing even when Chromium throttles background pages.
             CheckRecovery(BsgServerStatus.Poll());
             IntPtr found = FindOverlayWindow();
-            if (_captionTimer != null && !_exiting)
+            if (!_noTray && !_noBrowser && !_exiting)
             {
-                // Track the HWND across minimize/hide. Only a destroyed window
-                // counts as a close when Windows bypasses the caption button.
+                // Let the native window close. Minimize and hide keep the HWND alive.
                 if (IsBoard(found) && found != _boardWindow)
                 {
-                    ClearCaption();
                     _boardWindow = found;
                 }
                 else if (_boardWindow != IntPtr.Zero && !IsWindow(_boardWindow))
                 {
-                    ClearCaption();
                     _boardWindow = IntPtr.Zero;
-                    if (!_choosingClose && found == IntPtr.Zero) CloseBoard(IntPtr.Zero);
+                    if (!_choosingClose && found == IntPtr.Zero) OnBoardClosed();
                     if (_exiting) return;
                 }
             }
@@ -4266,9 +4163,7 @@ namespace TarkovQuestOpsHelper
         {
             if (_exiting) return;
             _exiting = true;
-            if (_captionTimer != null) _captionTimer.Stop();
             if (_choiceDialog != null) _choiceDialog.Close();
-            ClearCaption();
             try
             {
                 if (_locked)
@@ -4347,7 +4242,6 @@ namespace TarkovQuestOpsHelper
             if (disposing)
             {
                 try { lock (_sync) { if (_locked) ReleaseMouseLock(); } } catch { }
-                try { if (_captionTimer != null) _captionTimer.Dispose(); ClearCaption(); } catch { }
                 try { if (_recoveryPopup != null) _recoveryPopup.Close(); } catch { }
                 try { UpdateService.InstallReady -= OnUpdateInstallReady; } catch { }
                 try { ApplyPositioningWindowChrome(_targetHwnd, false); } catch { }
@@ -4440,7 +4334,6 @@ namespace TarkovQuestOpsHelper
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_FRAMECHANGED = 0x0020;
         private const uint SWP_SHOWWINDOW = 0x0040;
-        private const int SW_HIDE = 0;
         private const int SW_SHOWNOACTIVATE = 4;
         private const int SW_RESTORE = 9;
         private const int SW_MAXIMIZE = 3;

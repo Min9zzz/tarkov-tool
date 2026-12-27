@@ -83,10 +83,11 @@
       intro: '下图准备只列已接取且进行中的任务。选择地图后，携行清单会按本图已接取的任务生成。',
       image: 'prep',
       imageAlt: '下图准备页面的本图可推进任务、携行清单和复制清单按钮',
-      caption: '① 选择地图　② 勾选已准备的物品　③ 复制任务与携行清单',
+      caption: '① 专注列表　② 勾选已备物品　③ 专注此任务',
       steps: [
         { title: '选择这趟的地图', text: '上方地图栏选择具体地图；如果选“全地图”，会看到各张地图的已接取任务总览。' },
         { title: '只看已接取的任务', text: '已经满足前置条件但没有接取的任务不会列出。想了解这些任务时，到任务搜索输入关键词查看详情。' },
+        { title: '专注此任务', text: '在已接取的战局任务旁点击“专注此任务”，可同时选择多个。下图准备和定位侧栏的专注列表会列出本图的选择，全地图总览可查看全部。点击“不再专注此任务”恢复原图标。PVP 和 PVE 分开保存。' },
         { title: '核对携行清单', text: '清单只列本图需要自备的钥匙和带入物品。相同物品的需求数量会累计。点击物品查看对应任务，备好后勾选。任务邮件发放的物品可在任务详情中查看，不算作需自带物品。' },
         { title: '复制清单', text: '点复制按钮，把任务与携行清单发到聊天或便签。切换地图或模式后，清单会按新的上下文重新计算。' }
       ],
@@ -104,7 +105,7 @@
         { title: '过滤标注', text: '用搜索和“当前任务筛选”只看任务相关标注；类别勾选可以单独开关每一类标注。出生点可细分为 Scav、PMC、BOSS、邪教徒和其他敌人出生点；物品刷新点下可细分高级物资，如娃娃、情报、金蛋、气体分析仪及破冰船的高端电子仪器刷新点。当前任务筛选只过滤任务类标注，PVP/PVE 两种模式都可使用这些细分。当前 Wiki 地图数据没有私酒刷新点坐标。' },
         { title: '用截图定位', text: '在游戏里用系统设置的截图按键保存带坐标的原图，不需要在页面点“开始截图”。进入战局后保存新截图，助手会自动识别地图并显示人物位置。' },
         { title: '楼层与透明度', text: '定位模式地图左侧有上、下箭头和当前楼层标签，可以查看其他楼层；到顶或到底时对应箭头会变暗禁用。点击任务标记同样可以直接打开任务 Wiki。左下角带“透明度”文字的箭头可以调整窗口透明度。需要新的位置时，再按一次游戏内截图按键即可。' },
-        { title: '任务标记的跨层箭头', text: '当前地图会同时显示本层和其它楼层的任务标记。位于上层的任务标记只显示标志加白色上三角，位于下层的只显示标志加白色下三角，同层任务标记不显示三角。三角只有纯白实心三角这一种形状，没有黑底、圆框或阴影；跨层任务标志不显示文字标签，其它普通标注仍只显示当前层。' },
+        { title: '任务、出生点和撤离点的跨层箭头', text: '任务标记、出生点和撤离点在所有楼层显示。白色上三角表示目标在上层，下三角表示目标在下层，同层不加三角。跨层隐藏文字标签，其他标注只在本层显示。' },
         { title: '手动进入定位模式', text: '点顶栏“定位模式”使用当前地图。进入战局时会自动切换一次。如果你手动切回常规界面，本局后续截图不会强制切回定位模式。圆形地图与拖动操作见下一节。' }
       ],
       tip: '文件名里的坐标不要改，否则无法定位。实时定位只读取本地截图，不读取游戏内存，也不会向游戏发送按键。定位模式左下角带“透明度”文字的箭头可调整窗口透明度；顶栏“定位模式”可手动进入，左侧“常规”可随时返回。'
@@ -114,10 +115,12 @@
       title: '从定位窗口切换到圆形地图',
       intro: '先在定位模式里选择楼层和标记。进入专注模式后，标题栏、侧栏和地图控件都会隐藏。',
       gallery: [
-        { image: 'position', alt: '定位模式的侧栏、楼层按钮、标注筛选和左下角透明度', caption: '定位模式 · 左侧换楼层，顶部筛选标记，左下角调透明度。' },
+        { image: 'position', alt: '定位模式的侧栏、楼层按钮、标注筛选和左下角透明度', caption: '定位模式 · 左侧展开专注列表，蓝色准星标出重点任务，白色三角提示楼层。' },
+        { image: 'priority', alt: '设置中的专注任务标记颜色和恢复蓝色按钮', caption: '设置 · 点击色块立即改色，点击恢复蓝色可重置。', after: 1 },
         { image: 'focus', alt: '专注模式的圆形地图和细边框', caption: '专注模式 · 图中的黑色外侧在桌面上透明。按住圆边向外拖动可放大。', after: 2 }
       ],
       steps: [
+        { title: '专注列表', text: '左侧“任务列表”可添加重点任务，点击“专注列表”查看或移除。地图使用蓝色准星标出这些任务，在设置中可调整专注任务标记颜色。标记仍受地图筛选限制。' },
         { title: '进入定位模式', text: '点顶栏“定位模式”，或等待进入战局后自动切换。手动进入只改变界面，在游戏里截图后才能看到自己的位置。' },
         { title: '切换专注模式', text: '在定位模式按 {mapOnly}。再按一次恢复定位窗口。按 Esc 直接回到常规界面。' },
         { title: '移动地图或窗口', text: '解锁后，按住{pan}拖动地图内容，按住{move}拖动圆内区域可移动整个窗口。普通定位模式也用这两个按键。' },
@@ -201,7 +204,7 @@
         { image: 'backup', alt: '导出进度、导入进度和清除当前模式进度三个按钮', caption: '进度备份与迁移 · 导入前先导出当前进度。', after: 5 }
       ],
       steps: [
-        { title: '第一次点右上角 ×', text: '选择“最小化到系统托盘”可隐藏主窗口，保留当前页面并继续接收维护提醒。关闭后不弹出通知。单击任务栏右下角的金色准星，找不到时点上箭头 ∧ 查看隐藏图标。若托盘图标不可用，任务栏也不会保留窗口。此时双击程序文件即可恢复原窗口。若设置提示托盘不可用，可退出后使用发布页的安装包，装到当前用户的程序目录。选择“直接退出”会关闭窗口并停止后台助手。' },
+        { title: '第一次点右上角 ×', text: '选择“最小化到系统托盘”会关闭当前窗口，后台助手继续接收维护提醒。恢复窗口会重新加载已保存的进度。关闭后不弹出通知。单击任务栏右下角的金色准星，找不到时点上箭头 ∧ 查看隐藏图标。若托盘图标不可用，任务栏也不会保留窗口。此时双击程序文件即可重新打开窗口。若设置提示托盘不可用，可退出后使用发布页的安装包，装到当前用户的程序目录。选择“直接退出”会关闭窗口并停止后台助手。' },
         { title: '修改关闭方式', text: '在设置顶部找到“关闭窗口时”，选择新方式即可保存。无论当前设置如何，右键托盘图标选择“退出助手”都能彻底退出。' },
         { title: '设置价格浮窗显示时间', text: '在“价格浮窗显示时间”输入 0.5–10 秒（步进 0.1），默认 1 秒；点“保存”立即生效并写入本机配置。“恢复默认 1 秒”可以一键还原。只在最终价格或错误结果出现后计时，“查询中”不计时。' },
         { title: '检查版本更新', text: '点“检查更新”。有新版本时可选择“GitHub 直接更新（官方线路）”或“镜像更新（无需科学上网）”，两种方式都会校验 SHA-256。点“暂不更新”只会跳过本次运行，下次启动仍会提醒，不会永久忽略该版本。' },
@@ -321,6 +324,8 @@
       tracked: { pvp: {}, pve: {} },
       failed: { pvp: {}, pve: {} },
       deferred: { pvp: {}, pve: {} },
+      priority: { pvp: {}, pve: {} },
+      priorityColor: '#328bff',
       pack: { pvp: {}, pve: {} },
       synced: {}
     };
@@ -330,11 +335,12 @@
     const out = defaultState();
     if (!raw || typeof raw !== 'object') return out;
     const src = raw.data && typeof raw.data === 'object' ? raw.data : raw;
+    if (/^#[0-9a-f]{6}$/i.test(src.priorityColor)) out.priorityColor = src.priorityColor;
     if (MODES.includes(src.mode)) out.mode = src.mode;
     if (src.tab === 'prep' || src.tab === 'maps' || src.tab === 'deferred') out.tab = src.tab;
     MODES.forEach(mode => {
       if (src.maps && typeof src.maps[mode] === 'string' && (src.maps[mode] === 'all' || MAP_BY_KEY[src.maps[mode]])) out.maps[mode] = src.maps[mode];
-      ['done', 'tracked', 'failed', 'deferred'].forEach(key => {
+      ['done', 'tracked', 'failed', 'deferred', 'priority'].forEach(key => {
         const srcMap = src[key] && src[key][mode];
         if (srcMap && typeof srcMap === 'object') {
           const tasks = DATA.tasks[mode] || {};
@@ -370,7 +376,7 @@
   function exportableState(s = state) {
     return {
       mode: s.mode, tab: s.tab, maps: s.maps,
-      done: s.done, tracked: s.tracked, failed: s.failed, deferred: s.deferred, pack: s.pack, synced: s.synced
+      done: s.done, tracked: s.tracked, failed: s.failed, deferred: s.deferred, priority: s.priority, priorityColor: s.priorityColor, pack: s.pack, synced: s.synced
     };
   }
   function saveState() {
@@ -440,6 +446,7 @@
     raidFocusTaskIds: [],
     raidExpandedTaskIds: [],
     raidSidebarCollapsed: true,
+    priorityOnly: false,
     raidMapOnly: false,
     helperMapOnlySeq: null,
     packExpandedKeys: [],
@@ -456,6 +463,28 @@
   function isAccepted(id) { return statusOf(id) === 'tracked' && !isDeferred(id); }
   function acceptedTasks() { return derived.acceptedIds.map(id => currentTasks()[id]); }
   function isFailed(id) { return !!state.failed[currentMode()][id]; }
+  function isPriority(id) {
+    return !!id && !!state.priority[state.mode][id] && isAccepted(id);
+  }
+  function priorityButton(t) {
+    if (!isAccepted(t.id) || isNonRaidTask(t)) return '';
+    const on = isPriority(t.id);
+    return `<button type="button" class="priority-btn" data-priority="${esc(t.id)}" aria-pressed="${on}">${on ? '不再专注此任务' : '专注此任务'}</button>`;
+  }
+  function priorityList(tasks) {
+    const selected = tasks.filter(t => isPriority(t.id));
+    return `<section class="priority-panel" aria-label="专注列表">
+      <h2>${icon('target')}专注列表 <span class="section-count">${selected.length}</span></h2>
+      ${selected.length ? selected.map(t => `<div class="priority-row"><button class="priority-name" type="button" data-open-task="${esc(t.id)}">${esc(t.name)}</button>${priorityButton(t)}</div>`).join('') : '<p>在任务列表点击“专注此任务”，地图上对应的标记会变色。</p>'}
+    </section>`;
+  }
+  function setPriorityColor(value) {
+    if (!/^#[0-9a-f]{6}$/i.test(value)) return;
+    state.priorityColor = value;
+    document.documentElement.style.setProperty('--priority', value);
+    saveState();
+    if (state.tab === 'maps') renderMapOverlays(true);
+  }
   function isDeferred(id) { return !!(state.deferred[currentMode()] && state.deferred[currentMode()][id]); }
 
   function objectiveApplies(o, mapKey) {
@@ -828,6 +857,7 @@
         </label>
         <span class="trader-inline task-card-trader">${traderAvatar(t.tr)}${esc(trader)}</span>
       </div>
+      ${priorityButton(t)}
       <label class="task-defer-toggle${isDeferred(t.id) ? ' is-on' : ''}" title="${isDeferred(t.id) ? '取消勾选，恢复地图标记及已接取任务的下图准备显示' : '暂不想做：移到暂不想做列表，并从地图隐藏该任务的标记'}">
         <input type="checkbox" data-defer-toggle="${esc(t.id)}" ${isDeferred(t.id) ? 'checked' : ''} aria-label="${isDeferred(t.id) ? '取消暂不想做：' : '暂不想做：'}${esc(t.name)}">
         <span>暂不想做</span>
@@ -1099,6 +1129,7 @@
           </div>
         </div>
         <div class="prep-card-actions">
+          ${priorityButton(t)}
           <label class="task-defer-toggle"><input type="checkbox" data-defer-toggle="${esc(t.id)}" aria-label="暂不想做：${esc(t.name)}"><span>暂不想做</span></label>
           <button type="button" class="details-btn" data-open-task="${esc(t.id)}">详情${icon('chevronRight')}</button>
         </div>
@@ -1166,6 +1197,7 @@
         </div>
       </div>
       ${empty}
+      ${priorityList(active)}
       <div class="allmaps-grid">${cards}</div>
       <div class="allmaps-foot">${offmapSection}<p class="allmaps-note">${icon('info')}全地图总览用于调度。进入具体地图后，“携行清单”会把本图需要自备的钥匙和带入物品去重汇总。</p></div>`;
   }
@@ -1209,6 +1241,7 @@
         </div>
       </div>
       <div class="prep-layout raid-prep-layout">
+        ${priorityList(focus)}
         ${prepCarryPanelHTML(packModel, mapKey, focus.length)}
         <div class="prep-tasks">
           ${trackedSection}
@@ -2372,6 +2405,7 @@
             </div>
           </div>
           <div class="drawer-action-row">
+          ${priorityButton(t)}
             <button type="button" class="drawer-done-btn ${st === 'done' ? 'is-done' : ''} ${st === 'failed' ? 'is-failed' : ''}" data-drawer-done ${st === 'failed' ? 'disabled' : ''} aria-pressed="${st === 'done'}">${icon(st === 'done' ? 'check' : 'target')}${st === 'done' ? '已完成 · 点击撤销' : '标记完成'}</button>
             <button type="button" class="track-btn ${tracked ? 'is-on' : ''}" data-track-id="${esc(t.id)}" aria-pressed="${tracked}" ${!canTrack ? 'disabled' : ''}>${icon('pin')}<span>${tracked ? '已接取' : '接取并追踪'}</span></button>
             <button type="button" class="ghost-btn" data-drawer-fail>${st === 'failed' ? '撤销失败标记' : '标记失败'}</button>
@@ -2648,7 +2682,7 @@
   function renderCloseSetting() {
     const mode = ui.helper?.closeMode || 'ask';
     return `<label class="recovery-setting close-setting">
-      <span><strong>关闭窗口时</strong><small>${ui.helper?.trayAvailable === false ? '托盘图标不可用。双击程序文件可恢复窗口。请退出后使用安装包安装到当前用户目录。' : '缩到托盘时静默隐藏窗口。单击右下角或 ∧ 中的金色准星恢复，右键可退出助手。'}</small></span>
+      <span><strong>关闭窗口时</strong><small>${ui.helper?.trayAvailable === false ? '托盘图标不可用。双击程序文件可恢复窗口。请退出后使用安装包安装到当前用户目录。' : '关闭窗口后助手在托盘继续运行。单击右下角或 ∧ 中的金色准星恢复，右键可退出助手。'}</small></span>
       <select aria-label="关闭窗口时" data-close-mode ${helperAvailable() ? '' : 'disabled'}>
         ${[['ask','下次关闭时询问'],['tray','最小化到系统托盘'],['exit','直接退出']].map(([key,label]) =>
           `<option value="${key}" ${key===mode?'selected':''}>${label}</option>`).join('')}
@@ -3112,6 +3146,9 @@
             ${renderCloseSetting()}
             ${hotkeySettingsHtml}
             ${renderMouseSettings()}
+            <div class="priority-setting"><label for="priority-color">${icon('target')} 专注任务标记颜色</label>
+              <input id="priority-color" type="color" value="${state.priorityColor}">
+              <button type="button" class="ghost-btn" data-reset-priority>恢复蓝色</button></div>
             ${renderStashSettingsHtml()}
             ${priceDisplaySettingsHtml}
             ${screenshotSettingsHtml}
@@ -3203,6 +3240,7 @@
     state.tracked[state.mode] = {};
     state.failed[state.mode] = {};
     state.deferred[state.mode] = {};
+    state.priority[state.mode] = {};
     state.pack[state.mode] = {};
     saveState(); recompute(); closeModal(); renderAll();
     showToast(`${label} 的任务进度已清除`, { type: 'success' });
@@ -3430,10 +3468,7 @@
   function mapMarkerFilterId(m) { return mapMarkerFilterInfo(m).id; }
   function mapViewMarkers(map, mv) {
     const floor = map.floors.find(f => f.key === mv.floorKey) || map.floors[0];
-    // Other floors normally stay hidden, but task markers are shown on every
-    // floor: each one carries an up/down triangle describing its own floor
-    // relative to the floor currently being viewed.
-    const floorMarkers = map.markers.filter(m => m.f === floor.key || !!m.tid);
+    const floorMarkers = map.markers.filter(m => m.f === floor.key || crossFloorMarker(m));
     const q = mv.query.trim().toLowerCase();
     const selectedCategories = Array.isArray(mv.categories) ? mv.categories : [];
     const currentTaskIds = ui.mapCurrentTasksOnly ? mapTrackedTaskIdSet(map) : null;
@@ -3683,12 +3718,15 @@
     list.hidden = !open;
     if (open) renderMapLabelList();
   }
-  function mapTaskFloorHints(map, floorKey) {
+  function crossFloorMarker(m) {
+    return !!m.tid || ['出生点', '撤离点'].includes(mapTopCategory(m.c));
+  }
+  function mapFloorHints(map, floorKey) {
     const indexByFloor = new Map(map.floors.map((f, i) => [String(f.key), i]));
     const currentIndex = indexByFloor.has(String(floorKey)) ? indexByFloor.get(String(floorKey)) : 0;
     const hints = {};
     map.markers.forEach(m => {
-      if (!m.tid) return;
+      if (!crossFloorMarker(m)) return;
       const markerFloor = indexByFloor.get(String(m.f));
       if (markerFloor === undefined) return;
       if (markerFloor > currentIndex) hints[String(m.id)] = { up: true, down: false };
@@ -3698,19 +3736,20 @@
   }
   function mapMarkerHtml(m, selected, mv, floorHints, currentFloorKey) {
     const ty = m.ty || 'point';
-    const icon = m.ic && EFT_MAPS.icons ? EFT_MAPS.icons[m.ic] : '';
+    const markerImage = m.ic && EFT_MAPS.icons ? EFT_MAPS.icons[m.ic] : '';
     const currentFloor = String(m.f) === String(currentFloorKey);
-    // Off-floor task markers show only their icon + direction triangle.
+    // Off-floor markers show only their icon + direction triangle.
     const label = currentFloor && m.lbl && (mapTopCategory(m.c) === '撤离点' || isMapLabelChosen(mv.mapId, m.id))
       ? `<span class="map-marker-name">${esc(m.t)}</span>` : '';
     const taskWiki = !!m.tid;
-    const floorHint = taskWiki && floorHints ? floorHints[String(m.id)] : null;
+    const highlighted = isPriority(m.tid);
+    const floorHint = floorHints ? floorHints[String(m.id)] : null;
     const hasUp = !!(floorHint && floorHint.up);
     const hasDown = !!(floorHint && floorHint.down);
     const arrowHtml = `${hasUp ? '<span class="map-marker-floor-arrow map-marker-floor-up" aria-hidden="true"></span>' : ''}${hasDown ? '<span class="map-marker-floor-arrow map-marker-floor-down" aria-hidden="true"></span>' : ''}`;
     const hintTitle = hasUp ? '位于上层' : (hasDown ? '位于下层' : '');
     const markerTitle = m.t + (hintTitle ? ' · ' + hintTitle : '');
-    return `<button type="button" class="map-marker map-marker-${esc(ty)}${taskWiki ? ' map-marker-task-wiki' : ''}${hasUp ? ' has-floor-up' : ''}${hasDown ? ' has-floor-down' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(markerTitle)}" aria-label="${esc(markerTitle)}">${icon ? `<img class="map-marker-icon" src="${esc(icon)}" alt="">` : '<span class="map-marker-dot"></span>'}${arrowHtml}${label}</button>`;
+    return `<button type="button" class="map-marker map-marker-${esc(ty)}${highlighted ? ' is-priority' : ''}${taskWiki ? ' map-marker-task-wiki' : ''}${hasUp ? ' has-floor-up' : ''}${hasDown ? ' has-floor-down' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(markerTitle)}" aria-label="${esc(markerTitle)}">${highlighted ? `<span class="priority-target">${icon('target')}</span>` : markerImage ? `<img class="map-marker-icon" src="${esc(markerImage)}" alt="">` : '<span class="map-marker-dot"></span>'}${arrowHtml}${label}</button>`;
   }
   function mapMarkerDetailHtml(map, floor, marker) {
     if (!marker) {
@@ -3878,7 +3917,7 @@
     const renderKey = map.id + '|' + floor.key;
     if (!force && ui.mapRenderedKey === renderKey && root.querySelector('#map-viewport')) {
       updateMapCategoryControls(map, mv);
-      if (ui.mapCurrentTasksOnly) renderMapOverlays();
+      renderMapOverlays();
       return;
     }
     ui.mapRenderedKey = renderKey;
@@ -3994,7 +4033,7 @@
     const areasEl = $('#map-areas');
     if (areasEl) {
       areasEl.innerHTML = areas.map(m => {
-        const color = mapColor(m.col);
+        const color = isPriority(m.tid) ? state.priorityColor : mapColor(m.col);
         const pts = m.pts.map(p => `${p[0]},${p[1]}`).join(' ');
         return `<polygon points="${pts}" data-map-marker="${esc(m.id)}" fill="${esc(color)}" stroke="${esc(color)}" style="fill-opacity:.15;stroke-opacity:.82" />`;
       }).join('');
@@ -4002,7 +4041,7 @@
     const markersEl = $('#map-markers');
     if (markersEl) {
       const playerHtml = playerFixOnCurrentView(mv) ? mapPlayerMarkerHtml(ui.playerFix) : '';
-      const floorHints = mapTaskFloorHints(map, floor.key);
+      const floorHints = mapFloorHints(map, floor.key);
       markersEl.innerHTML = markers.map(m => mapMarkerHtml(m, m.id === mv.selectedId, mv, floorHints, floor.key)).join('') + playerHtml;
     }
     const countEl = $('#map-marker-count');
@@ -4163,6 +4202,7 @@
       ui.raidExpandedTaskIds = [];
       // Entering / resuming positioning mode starts with the task list folded
       // into its left-edge tab. Click the tab to open it.
+      ui.priorityOnly = false;
       ui.raidSidebarCollapsed = true;
       clearFocusListCollapseTimers();
       setBgOpacityDockOpen(false);
@@ -4324,6 +4364,7 @@
           <div class="raid-task-obj" title="${esc(objText)}">${esc(objText)}</div>
           ${chipHtml}
         </div>
+        ${priorityButton(t)}
         <label class="raid-task-defer" title="暂不想做：移到侧栏下方“暂不想做”列表，并从地图隐藏该任务的标记">
           <input type="checkbox" data-defer-toggle="${esc(t.id)}" aria-label="暂不想做：${esc(t.name)}">
           <span>暂不想做</span>
@@ -4359,6 +4400,7 @@
       host.innerHTML = `<div class="raid-task-collapsed-drag" data-window-drag title="按住拖动窗口" aria-label="按住拖动窗口">${icon('grip')}<span>拖动</span></div>
         <button type="button" class="raid-task-collapsed-exit" data-exit-raid-focus title="切换到常规模式，显示完整界面" aria-label="切换到常规模式">${icon('x')}<span>常规</span></button>
         <button type="button" class="raid-task-expand" data-toggle-raid-sidebar title="展开任务列表" aria-label="展开任务列表" aria-expanded="false">${icon('chevronRight')}<span>任务列表${countLabel(activeTaskCount)}</span></button>
+        <button type="button" class="raid-task-expand priority-expand" data-open-priority aria-label="展开专注列表">${icon('target')}<span>专注列表 ${(ui.raidFocusTaskIds || []).filter(isPriority).length}</span></button>
         <button type="button" class="raid-task-expand raid-deferred-expand" data-open-raid-deferred title="展开暂不想做列表" aria-label="展开暂不想做列表">${icon('list')}<span>暂不想做${deferredCount ? ' ' + deferredCount : ''}</span></button>`;
       return;
     }
@@ -4374,18 +4416,19 @@
       : `<div class="raid-task-empty">${icon('pin')}<span>本图暂无已接取任务。可在任务搜索里查看详情或手动补录。</span></div>`;
     host.innerHTML = `<div class="raid-task-head">
         <div class="raid-task-head-copy" data-window-drag title="按住拖动窗口">
-          <strong>任务列表</strong>
+          <strong>${ui.priorityOnly ? '专注列表' : '任务列表'}</strong>
           <span class="raid-task-map">${esc(map ? map.name : mapName(mapKey))}${floor ? ' · ' + esc(floor.name) : ''} · 完成 ${doneCount}/${tasks.length}</span>
         </div>
         <button type="button" class="raid-task-collapse" data-toggle-raid-sidebar title="收起任务列表" aria-label="收起任务列表" aria-expanded="true">${icon('arrowLeft')}</button>
         <button type="button" class="raid-task-exit is-labeled" data-exit-raid-focus title="切换到常规模式，显示完整界面" aria-label="切换到常规模式">${icon('x')}<span>常规</span></button>
       </div>
-      <div class="raid-task-list">${listHtml}</div>
-      <div class="raid-deferred-block">
+      <button class="priority-switch" type="button" data-priority-switch>${ui.priorityOnly ? '返回任务列表' : '专注列表 · ' + tasks.filter(t => isPriority(t.id)).length}</button>
+      <div class="raid-task-list">${ui.priorityOnly ? priorityList(tasks) : listHtml}</div>
+      <div class="raid-deferred-block" ${ui.priorityOnly ? 'hidden' : ''}>
         <div class="raid-deferred-head">${icon('list')}<span>暂不想做</span><span class="raid-deferred-count">${deferredTasks.length}</span></div>
         <div class="raid-deferred-list">${deferredTasks.length ? deferredTasks.map(raidDeferredRowHTML).join('') : '<div class="raid-deferred-empty">暂无暂不想做任务</div>'}</div>
       </div>
-      <div class="raid-task-foot">点击任务框展开 · 勾选即保存</div>`;
+      <div class="raid-task-foot">${ui.priorityOnly ? '仅显示本图专注任务' : '点击任务框展开 · 勾选即保存'}</div>`;
   }
   function toggleRaidSidebar() {
     if (!ui.raidFocus) return;
@@ -4535,6 +4578,7 @@
   }
 
   function renderAll() {
+    document.documentElement.style.setProperty('--priority', state.priorityColor);
     renderTop();
     renderMapRail();
     renderQuestView();
@@ -4630,6 +4674,35 @@
       if (mapZoomBtn) { zoomMapByButton(mapZoomBtn.dataset.mapZoom); return; }
       if (e.target.closest('[data-map-fit]')) { fitMapToViewport(); return; }
       if (e.target.closest('[data-map-locate-self]')) { focusMapOnPlayer(); return; }
+      if (e.target.closest('[data-reset-priority]')) {
+        const input = $('#priority-color');
+        input.value = defaultState().priorityColor;
+        setPriorityColor(input.value);
+        return;
+      }
+      const priority = e.target.closest('[data-priority]');
+      if (priority) {
+        const id = priority.dataset.priority;
+        if (!isAccepted(id)) return;
+        const selected = state.priority[state.mode];
+        if (selected[id]) delete selected[id]; else selected[id] = true;
+        const top = $('.raid-task-list')?.scrollTop || 0;
+        saveState();
+        renderAll();
+        if ($('.raid-task-list')) $('.raid-task-list').scrollTop = top;
+        return;
+      }
+      if (e.target.closest('[data-priority-switch]')) {
+        ui.priorityOnly = !ui.priorityOnly;
+        renderRaidFocusSidebar();
+        return;
+      }
+      if (e.target.closest('[data-open-priority]')) {
+        ui.priorityOnly = true;
+        toggleRaidSidebar();
+        return;
+      }
+      if (e.target.closest('[data-toggle-raid-sidebar],[data-open-raid-deferred]')) ui.priorityOnly = false;
       if (e.target.closest('[data-open-raid-deferred]')) {
         if (!ui.raidFocus) return;
         ui.raidSidebarCollapsed = false;
@@ -4865,6 +4938,7 @@
     if (searchEl) searchEl.addEventListener('input', () => { ui.filters.search = searchEl.value; ui.limit = 40; renderTaskList(); });
 
     document.addEventListener('input', e => {
+      if (e.target.id === 'priority-color') { setPriorityColor(e.target.value); return; }
       if (e.target.matches?.('[data-stash-color]')) { previewStashColor(e.target); return; }
       if (e.target && e.target.matches && e.target.matches('[data-bg-opacity-range]')) {
         setBackgroundOpacityFromSlider(e.target.value);
