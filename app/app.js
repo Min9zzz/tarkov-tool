@@ -115,12 +115,12 @@
       title: '从定位窗口切换到圆形地图',
       intro: '先在定位模式里选择楼层和标记。进入专注模式后，标题栏、侧栏和地图控件都会隐藏。',
       gallery: [
-        { image: 'position', alt: '定位模式的侧栏、楼层按钮、标注筛选和左下角透明度', caption: '定位模式 · 左侧展开专注列表，蓝色准星标出重点任务，白色三角提示楼层。' },
+        { image: 'position', alt: '定位模式的侧栏、楼层按钮、标注筛选和左下角透明度', caption: '定位模式 · 左侧展开专注列表，重点任务的罗盘表盘默认显示蓝色，白色三角提示楼层。' },
         { image: 'priority', alt: '设置中的专注任务标记颜色和恢复蓝色按钮', caption: '设置 · 点击色块立即改色，点击恢复蓝色可重置。', after: 1 },
         { image: 'focus', alt: '专注模式的圆形地图和细边框', caption: '专注模式 · 图中的黑色外侧在桌面上透明。按住圆边向外拖动可放大。', after: 2 }
       ],
       steps: [
-        { title: '专注列表', text: '左侧“任务列表”可添加重点任务，点击“专注列表”查看或移除。地图使用蓝色准星标出这些任务，在设置中可调整专注任务标记颜色。标记仍受地图筛选限制。' },
+        { title: '专注列表', text: '左侧“任务列表”可添加重点任务，点击“专注列表”查看或移除。专注任务保留原图标，罗盘的白色表盘默认变为蓝色。可在设置中调整专注任务标记颜色。标记仍受地图筛选限制。' },
         { title: '进入定位模式', text: '点顶栏“定位模式”，或等待进入战局后自动切换。手动进入只改变界面，在游戏里截图后才能看到自己的位置。' },
         { title: '切换专注模式', text: '在定位模式按 {mapOnly}。再按一次恢复定位窗口。按 Esc 直接回到常规界面。' },
         { title: '移动地图或窗口', text: '解锁后，按住{pan}拖动地图内容，按住{move}拖动圆内区域可移动整个窗口。普通定位模式也用这两个按键。' },
@@ -3734,22 +3734,62 @@
     });
     return hints;
   }
+  // Keep the original artwork and recolor only its neutral, light background.
+  // Each icon keeps one cached variant, even while dragging the color picker.
+  const priorityIcons = new Map();
+  function priorityIcon(key, source) {
+    const color = state.priorityColor;
+    const cached = priorityIcons.get(key);
+    if (cached?.color === color) return cached.url;
+    const entry = { color, url: source };
+    priorityIcons.set(key, entry);
+    const image = new Image();
+    image.onload = () => {
+      if (priorityIcons.get(key) !== entry) return;
+      const canvas = document.createElement('canvas');
+      const w = canvas.width = image.naturalWidth, h = canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      const frame = ctx.getImageData(0, 0, w, h), pixels = frame.data;
+      const rgb = color.slice(1).match(/../g).map(n => parseInt(n, 16));
+      const compass = key === 'quest_objective.png';
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (!pixels[i + 3]) continue;
+        const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
+        const low = Math.min(r,g,b), high = Math.max(r,g,b);
+        if (low < 175 || high - low > 12) continue;
+        // The dial occupies the inner 36 pixels of the 60 px compass.
+        const x = ((i/4) % w + .5) / w - .5, y = (Math.floor(i/4/w) + .5) / h - .5;
+        if (compass && x*x + y*y > .3*.3) continue;
+        const shade = Math.min(1, (r+g+b) / (3 * (compass ? 235 : 255)));
+        for (let c = 0; c < 3; c++) pixels[i+c] = rgb[c] * shade;
+      }
+      ctx.putImageData(frame, 0, 0);
+      entry.url = canvas.toDataURL();
+      document.querySelectorAll('#map-markers .is-priority img').forEach(el => {
+        if (el.getAttribute('src') === source) el.src = entry.url;
+      });
+    };
+    image.src = source;
+    return source;
+  }
   function mapMarkerHtml(m, selected, mv, floorHints, currentFloorKey) {
     const ty = m.ty || 'point';
-    const markerImage = m.ic && EFT_MAPS.icons ? EFT_MAPS.icons[m.ic] : '';
+    const source = m.ic && EFT_MAPS.icons ? EFT_MAPS.icons[m.ic] : '';
+    const highlighted = isPriority(m.tid);
+    const markerImage = highlighted && source ? priorityIcon(m.ic, source) : source;
     const currentFloor = String(m.f) === String(currentFloorKey);
     // Off-floor markers show only their icon + direction triangle.
     const label = currentFloor && m.lbl && (mapTopCategory(m.c) === '撤离点' || isMapLabelChosen(mv.mapId, m.id))
       ? `<span class="map-marker-name">${esc(m.t)}</span>` : '';
     const taskWiki = !!m.tid;
-    const highlighted = isPriority(m.tid);
     const floorHint = floorHints ? floorHints[String(m.id)] : null;
     const hasUp = !!(floorHint && floorHint.up);
     const hasDown = !!(floorHint && floorHint.down);
     const arrowHtml = `${hasUp ? '<span class="map-marker-floor-arrow map-marker-floor-up" aria-hidden="true"></span>' : ''}${hasDown ? '<span class="map-marker-floor-arrow map-marker-floor-down" aria-hidden="true"></span>' : ''}`;
     const hintTitle = hasUp ? '位于上层' : (hasDown ? '位于下层' : '');
     const markerTitle = m.t + (hintTitle ? ' · ' + hintTitle : '');
-    return `<button type="button" class="map-marker map-marker-${esc(ty)}${highlighted ? ' is-priority' : ''}${taskWiki ? ' map-marker-task-wiki' : ''}${hasUp ? ' has-floor-up' : ''}${hasDown ? ' has-floor-down' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(markerTitle)}" aria-label="${esc(markerTitle)}">${highlighted ? `<span class="priority-target">${icon('target')}</span>` : markerImage ? `<img class="map-marker-icon" src="${esc(markerImage)}" alt="">` : '<span class="map-marker-dot"></span>'}${arrowHtml}${label}</button>`;
+    return `<button type="button" class="map-marker map-marker-${esc(ty)}${highlighted ? ' is-priority' : ''}${taskWiki ? ' map-marker-task-wiki' : ''}${hasUp ? ' has-floor-up' : ''}${hasDown ? ' has-floor-down' : ''}${selected ? ' is-selected' : ''}" data-map-marker="${esc(m.id)}"${taskWiki ? ' data-task-wiki-link="1"' : ''} style="left:${Number(m.x) || 0}px;top:${Number(m.y) || 0}px;--map-marker-color:${mapColor(m.col)}" title="${esc(markerTitle)}" aria-label="${esc(markerTitle)}">${markerImage ? `<img class="map-marker-icon" src="${esc(markerImage)}" alt="">` : '<span class="map-marker-dot"></span>'}${arrowHtml}${label}</button>`;
   }
   function mapMarkerDetailHtml(map, floor, marker) {
     if (!marker) {
@@ -4033,7 +4073,7 @@
     const areasEl = $('#map-areas');
     if (areasEl) {
       areasEl.innerHTML = areas.map(m => {
-        const color = isPriority(m.tid) ? state.priorityColor : mapColor(m.col);
+        const color = mapColor(m.col);
         const pts = m.pts.map(p => `${p[0]},${p[1]}`).join(' ');
         return `<polygon points="${pts}" data-map-marker="${esc(m.id)}" fill="${esc(color)}" stroke="${esc(color)}" style="fill-opacity:.15;stroke-opacity:.82" />`;
       }).join('');

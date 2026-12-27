@@ -1778,5 +1778,3 @@ body.raid-sidebar-collapsed .raid-task-sidebar { overflow-y:auto; scrollbar-widt
 .raid-task-expand.priority-expand { border-top:1px solid var(--line-soft); }
 .raid-task-expand.priority-expand span { color:color-mix(in srgb,var(--priority) 62%,white); }
 .map-marker.is-priority { z-index:5; }
-.priority-target { display:grid; place-items:center; width:21px; height:21px; background:var(--priority); border-radius:50%; box-shadow:0 0 0 1px white,0 0 0 2px #091018,0 0 8px 2px var(--priority); color:white; pointer-events:none; }
-.priority-target .ic { width:17px; height:17px; filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
