@@ -72,6 +72,66 @@ namespace TarkovQuestOpsHelper
             }
         }
 
+        // The tooltip may not have appeared yet. Require both an exact short
+        // label and matching artwork under the actual pointer, not a nearby slot.
+        internal static ItemTooltipMatch AtCursor(byte[] png, Bitmap source,int x,int y)
+        {
+            if(x<0||y<0||x>=source.Width||y>=source.Height)return null;
+            Load();
+            double cell=source.Height*63.0/1080;
+            int radius=(int)(cell*2.35);
+            Rectangle area=Rectangle.Intersect(new Rectangle(0,0,source.Width,source.Height),new Rectangle(x-radius,y-radius,radius*2,radius*3));
+
+            StashScanner.Frame frame=null;
+            ItemTooltipMatch best=null;double second=0;
+            foreach(int factor in new[]{2,1})
+            {
+            var lines=ItemTooltipDetector.ReadCrop(source,area,factor);
+            if(lines==null)continue;
+            foreach(var line in lines)
+            {
+                List<ShortEntry> candidates;
+                if(!_byName.TryGetValue(Normalize(line.Text),out candidates) || candidates.Count>12) continue;
+                foreach(var entry in candidates)
+                {
+                    if(entry.FullName.Contains("臂带") || entry.FullName.Contains("钥匙") || entry.W>3||entry.H>3)continue;
+                    int right=area.Left+line.Right/factor+3,top=area.Top+line.Top/factor-3;
+                    int left=right-(int)Math.Round(cell*entry.W),bottom=top+(int)Math.Round(cell*entry.H);
+                    if(x<left||x>=right||y<top||y>=bottom||left<0||top<0||right>=source.Width||bottom>=source.Height)continue;
+                    if(frame==null)frame=StashScanner.ReadFrame(png);
+                    double score=StashScanner.ConfirmIcon(frame,entry.Id,left,top,cell,entry.W,entry.H);
+                    if(score<.76) continue;
+                    if(best!=null && best.ItemId==entry.Id)continue;
+                    if(best!=null && best.Score>=score){second=Math.Max(second,score);continue;}
+                    if(best!=null)second=best.Score;
+                    best=new ItemTooltipMatch{ItemId=entry.Id,ItemName=entry.FullName,Score=score,RawText=line.Text,RawOcrLine=line.Text,
+                        BoxLeft=left,BoxRight=right,BoxTop=top,BoxBottom=bottom,DetectionKind="slot-label-icon"};
+                }
+            }
+            if(best!=null)return best.Score-second>=.06?best:null;
+            }
+            // In the right-hand loot panel the top row is often too close
+            // to the header to read the short caption. Check only footprints
+            // containing the cursor, requiring a clear margin over runners-up.
+            int gx=(int)Math.Round(source.Width*.659),gy=(int)Math.Round(source.Height*.0735);
+            int col=(int)Math.Floor((x-gx)/cell),row=(int)Math.Floor((y-gy)/cell);
+            if(col<0||col>=10||row<0||y>source.Height*.88)return null;
+            if(frame==null)frame=StashScanner.ReadFrame(png);
+            foreach(int w in new[]{1,2})for(int start=Math.Max(0,col-w+1);start<=col && start+w<=10;start++)
+            {
+                int left=gx+(int)Math.Round(start*cell),top=gy+(int)Math.Round(row*cell);
+                if(left+w*cell>source.Width)continue;
+                var ranks=StashScanner.RecognizeAt(frame,left,top,cell,w,1,true);
+                if(ranks.Count<2 || ranks[0].Quality>39 || ranks[0].Correlation<.66 ||
+                   ranks[1].Quality-ranks[0].Quality<10)continue;
+                ShortEntry e=_entries.Find(item=>item.Id==ranks[0].Icon.Id);
+                if(e==null || e.FullName.Contains("臂带")||e.FullName.Contains("钥匙")||e.FullName.Contains("钥匙卡"))continue;
+                if(best!=null)return null;
+                best=new ItemTooltipMatch {ItemId=e.Id,ItemName=e.FullName,Score=ranks[0].Correlation,
+                    BoxLeft=left,BoxTop=top,BoxRight=left+(int)(cell*w),BoxBottom=top+(int)cell,DetectionKind="loot-icon"};
+            }
+            return best;
+        }
         internal static string Normalize(string text)
         {
             if (string.IsNullOrEmpty(text)) return "";

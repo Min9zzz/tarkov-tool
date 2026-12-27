@@ -135,7 +135,7 @@
       ],
       steps: [
         { title: '专注列表', text: '左侧“任务列表”可添加重点任务，点击“专注列表”查看或移除。专注任务保留原图标，罗盘的白色表盘默认变为蓝色。可在设置中调整专注任务标记颜色。标记仍受地图筛选限制。' },
-        { title: '战局自动专注与锁定', text: '在设置中开启后，下次进入战局会切换到圆形地图，恢复上次的大小和位置，并锁定鼠标。按 {lock} 解锁后可自行移动、缩放或切换模式。离局自动解锁并返回常规界面。每次进出各执行一次，快捷键不可用时不会自动锁定。' },
+        { title: '战局自动专注与锁定', text: '在设置中开启后，下次进入战局会切换到圆形地图，恢复上次的大小和位置，并锁定鼠标。按 {lock} 解锁后可自行移动、缩放或切换模式。离局自动解锁并返回常规界面。常规、定位、专注分别记忆位置和大小。每次进出各执行一次，快捷键不可用时不会自动锁定。' },
         { title: '进入定位模式', text: '点顶栏“定位模式”，或等待进入战局后自动切换。手动进入只改变界面，在游戏里截图后才能看到自己的位置。' },
         { title: '切换专注模式', text: '在定位模式按 {mapOnly}。再按一次恢复定位窗口。按 Esc 直接回到常规界面。' },
         { title: '移动地图或窗口', text: '解锁后，按住{pan}拖动地图内容，按住{move}拖动圆内区域可移动整个窗口。普通定位模式也用这两个按键。' },
@@ -186,7 +186,7 @@
         { image: 'price', alt: '价格浮窗显示时间输入框、保存和恢复默认按钮', caption: '设置 → 价格浮窗显示时间 · 默认 1 秒，可设为 0.5 至 10 秒。', after: 2 }
       ],
       steps: [
-        { title: '悬停后截图', text: '将鼠标停在目标物品上，等名称提示完整出现再截图。不要把鼠标挪到旁边的物品上。' },
+        { title: '悬停后截图', text: '将鼠标停在目标物品上，等名称提示完整出现再截图。识别会优先读取完整名称框，避免将同品牌钥匙和臂带混淆。没弹出名称时会尝试按鼠标所在格的短名和图标匹配。' },
         { title: '核对名称和来源', text: '先看浮窗识别出的名称，再看商人或跳蚤市场报价。如果名称不对，移开遮挡后重新悬停截图。' },
         { title: '延长阅读时间', text: '在“设置”找到“价格浮窗显示时间”，按 0.1 秒调整并保存。结果或错误提示出现后才开始计时，查询过程不计时。' }
       ],
@@ -4725,6 +4725,7 @@
     if (next) {
       let saved;
       try { saved = Number(localStorage.getItem(circleStorageKey)); } catch {}
+      saved=Number(ui.helper?.circleDiameter)||saved;
       setCircleDiameter(saved >= 160 && saved <= 16384 ? saved : Math.min(innerWidth,innerHeight) - 12);
     }
     ui.raidMapOnly = next;
@@ -5375,6 +5376,7 @@
         const r = Math.hypot(e.screenX-d.edge.cx,e.screenY-d.edge.cy);
         const limit = Math.min(innerWidth,innerHeight) - 12;
         const size = Math.min(limit, Math.max(160, Math.round(d.startDiameter + 2*(r-d.edge.radius))));
+        d.lastDiameter=size;
         setCircleDiameter(size);
         centerResizedCircle(ui.mapView, $('#map-viewport'));
       } else if (d.mode === 'move') queueMotion(dx,dy);
@@ -5390,8 +5392,12 @@
       if (!drag || (e && e.pointerId !== drag.pointerId)) return;
       ui.mapDrag = null;
       if (drag.started && drag.mode === 'resize' && ui.raidMapOnly) {
-        const diameter = $('#map-viewport')?.clientWidth;
-        if (diameter) try { localStorage.setItem(circleStorageKey, String(diameter)); } catch {}
+        const diameter=drag.lastDiameter;
+        if (diameter>=160) {
+          try { localStorage.setItem(circleStorageKey,String(diameter)); } catch {}
+          if(ui.helper)ui.helper.circleDiameter=diameter;
+          fetch('/api/circle-diameter',{method:'POST',body:String(diameter),keepalive:true}).catch(()=>{});
+        }
       }
       blockClick = !!drag.started;
       try { drag.target.releasePointerCapture(drag.pointerId); } catch {}

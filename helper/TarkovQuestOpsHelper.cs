@@ -176,6 +176,7 @@ namespace TarkovQuestOpsHelper
         public int StashSeconds = 10;
         public bool RaidAuto;
         public string CircleBounds = "";
+        public int CircleDiameter;
         public string CloseMode = "ask";
         public static bool ValidCloseMode(string mode) { return mode == "ask" || mode == "tray" || mode == "exit"; }
         public bool RecoveryEnabled = true;
@@ -274,6 +275,7 @@ namespace TarkovQuestOpsHelper
                     else if (key == "stashtimed") cfg.StashTimed = val=="1";
                     else if (key == "stashseconds") { int n; if(int.TryParse(val,out n) && n>=1 && n<=600) cfg.StashSeconds=n; }
                     else if (key == "raidauto") cfg.RaidAuto = val == "1";
+                    else if (key == "circlediameter") { int d; if(int.TryParse(val,out d) && d>=160 && d<=16384) cfg.CircleDiameter=d; }
                     else if (key == "circlebounds") cfg.CircleBounds = val;
                     else if (key == "closemode" && HelperConfig.ValidCloseMode(val)) cfg.CloseMode = val;
                     else if (key == "recoveryenabled") cfg.RecoveryEnabled = val != "0";
@@ -398,6 +400,7 @@ namespace TarkovQuestOpsHelper
                 sb.AppendLine("stashTimed="+(cfg.StashTimed?"1":"0"));
                 sb.AppendLine("stashSeconds="+cfg.StashSeconds);
                 sb.AppendLine("raidAuto=" + (cfg.RaidAuto ? "1" : "0"));
+                sb.AppendLine("circleDiameter="+cfg.CircleDiameter);
                 sb.AppendLine("circleBounds=" + cfg.CircleBounds);
                 sb.AppendLine("closeMode=" + cfg.CloseMode);
                 sb.AppendLine("recoveryEnabled=" + (cfg.RecoveryEnabled ? "1" : "0"));
@@ -2379,10 +2382,14 @@ namespace TarkovQuestOpsHelper
                 if (IsBoard(found) && found != _boardWindow)
                 {
                     _boardWindow = found;
+                    // Chromium may have restored a previous transparent surface.
+                    _pendingGeometry = true;
                 }
                 else if (_boardWindow != IntPtr.Zero && !IsWindow(_boardWindow))
                 {
                     _boardWindow = IntPtr.Zero;
+                    _pureMapMode=false; _focusOpacityActive=false; _circleLayout=false;
+                    _pendingGeometry=true;
                     if (!_choosingClose && found == IntPtr.Zero) OnBoardClosed();
                     if (_exiting) return;
                 }
@@ -2407,6 +2414,7 @@ namespace TarkovQuestOpsHelper
                         SetWindowPos(found, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     // Keep the normal positioning titlebar. Hide it only while
                     // the pure-map (Ctrl+Alt+M) mode is actually active.
+                    ApplyPendingLayout(found);
                     ApplyPositioningWindowChrome(found, _focusOpacityActive && _pureMapMode);
                     ApplyWindowOpacityLocked(found);
                 }
@@ -2475,31 +2483,83 @@ namespace TarkovQuestOpsHelper
             return true;
         }
 
+        public int CircleDiameter { get { return _config.CircleDiameter; } }
+        public bool SaveCircleDiameter(int diameter)
+        {
+            if(diameter<160 || diameter>16384)return false;
+            if(_ui.InvokeRequired)return (bool)_ui.Invoke(new Func<int,bool>(SaveCircleDiameter),diameter);
+            _config.CircleDiameter=diameter;
+            return ConfigStore.Save(_config);
+        }
+
+        // The physical transparent surface is larger than the visible circle.
+        // Never persist that surface as a normal or positioning window.
+        private bool _circleLayout, _pendingGeometry;
         private void RememberCircle(IntPtr hwnd)
         {
             RECT r;
-            if (!_pureMapMode || !_focusOpacityActive || hwnd == IntPtr.Zero || IsIconic(hwnd)
+            if (!_circleLayout || _pendingGeometry || hwnd == IntPtr.Zero || IsIconic(hwnd) || !IsWindowVisible(hwnd)
                 || !ReadLogicalBounds(hwnd, out r) || r.Right-r.Left < 120 || r.Bottom-r.Top < 100) return;
             string rect = string.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},{4}",r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top,IsZoomed(hwnd)?1:0);
             if (_config.CircleBounds == rect) return;
             _config.CircleBounds = rect;
             ConfigStore.Save(_config);
         }
-        private void RestoreCircle()
+        private bool RestoreCircle(IntPtr hwnd)
         {
             string[] fields = _config.CircleBounds.Split(',');
             int x,y,w,h;
             if (fields.Length != 5 || !int.TryParse(fields[0],out x) || !int.TryParse(fields[1],out y)
                 || !int.TryParse(fields[2],out w) || !int.TryParse(fields[3],out h)
-                || w<120 || h<100 || w>32768 || h>32768) return;
-            _compactWindowX=x; _compactWindowY=y; _compactWindowWidth=w; _compactWindowHeight=h;
-            _compactWindowMaximized=fields[4]=="1"; _compactGeometryInitialized=true;
+                || w<120 || h<100 || w>32768 || h>32768 || Math.Abs((long)x)>100000 || Math.Abs((long)y)>100000) return false;
+            // A small circle can sit at a screen edge while much of its invisible
+            // backing window is offscreen. Fit the visible center, not that window.
+            var center=new Point(x+w/2,y+h/2);
+            var work=Screen.FromPoint(center).WorkingArea;
+            int margin=Math.Min(Math.Min(work.Width,work.Height)/2,Math.Max(40,CircleDiameter/2));
+            x=Math.Max(work.Left+margin,Math.Min(work.Right-margin,center.X))-w/2;
+            y=Math.Max(work.Top+margin,Math.Min(work.Bottom-margin,center.Y))-h/2;
+            if(IsZoomed(hwnd))ShowWindow(hwnd,SW_RESTORE);
+            bool moved=SetWindowPos(hwnd,IntPtr.Zero,x,y,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
+            if(fields[4]=="1")ShowWindow(hwnd,SW_MAXIMIZE);
+            return moved;
+        }
+
+        private void ApplyPendingLayout(IntPtr h)
+        {
+            if(!_pendingGeometry || _geometryApplying || h==IntPtr.Zero || !IsWindow(h) || IsIconic(h) || !IsWindowVisible(h))return;
+            _geometryApplying=true;
+            try
+            {
+                ApplyPositioningWindowChrome(h,false);
+                if(!_circleLayout || !RestoreCircle(h))ApplyWindowGeometry(h,_compactWindow);
+                ApplyPositioningWindowChrome(h,_circleLayout);
+                ApplyWindowOpacityLocked(h);
+                _pendingGeometry=false;
+            }
+            finally { _geometryApplying=false; }
+        }
+
+        private void SwitchLayout(bool compact,bool circle)
+        {
+            IntPtr h=_targetHwnd;
+            if(h==IntPtr.Zero || !IsWindow(h)) h=IsBoard(_boardWindow)?_boardWindow:FindOverlayWindow();
+            if(h!=IntPtr.Zero && !IsIconic(h))_targetHwnd=h;
+            if(_compactWindow!=compact || _circleLayout!=circle)
+            {
+                if(!_pendingGeometry)CaptureWindowGeometry(h);
+                _compactWindow=compact;
+                _circleLayout=circle;
+                _pendingGeometry=true;
+            }
+            ApplyPendingLayout(h);
         }
 
         private void CaptureWindowGeometry(IntPtr hwnd)
         {
             if (_geometryApplying || hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return;
-            RememberCircle(hwnd);
+            if (_pendingGeometry) { ApplyPendingLayout(hwnd); return; }
+            if (_circleLayout) { RememberCircle(hwnd); return; }
             bool zoomed = IsZoomed(hwnd);
             bool changed = false;
             if (_compactWindow)
@@ -2700,19 +2760,19 @@ namespace TarkovQuestOpsHelper
 
         public bool SetPureMapMode(bool active, out string error)
         {
-            lock (_sync)
+            if(_ui.InvokeRequired)
             {
-                if (!active) RememberCircle(_targetHwnd);
-                _pureMapMode = active;
-                IntPtr hwnd = _targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd) ? _targetHwnd : FindOverlayWindow();
-                if (hwnd != IntPtr.Zero)
-                {
-                    _targetHwnd = hwnd;
-                    ApplyPositioningWindowChrome(hwnd, active && _focusOpacityActive);
-                    ApplyWindowOpacityLocked(hwnd);
-                }
+                string issue=null;
+                bool ok=(bool)_ui.Invoke(new Func<bool>(delegate {return SetPureMapMode(active,out issue);}));
+                error=issue;return ok;
             }
-            error = null;
+            lock(_sync)
+            {
+                _pureMapMode=active;
+                if(_focusOpacityActive)SwitchLayout(true,active);
+                if(_targetHwnd!=IntPtr.Zero)ApplyWindowOpacityLocked(_targetHwnd);
+            }
+            error=null;
             return true;
         }
 
@@ -2740,22 +2800,24 @@ namespace TarkovQuestOpsHelper
 
         public void SetFocusOpacityActive(bool active, int titlebarHeightPx, out string error)
         {
-            lock (_sync)
+            if(_ui.InvokeRequired)
             {
-                if (!active) RememberCircle(_targetHwnd);
-                _focusOpacityActive = active;
-                if (!active) _pureMapMode = false;
-                if (active && titlebarHeightPx > 0) _positioningClipTop = Math.Max(1, Math.Min(120, titlebarHeightPx));
-                IntPtr hwnd = _targetHwnd != IntPtr.Zero && IsWindow(_targetHwnd) ? _targetHwnd : FindOverlayWindow();
-                if (hwnd != IntPtr.Zero)
-                {
-                    _targetHwnd = hwnd;
-                    ApplyPositioningWindowChrome(hwnd, active && _pureMapMode);
-                    ApplyWindowOpacityLocked(hwnd);
-                }
-                if (!active) _positioningClipTop = 0;
+                string issue=null;
+                _ui.Invoke((Action)delegate {SetFocusOpacityActive(active,titlebarHeightPx,out issue);});
+                error=issue;return;
             }
-            error = null;
+            lock(_sync)
+            {
+                if(active && titlebarHeightPx>0)_positioningClipTop=Math.Min(120,titlebarHeightPx);
+                if(!active){_pureMapMode=false;_positioningClipTop=0;}
+                _focusOpacityActive=active;
+                SwitchLayout(active,active && _pureMapMode);
+                if(_targetHwnd!=IntPtr.Zero && !IsIconic(_targetHwnd)){
+                    ApplyPositioningWindowChrome(_targetHwnd,_circleLayout);
+                    ApplyWindowOpacityLocked(_targetHwnd);
+                }
+            }
+            error=null;
         }
 
         [DllImport("dwmapi.dll")]
@@ -2786,7 +2848,7 @@ namespace TarkovQuestOpsHelper
                 if (IsWindow(_focusRegionWindow))
                 {
                     RECT original;
-                    if ((_focusPadX != 0 || _focusPadY != 0) && !IsZoomed(_focusRegionWindow) &&
+                    if ((_focusPadX != 0 || _focusPadY != 0) && !IsIconic(_focusRegionWindow) && !IsZoomed(_focusRegionWindow) &&
                         ReadLogicalBounds(_focusRegionWindow, out original))
                         SetWindowPos(_focusRegionWindow, IntPtr.Zero, original.Left, original.Top,
                             original.Right - original.Left, original.Bottom - original.Top, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -2972,64 +3034,19 @@ namespace TarkovQuestOpsHelper
 
         private void SetCompactWindowForRaid(bool compact, string reason)
         {
-            if (_compactWindow == compact)
+            lock(_sync)
             {
-                if (compact) StartCompactWatch();
-                UpdateTrayTextOnUi();
-                return;
-            }
-            IntPtr hwnd;
-            lock (_sync)
-            {
-                if (_targetHwnd == IntPtr.Zero) _targetHwnd = FindOverlayWindow();
-                hwnd = _targetHwnd;
-            }
-            if (hwnd == IntPtr.Zero)
-            {
-                _compactWindow = compact;
-                if (!compact) lock (_sync) { _focusOpacityActive = false; }
-                if (compact) StartCompactWatch(); else StopCompactWatch();
-                UpdateTrayTextOnUi();
-                HelperLog.Write("Window mode auto, compact=" + compact + ", reason=" + reason + ", windowFound=False");
-                return;
-            }
-            if (compact)
-            {
-                CaptureWindowGeometry(hwnd);
-                if (!_compactGeometryInitialized)
+                if(compact && _autoEntry && IsBoard(_boardWindow) && IsIconic(_boardWindow))
                 {
-                    _compactWindowWidth = OverlayLayout.Width;
-                    _compactWindowHeight = OverlayLayout.Height;
-                    _compactWindowX = _normalWindowX;
-                    _compactWindowY = _normalWindowY;
-                    _compactWindowMaximized = false;
-                    _compactGeometryInitialized = true;
-                    SaveGeometryConfig();
+                    ShowWindow(_boardWindow,SW_RESTORE);
+                    _targetHwnd=_boardWindow;
                 }
-                if (_autoEntry) RestoreCircle();
-                _compactWindow = true;
-                ApplyWindowGeometry(hwnd, true);
-                StartCompactWatch();
-                lock (_sync) { ApplyWindowOpacityLocked(hwnd); }
-            }
-            else
-            {
-                CaptureWindowGeometry(hwnd);
-                _compactWindow = false;
-                lock (_sync)
-                {
-                    _focusOpacityActive = false;
-                    _pureMapMode = false;
-                    ApplyPositioningWindowChrome(hwnd, false);
-                }
-                StopCompactWatch();
-                ApplyWindowGeometry(hwnd, false);
-                lock (_sync) { ApplyWindowOpacityLocked(hwnd); }
+                if(!compact){_focusOpacityActive=false;_pureMapMode=false;}
+                SwitchLayout(compact,compact && _pureMapMode && _focusOpacityActive);
+                if(compact)StartCompactWatch();else StopCompactWatch();
             }
             UpdateTrayTextOnUi();
-            HelperLog.Write("Window mode auto, compact=" + compact + ", reason=" + reason + ", windowFound=True, size="
-                + (compact ? (_compactWindowWidth + "x" + _compactWindowHeight) : (_normalWindowWidth + "x" + _normalWindowHeight))
-                + ", pos=" + (compact ? (_compactWindowX + "," + _compactWindowY) : (_normalWindowX + "," + _normalWindowY)));
+            HelperLog.Write("Window mode "+reason+", pending="+_pendingGeometry+", normal="+_normalWindowX+","+_normalWindowY+","+_normalWindowWidth+"x"+_normalWindowHeight+", circle="+_config.CircleBounds+", diameter="+CircleDiameter);
         }
 
         private void StartCompactWatch()
@@ -5092,6 +5109,7 @@ namespace TarkovQuestOpsHelper
                     st["version"] = UpdateService.CurrentVersion;
                         st["stashTimed"] = _ctx.StashTimed;
                         st["stashSeconds"] = _ctx.StashSeconds;
+                        st["circleDiameter"] = _ctx.CircleDiameter;
                         st["raidAuto"] = _ctx.RaidAuto;
                         st["closeMode"] = _ctx.CloseMode;
                         st["trayAvailable"] = _ctx.TrayAvailable;
@@ -5506,6 +5524,13 @@ namespace TarkovQuestOpsHelper
                         bool ok=pair.Length==2 && (pair[0]=="1" || pair[0]=="0") && int.TryParse(pair[1],out seconds) && _ctx.SaveStashTime(pair[0]=="1",seconds);
                         SendJson(stream,ok?200:400,new {ok=ok});
                         return;
+                    }
+                    if(path=="/api/circle-diameter" && method=="POST")
+                    {
+                        if(!sameOrigin){ SendJson(stream,403,new {ok=false});return; }
+                        int d;
+                        bool ok=int.TryParse(Encoding.UTF8.GetString(body??new byte[0]),out d) && _ctx.SaveCircleDiameter(d);
+                        SendJson(stream,ok?200:400,new {ok=ok});return;
                     }
                     if (path == "/api/raid-auto" && method == "POST")
                     {

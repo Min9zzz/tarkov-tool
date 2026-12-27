@@ -403,6 +403,27 @@ namespace TarkovQuestOpsHelper
             return RecognizeAt(ReadFrame(png), ax, ay, cs, cellsW, cellsH);
         }
 
+        internal static double ConfirmIcon(Frame frame,string id,int x,int y,double cell,int w,int h)
+        {
+            Load();
+            List<StashIcon> icons;
+            if(!_bySize.TryGetValue(w+"x"+h,out icons))return 0;
+            double best=0;
+            foreach(var icon in icons)
+            {
+                if(icon.Id!=id || icon.Rotated)continue;
+                for(int dy=-3;dy<=3;dy+=2)for(int dx=-3;dx<=3;dx+=2)
+                {
+                    int cw=w*S,ch=h*S;
+                    var crop=Resample(frame,x+dx,y+dy,w*cell,h*cell,cw,ch);
+                    var bg=RingBackground(crop,cw,ch);
+                    double contrast,corr;
+                    Score(crop,icon,cw,ch,bg,out contrast,out corr,true);
+                    if(contrast>5) best=Math.Max(best,corr);
+                }
+            }
+            return best;
+        }
         internal static List<int[]> CatalogShapes()
         {
             Load();

@@ -122,6 +122,10 @@ namespace TarkovQuestOpsHelper
             int length = normalizedText.Length;
             foreach (ItemNameEntry entry in Catalog)
             {
+                // A brand alone (e.g. TerraGroup) does not establish an armband.
+                if (entry.Name.Contains("臂带") && !normalizedText.Contains("臂带")) continue;
+                if (normalizedText.Contains("钥匙") && !entry.Name.Contains("钥匙")) continue;
+                if (entry.Name.Contains("钥匙") && IsLatinOnly(normalizedText) && !entry.Normalized.Equals(normalizedText)) continue;
                 int otherLength = entry.Normalized.Length;
                 int longest = Math.Max(length, otherLength);
                 if (longest == 0) continue;
@@ -155,9 +159,6 @@ namespace TarkovQuestOpsHelper
         public static ItemTooltipMatch Detect(byte[] png, int anchorX = int.MinValue, int anchorY = int.MinValue)
         {
             if (png == null || png.Length == 0) return null;
-            string error;
-            List<ScreenOcrLine> lines = ScreenOcr.ReadLines(png, out error);
-            if (lines == null || lines.Count == 0) return null;
             try
             {
                 using (MemoryStream input = new MemoryStream(png))
@@ -171,9 +172,13 @@ namespace TarkovQuestOpsHelper
                     // screen so unrelated inventory grid labels cannot win the race.
                     if (hasAnchor)
                     {
+                        var full=ReadCompact(source,grid,anchorX,anchorY);
+                        if(full!=null)return full;
                         ItemTooltipMatch hover = DetectHoverLabel(source, grid, anchorX, anchorY);
                         if (hover != null) return hover;
                     }
+                    string error;
+                    List<ScreenOcrLine> lines = ScreenOcr.ReadLines(png,out error) ?? new List<ScreenOcrLine>();
                     foreach (ScreenOcrLine line in lines)
                     {
                         if (!CouldBeName(line.Text)) continue;
@@ -236,9 +241,10 @@ namespace TarkovQuestOpsHelper
                             if (score >= candidateThreshold) return candidate;
                         }
                     }
+                    if(hasAnchor)return StashLabelDetector.AtCursor(png,source,anchorX,anchorY);
                 }
             }
-            catch { }
+            catch (Exception ex) { HelperLog.Write("Price detection failed: "+ex.Message); }
             return null;
         }
 
@@ -249,6 +255,61 @@ namespace TarkovQuestOpsHelper
             return dx + dy;
         }
 
+        // Find the black name panel itself. A fixed-width crop often cuts the
+        // Chinese suffix off a Latin brand or merges the text with slot labels.
+        private static ItemTooltipMatch ReadCompact(Bitmap source, PixelGrid grid, int x, int y)
+        {
+            if(x<0 || y<0 || x>=source.Width || y>=source.Height) return null;
+            foreach(double scale in new[]{source.Height/1440.0,1.0,0.75,1.5})
+            foreach(int dir in new[]{1,-1})
+            foreach(int vertical in new[]{-1,1})
+            {
+                int px=x+dir*(int)Math.Round(19*scale),py=y+vertical*(int)Math.Round(20*scale);
+                if(!grid.Black(px,py)) continue;
+                int l=px,r=px,u=py,d=py;
+                while(grid.Black(l-1,py)) l--;
+                while(grid.Black(r+1,py)) r++;
+                while(grid.Black(px,u-1)) u--;
+                while(grid.Black(px,d+1)) d++;
+                int h=d-u+1,w=r-l+1;
+                if(h<24 || h>140 || w<h || w>Math.Min(1400,source.Width*0.65) ||
+                   Math.Abs((dir>0?l:r)-x)>h || Math.Abs((vertical<0?d:u)-y)>h)continue;
+                if(!grid.Black(l+3,u+3)||!grid.Black(r-3,d-3))continue;
+                ItemTooltipMatch best=null;
+                foreach(int factor in new[]{2,1,3})
+                {
+                    var lines=ReadCrop(source,new Rectangle(l,u,w,h),factor);
+                    if(lines==null) continue;
+                    foreach(var line in lines)
+                    {
+                        if(!CouldBeName(line.Text) || line.Right-line.Left < (w-h*1.25)*factor*.80) continue;
+                        string norm=NormalizeName(line.Text);
+                        double score;var entry=BestNameMatch(norm,out score);
+                        if(entry==null || score < (norm.Length<=4?1.0:.78) || (best!=null && score<=best.Score))continue;
+                        best=new ItemTooltipMatch {ItemId=entry.Id,ItemName=entry.Name,RawText=line.Text,RawOcrLine=line.Text,
+                            BoxLeft=l,BoxTop=u,BoxRight=r,BoxBottom=d,Score=score,DetectionKind="name-panel"};
+                    }
+                    if(best!=null && best.Score>=.96) break;
+                }
+                if(best!=null)return best;
+            }
+            return null;
+        }
+
+        internal static List<ScreenOcrLine> ReadCrop(Bitmap source,Rectangle crop,int factor)
+        {
+            using(var enlarged=new Bitmap(crop.Width*factor,crop.Height*factor,PixelFormat.Format24bppRgb))
+            using(var ms=new MemoryStream())
+            {
+                using(Graphics g=Graphics.FromImage(enlarged)){
+                    g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(source,new Rectangle(0,0,enlarged.Width,enlarged.Height),crop,GraphicsUnit.Pixel);
+                }
+                enlarged.Save(ms,ImageFormat.Png);
+                string error;
+                return ScreenOcr.ReadLines(ms.ToArray(),out error);
+            }
+        }
         private static ItemTooltipMatch DetectHoverLabel(Bitmap source, PixelGrid grid, int anchorX, int anchorY)
         {
             if (anchorX < 0 || anchorY < 0 || anchorX >= source.Width || anchorY >= source.Height) return null;
@@ -524,6 +585,10 @@ namespace TarkovQuestOpsHelper
                 }
             }
 
+            public bool Black(int x,int y)
+            {
+                return x>=0 && y>=0 && x<Width && y<Height && _lum[y*Width+x]<=9;
+            }
             public bool IsBorder(int x, int y)
             {
                 if (x < 0 || y < 0 || x >= Width || y >= Height) return false;
