@@ -15,6 +15,7 @@
   const FOCUS_LIST_AUTO_COLLAPSE_MS = 3000;
   const MAP_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m]));
   const MAP_NAME_BY_KEY = Object.fromEntries(DATA.maps.map(m => [m.k, m.n]));
+  MAP_NAME_BY_KEY['dead-end'] = '末路';
   const story = window.EFT_STORY || { chapters: [], points: {} };
   if (story.chapters.length) DATA.traders.unshift({id:'story', n:'主线任务'});
   for (const mode of MODES) {
@@ -77,7 +78,7 @@
         { image: 'tasks', alt: '任务详情中的名称、状态按钮与目标', caption: '① 任务名称　② 标记完成、接取或失败　③ 核对目标', after: 3 }
       ],
       steps: [
-        { title: '按商人或关键词查找', text: '点击头像或名字即可查看该商人的任务，选中后会高亮。再点一次取消选择，保留输入的关键词。未选择商人且搜索框为空时不列任务。可以输入中文或英文名称，也可以用空格组合多个关键词。默认跨地图查找，任务名称匹配的结果优先。' },
+        { title: '按商人或关键词查找', text: '每次打开工具都会在后台检查中文 Wiki 的任务列表，离线时沿用本地数据。新任务收录后会重新匹配已有日志。点击头像或名字即可查看该商人的任务，选中后会高亮。再点一次取消选择，保留输入的关键词。未选择商人且搜索框为空时不列任务。可以输入中文或英文名称，也可以用空格组合多个关键词。默认跨地图查找，任务名称匹配的结果优先。' },
         { title: '勾选已完成', text: '在下图准备中勾选任务前的方框，或在搜索结果中勾选“已完成”。完成后该任务从下图准备移除，仍可通过搜索查看。' },
         { title: '暂不想做', text: '勾选后任务不再计入下图准备和地图统计。仍可在搜索结果或“暂不想做”中取消勾选。' },
         { title: '打开详情核对', text: '点任务卡打开右侧任务详情，查看任务目标、接取条件、钥匙与物品、任务奖励和潜在失败条件。需要在多个地点完成的任务会按地点划分目标，并单独标出“不限地点 / 多地可选”；下图准备里还会提示其他地点。这些只是目标分组，不代表各地点的完成进度。' },
@@ -186,7 +187,7 @@
         { image: 'price', alt: '价格浮窗显示时间输入框、保存和恢复默认按钮', caption: '设置 → 价格浮窗显示时间 · 默认 1 秒，可设为 0.5 至 10 秒。', after: 2 }
       ],
       steps: [
-        { title: '悬停后截图', text: '将鼠标停在目标物品上，等名称提示完整出现再截图。识别会优先读取完整名称框，避免将同品牌钥匙和臂带混淆。没弹出名称时会尝试按鼠标所在格的短名和图标匹配。' },
+        { title: '悬停后截图', text: '将鼠标停在目标物品上，等名称提示完整出现再截图。识别会优先读取完整名称框，避免将同品牌钥匙和臂带混淆。没弹出名称时会尝试按鼠标所在格的短名和图标匹配。仓库里图标相似、无法确认的物品，可悬停显示完整名称后单独查价。' },
         { title: '核对名称和来源', text: '先看浮窗识别出的名称，再看商人或跳蚤市场报价。如果名称不对，移开遮挡后重新悬停截图。' },
         { title: '延长阅读时间', text: '在“设置”找到“价格浮窗显示时间”，按 0.1 秒调整并保存。结果或错误提示出现后才开始计时，查询过程不计时。' }
       ],
@@ -365,7 +366,7 @@
         const srcMap = src[key] && src[key][mode];
         if (srcMap && typeof srcMap === 'object') {
           const tasks = DATA.tasks[mode] || {};
-          Object.keys(srcMap).forEach(id => { if (srcMap[id] && tasks[id]) out[key][mode][id] = key === 'tracked' && srcMap[id] === 'planned' ? 'planned' : true; });
+          Object.keys(srcMap).forEach(id => { if (srcMap[id] && (tasks[id] || /^[a-f0-9]{24}$/.test(id))) out[key][mode][id] = key === 'tracked' && srcMap[id] === 'planned' ? 'planned' : true; });
         }
       });
       for (const chapter of story.chapters) for (const o of chapter.obj) {
@@ -1163,7 +1164,7 @@
           </div>
           <div class="task-meta">
             <span class="trader-inline">${traderAvatar(t.tr)}${esc(traderName(t.tr))}</span>
-            ${t.story ? '' : `<span class="meta-item">${icon('target')}等级 ${t.lv}+</span>
+            ${t.story || t.src==='wiki-feed' ? '' : `<span class="meta-item">${icon('target')}等级 ${t.lv}+</span>
             <span class="meta-item">${icon('shield')}LL${t.ll}</span>`}
             <span class="meta-item">${icon('map')}${esc(mapLabelOf(t))}</span>
           </div>
@@ -2159,13 +2160,17 @@
         hadSavedState = true;
       }
       events.forEach(ev => {
-        if (!ev || !ev.id || state.synced[ev.id]) return;
-        state.synced[ev.id] = true; changed = true;
+        if (!ev || !ev.id) return;
         const mode = ev.mode === 'pvp' || ev.mode === 'pve' ? ev.mode : null;
         if (!mode) return;
         const tasks = DATA.tasks[mode];
-        if (!tasks || !tasks[ev.task] || tasks[ev.task].story) return;
+        if (!tasks[ev.task] && archivedTasks[mode].has(ev.task)) addWikiTask(mode,archivedTasks[mode].get(ev.task));
+        if (!tasks[ev.task] || tasks[ev.task].story) return;
         const id = ev.task;
+        // Earlier builds marked unknown events as synced before resolving the ID.
+        const syncKey = tasks[id].src === 'wiki-feed' ? 'wiki-' + ev.id : ev.id;
+        if (state.synced[syncKey]) return;
+        state.synced[syncKey] = true; changed = true;
         const eventStatus = ev.status === 'tracked' || ev.status === 'failed' ? ev.status : 'done';
         const doneMap = state.done[mode], trackedMap = state.tracked[mode], failedMap = state.failed[mode];
         let touched = false;
@@ -2213,6 +2218,57 @@
       if (manual) { ui.helperManualSyncing = false; updateHelperUI(); }
     }
   }
+  const archivedTasks = {pve:new Map(), pvp:new Map()};
+  // Apply each mode independently. Existing hand-curated and story entries win.
+  function addWikiTask(mode, row) {
+    const id = row.id;
+    if (!/^[a-f0-9]{24}$/.test(id) || !/^[a-f0-9]{24}$/.test(row.tr) ||
+        !row.name || !Array.isArray(row.goals)) return false;
+    const old = DATA.tasks[mode][id];
+    if (old && (old.src !== 'wiki-feed' || JSON.stringify(old.wobj) === JSON.stringify(row.goals))) return false;
+    const mapsIn = text => [...DATA.maps.filter(m => text.includes(m.n)).map(m => m.k), ...(text.includes('末路') ? ['dead-end'] : [])];
+    const declared = mapsIn(row.map || '');
+    const obj = row.goals.map(t => {
+      const maps = mapsIn(t);
+      const o = { t, type:'wiki', optional:false, maps:maps.length ? maps : declared,
+        raid: !/^(上交|交给|藏身处建造|向.+上交|与.+交谈)/.test(t) };
+      if (/MS2000.*标记/.test(t)) o.bring = {ids:['5991b51486f77447b112d44f'],c:1};
+      return o;
+    });
+    DATA.tasks[mode][id] = {
+      id, name:row.name, en:'', tr:row.tr, lv:Number(row.level) || 0, ll:1, otherLL:[], rep:[], fac:'',
+      maps:declared, mapLabel:row.map, core:!!row.core, kappa:false, dspt:false,
+      intro:'中文 Wiki 新增任务，接取条件和奖励请在游戏内确认。', quote:'', img:'', upd:'',
+      wiki:'https://www.eftarkov.com/task/'+id, wobj:row.goals, obj, fobj:false,
+      req:[], fails:[], cols:[], keys:[], km:{}, start:[], use:[], rw:{}, soft:[], src:'wiki-feed'
+    };
+    delete ui.searchCache[mode][id];
+    if (!old) DATA.order[mode].push(id);
+    return true;
+  }
+
+  async function refreshTaskCatalog() {
+    try {
+      const res = await fetch('/api/task-catalog', {cache:'no-store'});
+      if (!res.ok) return;
+      const feed = await res.json();
+      let changed = false;
+      for (const mode of MODES) for (const row of feed.lists?.[mode] || []) {
+        if (row.archived) {
+          archivedTasks[mode].set(row.id,row);
+          if (!['done','tracked','failed','deferred','priority'].some(k=>state[k][mode][row.id])) continue;
+        }
+        if (addWikiTask(mode,row)) changed = true;
+      }
+      if (changed) {
+        recompute();
+        renderAll();
+        pullHelperLogs();
+      }
+      if (feed.pending) setTimeout(refreshTaskCatalog, 3000);
+    } catch (_) { /* Keep local tasks when the desktop service is unavailable. */ }
+  }
+
   async function detectHelper() {
     bsgTimeout = setTimeout(() => showBsgStatus(null), 12000);
     if (!/^https?:$/.test(location.protocol)) return;
@@ -2222,6 +2278,7 @@
       if (!res.ok) return;
       const st = await res.json();
       if (!st || !st.helper) return;
+      refreshTaskCatalog();
       ui.helper = st; showBsgStatus(st.bsgStatus);
       consumeHelperMapOnlyHotkey(st.mapOnlyHotkeySequence);
       if (!hadSavedState && (st.lastMode === 'pvp' || st.lastMode === 'pve')) {
@@ -2451,11 +2508,11 @@
     // Requirements: direct conditions
     const reqRows = [];
     const referenceRow = (title, note) => `<div class="req-row"><span class="req-icon info">${icon('info')}</span><div class="req-copy"><b>${title}</b><small>${note}</small></div><span class="req-state info">游戏内确认</span></div>`;
-    reqRows.push(referenceRow(`角色等级 ≥ ${t.lv}`, '任务资料 · 请在游戏内确认'));
+    if(t.src!=="wiki-feed" || t.lv) reqRows.push(referenceRow(`角色等级 ≥ ${t.lv}`, '任务资料 · 请在游戏内确认'));
     if (t.fac) {
       reqRows.push(referenceRow(`仅限 ${esc(t.fac)} 阵营`, '任务资料 · 请在游戏内确认'));
     }
-    reqRows.push(referenceRow(`${esc(traderName(t.tr))} 忠诚度 ≥ LL${t.ll}`, '任务资料 · 请在游戏内确认'));
+    if(t.src!=="wiki-feed") reqRows.push(referenceRow(`${esc(traderName(t.tr))} 忠诚度 ≥ LL${t.ll}`, '任务资料 · 请在游戏内确认'));
     (t.otherLL || []).forEach(x => {
       reqRows.push(referenceRow(`${esc(traderName(x.tr))} 忠诚度 ≥ LL${x.v}`, '任务资料 · 请在游戏内确认'));
     });
@@ -2547,7 +2604,7 @@
               ${t.en ? `<div class="drawer-title-en">${esc(t.en)}</div>` : ''}
               <div class="drawer-meta">
                 <span class="trader-inline">${esc(traderName(t.tr))}</span>
-                ${t.story ? '' : `<span class="meta-item">${icon('target')}等级 ${t.lv}+</span>
+                ${t.story || t.src==='wiki-feed' ? '' : `<span class="meta-item">${icon('target')}等级 ${t.lv}+</span>
                 <span class="meta-item">${icon('shield')}LL${t.ll}</span>`}
                 <span class="meta-item">${icon('map')}${esc(mapLabelOf(t))}</span>
                 ${t.upd ? `<span class="meta-item">${icon('clock')}更新于 ${esc(t.upd)}</span>` : ''}

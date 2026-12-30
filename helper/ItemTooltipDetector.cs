@@ -280,6 +280,16 @@ namespace TarkovQuestOpsHelper
                 {
                     var lines=ReadCrop(source,new Rectangle(l,u,w,h),factor);
                     if(lines==null) continue;
+                    // A long tooltip can wrap into two lines. Only take a full exact match.
+                    if(lines.Count==2 && lines[0].Bottom<=lines[1].Top+3*factor)
+                    {
+                        string both=lines[0].Text+lines[1].Text;
+                        double exactScore;
+                        var exact=BestNameMatch(NormalizeName(both),out exactScore);
+                        if(exact!=null && exactScore==1)
+                            return new ItemTooltipMatch{ItemId=exact.Id,ItemName=exact.Name,RawText=both,RawOcrLine=both,
+                                BoxLeft=l,BoxRight=r,BoxTop=u,BoxBottom=d,Score=1,DetectionKind="wrapped-panel"};
+                    }
                     foreach(var line in lines)
                     {
                         if(!CouldBeName(line.Text) || line.Right-line.Left < (w-h*1.25)*factor*.80) continue;

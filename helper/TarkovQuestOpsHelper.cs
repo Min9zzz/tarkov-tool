@@ -1919,6 +1919,7 @@ namespace TarkovQuestOpsHelper
                 return false;
             }
 
+            TaskCatalog.Start();
             SetupHotkey();
 
             if (!_noTray) SetupTray();
@@ -5102,6 +5103,12 @@ namespace TarkovQuestOpsHelper
                         return;
                     }
                     if (path == "/favicon.ico") { SendResponse(stream, 204, "No Content", "text/plain", new byte[0]); return; }
+                    if (path == "/api/task-catalog" && method == "GET")
+                    {
+                        TaskCatalog.Start();
+                        SendJson(stream, 200, TaskCatalog.Snapshot());
+                        return;
+                    }
                     if (path == "/api/status" && method == "GET")
                     {
                         Dictionary<string, object> st = new Dictionary<string, object>();

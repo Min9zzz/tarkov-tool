@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -94,13 +95,13 @@ namespace TarkovQuestOpsHelper
                 if(!_byName.TryGetValue(Normalize(line.Text),out candidates) || candidates.Count>12) continue;
                 foreach(var entry in candidates)
                 {
-                    if(entry.FullName.Contains("臂带") || entry.FullName.Contains("钥匙") || entry.W>3||entry.H>3)continue;
+                    if(entry.FullName.Contains("臂带") || (entry.FullName.Contains("钥匙") && (candidates.Count!=1 || entry.Normalized.Length<3)) || entry.W>4||entry.H>4)continue;
                     int right=area.Left+line.Right/factor+3,top=area.Top+line.Top/factor-3;
                     int left=right-(int)Math.Round(cell*entry.W),bottom=top+(int)Math.Round(cell*entry.H);
                     if(x<left||x>=right||y<top||y>=bottom||left<0||top<0||right>=source.Width||bottom>=source.Height)continue;
                     if(frame==null)frame=StashScanner.ReadFrame(png);
                     double score=StashScanner.ConfirmIcon(frame,entry.Id,left,top,cell,entry.W,entry.H);
-                    if(score<.76) continue;
+                    if(score<(entry.FullName.Contains("钥匙") ? .88 : .76)) continue;
                     if(best!=null && best.ItemId==entry.Id)continue;
                     if(best!=null && best.Score>=score){second=Math.Max(second,score);continue;}
                     if(best!=null)second=best.Score;
@@ -117,18 +118,23 @@ namespace TarkovQuestOpsHelper
             int col=(int)Math.Floor((x-gx)/cell),row=(int)Math.Floor((y-gy)/cell);
             if(col<0||col>=10||row<0||y>source.Height*.88)return null;
             if(frame==null)frame=StashScanner.ReadFrame(png);
-            foreach(int w in new[]{1,2})for(int start=Math.Max(0,col-w+1);start<=col && start+w<=10;start++)
+            foreach(var shape in new[]{new[]{1,1},new[]{2,1},new[]{1,2},new[]{2,2},new[]{3,1}})
             {
-                int left=gx+(int)Math.Round(start*cell),top=gy+(int)Math.Round(row*cell);
-                if(left+w*cell>source.Width)continue;
-                var ranks=StashScanner.RecognizeAt(frame,left,top,cell,w,1,true);
+            int w=shape[0],h=shape[1];
+            for(int firstRow=Math.Max(0,row-h+1);firstRow<=row;firstRow++)
+            for(int start=Math.Max(0,col-w+1);start<=col && start+w<=10;start++)
+            {
+                int left=gx+(int)Math.Round(start*cell),top=gy+(int)Math.Round(firstRow*cell);
+                if(left+w*cell>source.Width || top+h*cell>source.Height)continue;
+                var ranks=StashScanner.RecognizeAt(frame,left,top,cell,w,h,true);
                 if(ranks.Count<2 || ranks[0].Quality>39 || ranks[0].Correlation<.66 ||
                    ranks[1].Quality-ranks[0].Quality<10)continue;
                 ShortEntry e=_entries.Find(item=>item.Id==ranks[0].Icon.Id);
-                if(e==null || e.FullName.Contains("臂带")||e.FullName.Contains("钥匙")||e.FullName.Contains("钥匙卡"))continue;
+                if(e==null || (w*h>2 && ranks[0].Correlation<.82) || e.FullName.Contains("臂带")||e.FullName.Contains("钥匙")||e.FullName.Contains("钥匙卡"))continue;
                 if(best!=null)return null;
                 best=new ItemTooltipMatch {ItemId=e.Id,ItemName=e.FullName,Score=ranks[0].Correlation,
-                    BoxLeft=left,BoxTop=top,BoxRight=left+(int)(cell*w),BoxBottom=top+(int)cell,DetectionKind="loot-icon"};
+                    BoxLeft=left,BoxTop=top,BoxRight=left+(int)(cell*w),BoxBottom=top+(int)(cell*h),DetectionKind="loot-icon"};
+            }
             }
             return best;
         }
@@ -285,6 +291,16 @@ namespace TarkovQuestOpsHelper
                     {
                         MappedLabel m = null;
                         if (!MapLine(lines[li], texts[li], grids[gi], li, gi, out m)) continue;
+                        // The caption is aligned to the right edge in either orientation.
+                        var grid=grids[gi];
+                        int alternate=m.Col+m.W-m.H;
+                        if(m.W!=m.H && m.W*m.H==m.Entry.W*m.Entry.H && alternate>=0 && m.Row+m.W<=grid.Rows)
+                        {
+                            int y=(int)Math.Round(grid.Y+m.Row*grid.CellSize);
+                            double rotated=StashScanner.ConfirmIcon(frame,m.Entry.Id,(int)Math.Round(grid.X+alternate*grid.CellSize),y,grid.CellSize,m.H,m.W);
+                            if(rotated>.70 && rotated>StashScanner.ConfirmIcon(frame,m.Entry.Id,(int)Math.Round(grid.X+m.Col*grid.CellSize),y,grid.CellSize,m.W,m.H)+.12)
+                            {int width=m.W;m.Col=alternate;m.W=m.H;m.H=width;}
+                        }
                         string key = gi + ":" + m.Col + ":" + m.Row;
                         MappedLabel old;
                         if (byCell.TryGetValue(key, out old))
@@ -336,6 +352,38 @@ namespace TarkovQuestOpsHelper
                 {
                     List<ShortEntry> variants;
                     if (!_byName.TryGetValue(m.Entry.Normalized, out variants)) continue;
+                    // A short OCR token such as U盘 may also come from a partially read UN tag.
+                    if(m.W==1 && m.H==1 && m.Entry.Normalized.Length<=3 && m.Entry.Normalized.StartsWith("u",StringComparison.Ordinal))
+                    {
+                        var g=grids[m.GridIndex];
+                        int x=(int)Math.Round(g.X+m.Col*g.CellSize),y=(int)Math.Round(g.Y+m.Row*g.CellSize);
+                        var choices=_entries.Where(e=>e.W==1 && e.H==1 && e.Normalized.StartsWith("u",StringComparison.Ordinal))
+                            .Select(e=>new {Entry=e,Score=StashScanner.ConfirmIcon(frame,e.Id,x,y,g.CellSize,1,1)})
+                            .GroupBy(a=>a.Entry.FullName).Select(group=>group.OrderByDescending(a=>a.Score).First())
+                            .OrderByDescending(a=>a.Score).ToArray();
+                        if(choices.Length>1 && choices[0].Score>.78 && (choices[0].Score-choices[1].Score>.12 ||
+                            (choices[0].Score>.88 && choices[0].Score-choices[1].Score>.025 &&
+                            choices[0].Entry.FullName.Contains("狗牌") && choices[1].Entry.FullName.Contains("狗牌") &&
+                            choices.Where(a=>a.Entry.Normalized==m.Entry.Normalized).All(a=>a.Score<.7))))
+                        {m.Entry=choices[0].Entry;continue;}
+                    }
+                    // OCR can truncate a label to a valid shorter one (GPS / GPS放大器).
+                    if(m.Entry.Normalized.Length>=3 && m.Entry.Normalized.Length<=8)
+                    {
+                        var longer=_entries.FindAll(e=>e.W==m.W && e.H==m.H &&
+                            e.Normalized.Length>m.Entry.Normalized.Length &&
+                            e.Normalized.StartsWith(m.Entry.Normalized,StringComparison.Ordinal));
+                        if((longer.Count>0 || variants.Count>1) && longer.Count+variants.Count<=10)
+                        {
+                            var g=grids[m.GridIndex];
+                            int x=(int)Math.Round(g.X+m.Col*g.CellSize), y=(int)Math.Round(g.Y+m.Row*g.CellSize);
+                            var all=longer.Concat(variants).Where(e=>e.W==m.W && e.H==m.H)
+                                .Select(e=>new {Entry=e, Score=StashScanner.ConfirmIcon(frame,e.Id,x,y,g.CellSize,m.W,m.H)})
+                                .OrderByDescending(e=>e.Score).ToList();
+                            if(all.Count>1 && all[0].Score>=.74 && all[0].Score-all[1].Score>=.12)
+                            {m.Entry=all[0].Entry;continue;}
+                        }
+                    }
                     HashSet<string> dims = new HashSet<string>();
                     foreach (ShortEntry ve in variants) dims.Add(ve.W + "x" + ve.H);
                     // A strong, unique icon can resolve a weak label or an
@@ -343,6 +391,18 @@ namespace TarkovQuestOpsHelper
                     if (dims.Count < 2)
                     {
                         if (variants.Count == 1 && m.Distance == 0 && !m.Fallback) continue;
+                        if (variants.Count > 1)
+                        {
+                            var cell=grids[m.GridIndex];
+                            var art=StashScanner.RecognizeAt(frame,cell.X+m.Col*cell.CellSize,cell.Y+m.Row*cell.CellSize,cell.CellSize,m.W,m.H,true);
+                            var matches=art.Where(a=>variants.Any(v=>v.Id==a.Icon.Id)).ToList();
+                            if(matches.Count>0 && matches[0].Correlation>=.77 && matches[0].Quality<=35 &&
+                                (matches.Count==1 || matches[1].Quality-matches[0].Quality>=3))
+                            {
+                                m.Entry=variants.First(v=>v.Id==matches[0].Icon.Id);
+                                continue;
+                            }
+                        }
                         StashGridInfo grid = grids[m.GridIndex];
                         List<StashScoredIcon> ranked = StashScanner.RecognizeAt(frame,
                             grid.X + m.Col * grid.CellSize, grid.Y + m.Row * grid.CellSize, grid.CellSize, m.W, m.H);
@@ -440,7 +500,15 @@ namespace TarkovQuestOpsHelper
                             List<StashScoredIcon> cands = StashScanner.RecognizeAt(frame, ax, ay, fg.CellSize, w, h, true);
                             bool intact = cands.Count > 0 && cands[0].Correlation >= 0.88 && cands[0].Quality <= 26 &&
                                 (cands.Count == 1 || cands[1].Quality - cands[0].Quality >= 8);
-                            if (!intact) cands = StashScanner.RecognizeAt(frame, ax, ay, fg.CellSize, w, h);
+                            if (!intact)
+                            {
+                                var masked = StashScanner.RecognizeAt(frame, ax, ay, fg.CellSize, w, h);
+                                // Keep a clear silhouette when masking the caption also removes the distinctive part.
+                                bool clearArt = cands.Count > 1 && cands[0].Correlation >= .84 && cands[0].Quality <= 32 &&
+                                    cands[1].Quality - cands[0].Quality >= 9;
+                                if (!clearArt || (masked.Count > 0 && masked[0].Quality < cands[0].Quality))
+                                    cands = masked;
+                            }
                             if (cands.Count == 0) continue;
                             double q0 = cands[0].Quality;
                             int tied = 0;

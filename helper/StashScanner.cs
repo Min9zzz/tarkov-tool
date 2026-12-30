@@ -411,7 +411,7 @@ namespace TarkovQuestOpsHelper
             double best=0;
             foreach(var icon in icons)
             {
-                if(icon.Id!=id || icon.Rotated)continue;
+                if(icon.Id!=id)continue;
                 for(int dy=-3;dy<=3;dy+=2)for(int dx=-3;dx<=3;dx+=2)
                 {
                     int cw=w*S,ch=h*S;
