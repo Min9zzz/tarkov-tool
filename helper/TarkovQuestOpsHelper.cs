@@ -2370,6 +2370,75 @@ namespace TarkovQuestOpsHelper
         }
         public int Port { get { return _server != null ? _server.Port : 0; } }
 
+        private Timer _stackTimer;
+        private IntPtr _pinnedBoard;
+        private const uint StackFlags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | 0x0200; // NOOWNERZORDER
+
+        private static IntPtr VisibleOverlay(Form form)
+        {
+            return form != null && !form.IsDisposed && form.IsHandleCreated && form.Visible &&
+                !IsIconic(form.Handle) ? form.Handle : IntPtr.Zero;
+        }
+
+        // A game returning from Alt+Tab can move ahead of another TOPMOST
+        // window without clearing that window's style. Check actual Z order.
+        private void RefreshOverlayStack()
+        {
+            if (_exiting) return;
+            if (_ui.InvokeRequired)
+            {
+                _ui.BeginInvoke((Action)RefreshOverlayStack);
+                return;
+            }
+            lock (_sync)
+            {
+                IntPtr board = _locked ? _lockedHwnd : (_circleLayout ? _targetHwnd : IntPtr.Zero);
+                if (_pinnedBoard != IntPtr.Zero && _pinnedBoard != board && IsBoard(_pinnedBoard))
+                    SetWindowPos(_pinnedBoard, HWND_NOTOPMOST, 0, 0, 0, 0, StackFlags);
+                _pinnedBoard = board;
+                if (board != IntPtr.Zero && (!IsWindowVisible(board) || IsIconic(board))) board = IntPtr.Zero;
+                IntPtr price = VisibleOverlay(_priceOverlay), stash = VisibleOverlay(_stashOverlay);
+                if (board == IntPtr.Zero && price == IntPtr.Zero && stash == IntPtr.Zero)
+                {
+                    if (_stackTimer != null) _stackTimer.Stop();
+                    return;
+                }
+                if (_stackTimer == null)
+                {
+                    _stackTimer = new Timer { Interval = 150 };
+                    _stackTimer.Tick += delegate { RefreshOverlayStack(); };
+                }
+                if (!_stackTimer.Enabled) _stackTimer.Start();
+
+                // Expected order, front to back. Ignore unrelated windows,
+                // especially menus and other applications' own topmost tools.
+                var layers = new[] {price, stash, board}.Where(h => h != IntPtr.Zero).ToArray();
+                bool repair = layers.Any(h => (GetWindowLongPtr(h,GWL_EXSTYLE).ToInt64() & WS_EX_TOPMOST) == 0);
+                if (!repair)
+                {
+                    int next = 0;
+                    var name = new StringBuilder(128);
+                    EnumWindows(delegate(IntPtr h, IntPtr unused)
+                    {
+                        if (h == layers[next]) return ++next < layers.Length;
+                        if (Array.IndexOf(layers,h) >= 0) { repair = true; return false; }
+                        if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                        GetClassName(h,name,name.Capacity);
+                        if (name.ToString() != "UnityWndClass") return true;
+                        GetWindowText(h,name,name.Capacity);
+                        if (name.ToString().Replace(" ","").IndexOf("EscapeFromTarkov",StringComparison.OrdinalIgnoreCase) < 0)
+                            return true;
+                        repair = true;
+                        return false;
+                    }, IntPtr.Zero);
+                }
+                if (repair)
+                    for (int i=layers.Length-1; i>=0; i--)
+                        SetWindowPos(layers[i], HWND_TOPMOST, 0, 0, 0, 0, StackFlags);
+            }
+        }
+
+
         private void TimerTick(object sender, EventArgs e)
         {
             _timerTickCount++;
@@ -2410,9 +2479,6 @@ namespace TarkovQuestOpsHelper
                 }
                 if (found != IntPtr.Zero)
                 {
-                    // Avoid changing the stacking order of ordinary windows.
-                    if (_locked && (GetWindowLongPtr(found, GWL_EXSTYLE).ToInt64() & WS_EX_TOPMOST) == 0)
-                        SetWindowPos(found, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     // Keep the normal positioning titlebar. Hide it only while
                     // the pure-map (Ctrl+Alt+M) mode is actually active.
                     ApplyPendingLayout(found);
@@ -2420,6 +2486,7 @@ namespace TarkovQuestOpsHelper
                     ApplyWindowOpacityLocked(found);
                 }
             }
+            RefreshOverlayStack();
             CheckAutoCleanSchedule();
         }
 
@@ -2554,6 +2621,7 @@ namespace TarkovQuestOpsHelper
                 _pendingGeometry=true;
             }
             ApplyPendingLayout(h);
+            RefreshOverlayStack();
         }
 
         private void CaptureWindowGeometry(IntPtr hwnd)
@@ -2994,6 +3062,7 @@ namespace TarkovQuestOpsHelper
                 }
             }
             if (!_noGameFocus) FocusGame();
+            RefreshOverlayStack();
             UpdateTrayTextOnUi();
             error = null;
             return true;
@@ -3008,7 +3077,8 @@ namespace TarkovQuestOpsHelper
             if (hwnd != IntPtr.Zero && IsWindow(hwnd))
             {
                 SetWindowLongPtr(hwnd, GWL_EXSTYLE, _originalExStyle);
-                SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                SetWindowPos(hwnd, _circleLayout && !_exiting ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, StackFlags | SWP_FRAMECHANGED);
+                _pinnedBoard = _circleLayout && !_exiting ? hwnd : IntPtr.Zero;
                 ApplyWindowOpacityLocked(hwnd);
             }
             _originalExStyle = IntPtr.Zero;
@@ -3120,7 +3190,7 @@ namespace TarkovQuestOpsHelper
             lock (_sync) { _targetHwnd = hwnd; }
             string err;
             if (Locked) UnlockOverlay(out err);
-            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE);
+            SetWindowPos(hwnd, _circleLayout ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, StackFlags | SWP_SHOWWINDOW);
             ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : 5);
             SetForegroundWindow(hwnd);
         }
@@ -3867,6 +3937,7 @@ namespace TarkovQuestOpsHelper
                     _priceOverlay.SetQuote(quote);
                 }
                 _priceOverlay.TopMost = true;
+                RefreshOverlayStack();
                 if (quote.Loading) StopPriceAutoHide();
                 else ArmPriceAutoHide();
                 HelperLog.Write("Price overlay shown, item=" + quote.ItemName + ", loading=" + quote.Loading + ", winner=" + quote.Winner);
@@ -4089,6 +4160,7 @@ namespace TarkovQuestOpsHelper
                         _stashOverlay.SetLabels(labels);
                     }
                     _stashOverlay.TopMost = true;
+                    RefreshOverlayStack();
                     RestartStashTimer();
                     HelperLog.Write("Stash price overlay shown, labels=" + labels.Count);
                 });
@@ -4393,6 +4465,8 @@ namespace TarkovQuestOpsHelper
             if (disposing)
             {
                 try { lock (_sync) { if (_locked) ReleaseMouseLock(); } } catch { }
+                if (_stackTimer != null) { _stackTimer.Dispose(); _stackTimer=null; }
+                if (IsBoard(_pinnedBoard)) SetWindowPos(_pinnedBoard, HWND_NOTOPMOST, 0, 0, 0, 0, StackFlags);
                 try { if (_recoveryPopup != null) _recoveryPopup.Close(); } catch { }
                 try { UpdateService.InstallReady -= OnUpdateInstallReady; } catch { }
                 try { ApplyPositioningWindowChrome(_targetHwnd, false); } catch { }

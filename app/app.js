@@ -32,7 +32,7 @@
   const WIKI_MAP_BY_ID = Object.fromEntries(EFT_MAPS.maps.map(m => [m.id, m]));
   const mapSvgTextCache = new Map();
   const HOTKEY_BINDINGS = {
-    lock: { label: '鼠标锁定 / 解锁', description: '锁定后窗口置顶，鼠标穿透窗口。解锁后恢复普通窗口层级。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' },
+    lock: { label: '鼠标锁定 / 解锁', description: '专注模式始终置顶。常规和定位模式锁定后置顶。锁定时鼠标穿透窗口。', textKey: 'hotkey', modsKey: 'hotkeyModifiers', keyKey: 'hotkeyKey', okKey: 'hotkeyOk', defaultMods: 3, defaultVk: 76, defaultText: 'Ctrl+Alt+L' },
     mapOnly: { label: '定位模式：切换专注模式', description: '在定位模式中按一次，只显示圆形地图和地图标记，圆外透明。再按一次恢复定位界面。', textKey: 'mapOnlyHotkey', modsKey: 'mapOnlyHotkeyModifiers', keyKey: 'mapOnlyHotkeyKey', okKey: 'mapOnlyHotkeyOk', defaultMods: 3, defaultVk: 77, defaultText: 'Ctrl+Alt+M' },
     stashPrice: { label: '关闭仓库标价', description: '隐藏当前所有仓库价格标签。再次使用游戏截图键可重新标价。', textKey: 'stashPriceHotkey', modsKey: 'stashPriceHotkeyModifiers', keyKey: 'stashPriceHotkeyKey', okKey: 'stashPriceHotkeyOk', defaultMods: 3, defaultVk: 80, defaultText: 'Ctrl+Alt+P' }
   };
@@ -202,7 +202,7 @@
       caption: '① 日志同步开关　② 手动同步　③ 锁定鼠标并置顶。左侧可清空截图或设置定时清理。',
       steps: [
         { title: '日志自动同步与手动同步', text: '保持“日志同步：开”。助手读取 push-notifications 日志，自动标记已完成、已接取 / 进行中和已失败，并自动识别 PVP / PVE；通常几秒内就会生效。若进度看起来没有更新，点底部的“手动同步”：它会立即强制重新读取当前日志并应用最新事件，自动同步关闭时也可用，不会清空已手动修改的任务标记。' },
-        { title: '锁定鼠标', text: '常规、定位和专注模式默认都不置顶。点“锁定鼠标”或按 {lock} 后，窗口置顶且鼠标穿透。再按一次即可解锁，窗口恢复正常层级。可在设置中更换快捷键。' },
+        { title: '锁定鼠标', text: '专注模式始终置顶，解锁后可以拖动地图。常规和定位模式只在锁定时置顶。按 {lock} 切换鼠标穿透。切回游戏时，工具会检查地图和价格浮窗是否被游戏遮住。独占全屏看不到浮窗时，请在游戏里选择无边框全屏。' },
         { title: '定时清理截图', text: '“定时清理”可以设为关闭、每 1 小时、每 6 小时、每 1 天或每 3 天。默认关闭，只清理游戏截图，不影响任务进度。' },
         { title: '清空截图', text: '“清空截图”会永久删除游戏截图目录里的全部截图，请谨慎使用。截图只用于底图定位与价格查询，不再用于识别任务。' }
       ],
@@ -1548,7 +1548,7 @@
       } else {
         lockBtn.innerHTML = `${icon('lock')}<span>${locked ? '已锁定' : '锁定鼠标'}</span>`;
         lockBtn.setAttribute('aria-pressed', String(locked));
-        lockBtn.title = locked ? '窗口已置顶，已开启鼠标穿透；按 ' + hkText + ' 解锁' : '锁定后窗口置顶并穿透鼠标操作，按 ' + hkText + ' 解锁';
+        lockBtn.title = locked ? '窗口已置顶，已开启鼠标穿透；按 ' + hkText + ' 解锁' : '专注模式始终置顶，锁定后鼠标穿透，按 ' + hkText + ' 解锁';
       }
     }
     const syncBtn = $('#helper-sync-btn');
