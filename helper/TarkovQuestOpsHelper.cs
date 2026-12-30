@@ -1867,6 +1867,8 @@ namespace TarkovQuestOpsHelper
         public bool Start()
         {
             _config = ConfigStore.Load();
+            _display = new GameDisplay(new DesktopModes(),HelperPaths.DataDir);
+            _display.Changed=FitAfterDisplayChange;
             _windowOpacity = Math.Max(20, Math.Min(100, _config.WindowOpacity));
             UpdateService.InstallReady -= OnUpdateInstallReady;
             UpdateService.InstallReady += OnUpdateInstallReady;
@@ -1982,6 +1984,33 @@ namespace TarkovQuestOpsHelper
             _config.StashSeconds=oldSeconds;
             return false;
         }
+        private GameDisplay _display;
+        private double FocusScale
+        {
+            get
+            {
+                if (_display==null || _display.Scale==1 || _targetHwnd==IntPtr.Zero) return 1;
+                return Screen.FromHandle(_targetHwnd).Primary ? _display.Scale : 1;
+            }
+        }
+        public object DisplayStatus(bool choices)
+        {
+            if(choices && _ui.InvokeRequired)
+                return _ui.Invoke((Func<object>)(()=>DisplayStatus(true)));
+            return _display.Info(choices,FocusScale);
+        }
+        public string SetDisplayMode(string target)
+        {
+            if(_ui.InvokeRequired)return (string)_ui.Invoke((Func<string>)(()=>SetDisplayMode(target)));
+            return target.StartsWith("off:",StringComparison.Ordinal) ? _display.Configure(false,target.Substring(4)) : _display.Configure(target!="off",target);
+        }
+        private void FitAfterDisplayChange()
+        {
+            if(_exiting)return;
+            _pendingGeometry=true;
+            if(_targetHwnd!=IntPtr.Zero) ApplyPendingLayout(_targetHwnd);
+        }
+
         public bool RaidAuto { get { return _config.RaidAuto; } }
         public bool SaveRaidAuto(bool enabled)
         {
@@ -2442,6 +2471,7 @@ namespace TarkovQuestOpsHelper
         private void TimerTick(object sender, EventArgs e)
         {
             _timerTickCount++;
+            if(_timerTickCount%2==1 && !_exiting)_display.Tick();
             if (_timerTickCount % 10 == 0) CheckTray();
             // Keep observing even when Chromium throttles background pages.
             CheckRecovery(BsgServerStatus.Poll());
@@ -2954,9 +2984,10 @@ namespace TarkovQuestOpsHelper
             top = Math.Max(top, caption);
             int diameter = Math.Min(right - left, bottom - top);
             if (diameter < 16) return;
-            int x = left + (right - left - diameter) / 2;
+            int horizontal=(int)Math.Round(diameter*FocusScale);
+            int x = left + (right - left - horizontal) / 2;
             int y = top + (bottom - top - diameter) / 2;
-            IntPtr circle = CreateEllipticRgn(x, y, x + diameter, y + diameter);
+            IntPtr circle = CreateEllipticRgn(x, y, x + horizontal, y + diameter);
             if (circle == IntPtr.Zero) return;
             try
             {
@@ -4386,6 +4417,7 @@ namespace TarkovQuestOpsHelper
         {
             if (_exiting) return;
             _exiting = true;
+            if(_display!=null)_display.Stop();
             if (_choiceDialog != null) _choiceDialog.Close();
             try
             {
@@ -4465,6 +4497,7 @@ namespace TarkovQuestOpsHelper
             if (disposing)
             {
                 try { lock (_sync) { if (_locked) ReleaseMouseLock(); } } catch { }
+                if(_display!=null)_display.Stop();
                 if (_stackTimer != null) { _stackTimer.Dispose(); _stackTimer=null; }
                 if (IsBoard(_pinnedBoard)) SetWindowPos(_pinnedBoard, HWND_NOTOPMOST, 0, 0, 0, 0, StackFlags);
                 try { if (_recoveryPopup != null) _recoveryPopup.Close(); } catch { }
@@ -5191,6 +5224,7 @@ namespace TarkovQuestOpsHelper
                         st["stashTimed"] = _ctx.StashTimed;
                         st["stashSeconds"] = _ctx.StashSeconds;
                         st["circleDiameter"] = _ctx.CircleDiameter;
+                        st["display"] = _ctx.DisplayStatus(false);
                         st["raidAuto"] = _ctx.RaidAuto;
                         st["closeMode"] = _ctx.CloseMode;
                         st["trayAvailable"] = _ctx.TrayAvailable;
@@ -5612,6 +5646,14 @@ namespace TarkovQuestOpsHelper
                         int d;
                         bool ok=int.TryParse(Encoding.UTF8.GetString(body??new byte[0]),out d) && _ctx.SaveCircleDiameter(d);
                         SendJson(stream,ok?200:400,new {ok=ok});return;
+                    }
+                    if(path=="/api/display-mode" && (method=="GET" || method=="POST"))
+                    {
+                        if(method=="POST" && (!sameOrigin || body==null || body.Length>48))
+                        { SendJson(stream,403,new {ok=false});return; }
+                        string issue=method=="POST"?_ctx.SetDisplayMode(Encoding.ASCII.GetString(body)):"";
+                        SendJson(stream,issue==""?200:400,new {ok=issue=="",error=issue,display=_ctx.DisplayStatus(true)});
+                        return;
                     }
                     if (path == "/api/raid-auto" && method == "POST")
                     {

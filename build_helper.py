@@ -20,6 +20,7 @@ args = [
     '/resource:' + str(root / 'helper' / 'stash_short_names.tsv') + ',TarkovQuestOpsStashShortNames.tsv',
     '/win32icon:' + str(root / 'assets' / 'tarkov-tool.ico'),
     '/out:' + str(out), str(src), str(root / 'helper' / 'ScreenOcr.cs'), str(root / 'helper' / 'MerchantLoyalty.cs'), str(root / 'helper' / 'TaskListDetector.cs'),
+    str(root / 'helper' / 'GameDisplay.cs'),
     str(root / 'helper' / 'TaskCatalog.cs'),
     '/resource:' + str(root / 'helper' / 'wiki-tasks.json') + ',WikiTasks.json',
     str(root / 'helper' / 'ItemTooltipDetector.cs'), str(root / 'helper' / 'ItemPriceService.cs'), str(root / 'helper' / 'UpdateService.cs'), str(root / 'helper' / 'PriceOverlay.cs'),

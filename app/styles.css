@@ -1603,7 +1603,7 @@ body.raid-focus .path-health-banner { display: none !important; }
 /* Positioning mode: pure map. Everything except the map stage / filtered markers is hidden. */
 body.raid-focus.raid-map-only #map-viewport {
   --circle-size: min(var(--focus-diameter, 100vmin), calc(100vmin - 12px));
-  inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  inset: 50% auto auto 50%; transform: translate(-50%, -50%) scaleX(var(--focus-scale-x,1));
   width: var(--circle-size); height: var(--circle-size);
   border: 0; box-shadow: none; outline: none;
   clip-path: circle(closest-side at 50% 50%);
@@ -1805,3 +1805,13 @@ body.raid-sidebar-collapsed .raid-task-sidebar { overflow-y:auto; scrollbar-widt
 .map-marker.is-story { z-index:4; }
 @media(max-width:740px){.main-tabs { overflow-x:auto; scrollbar-width:none; min-width:0; } .tab-btn {flex:none;} }
 @media(min-width:1261px) and (max-width:1420px){.tab-btn {padding-inline:9px;} }
+
+.display-mode-card {margin:0 0 14px;padding:12px 14px;border-radius:8px;border:1px solid rgba(141,163,90,.32);background:rgba(141,163,90,.05);}
+.display-mode-card .recovery-setting {padding:0;margin:0 0 10px;background:none;border:0;}
+.display-fields {display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;}
+.display-fields label {display:grid;gap:5px;flex:1 1 110px;color:#b7bcb0;font-size:12px;min-width:0;}
+.display-fields label:first-child {flex-basis:175px;}
+.display-fields select {width:100%;min-width:0;height:34px;padding:4px 8px;background:#101518;color:#f4f2e9;border:1px solid #364249;border-radius:6px;}
+.display-fields button {height:34px;}
+.display-hint {font-size:11px;line-height:1.55;color:#a2aba2;margin-top:6px;}
+[data-display-note] {color:#edbd63;}

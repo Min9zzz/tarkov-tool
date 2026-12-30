@@ -10,7 +10,7 @@
 
 - 最新版（单文件 exe）：[Releases](https://github.com/Min9zzz/tarkov-tool/releases/latest)
 - 使用说明：[使用说明.md](使用说明.md)
-- 当前版本：`1.13.29`
+- 当前版本：`1.13.30`
 
 程序是单个自包含 exe，页面、任务数据、图标和价格物品表都内嵌在 exe 内。运行时需要系统安装 Microsoft Edge（找不到时尝试 Chrome）以及 Windows 10/11 自带的 OCR。
 
@@ -19,6 +19,7 @@
 - **任务搜索 / 下图准备**：输入关键词搜索并查看未接取的任务，按地图准备已接取的任务，查看前置、材料、钥匙和奖励。需要跑多个地点的任务会在详情中按地点分组目标，并把“不限地点 / 多地可选 / 战局外”目标单独归类；下图准备卡片只列当前地图的目标，并提示其余地点。分组仅整理任务要求，不代表各地点完成进度。**携行数量按当前地图的每个目标累计**（例如需要安装3个摄像头就计×3，跨任务的同一物品继续相加）；携行清单只显示需要自备的钥匙和带入物品。邮件发放的物品可在任务详情中查看。
 - **按商人查任务** 在“任务搜索”点击商人头像或名字，无需输入关键词即可查看其任务。可继续按名称、目标、物品或任务状态筛选。再次点击同一商人即可取消选择，保留其他筛选。11 位商人头像随程序提供，可离线显示。
 - **主线任务** 在全地图右侧打开主线任务。点击开始截图，用游戏截图键依次截取完整章节页，再点击停止截图。采集期间暂停识价。停止后自动识别并保存各章节状态和明确的目标，可撤销。未显示的目标保留原记录，整章完成会勾选主线步骤，分支保留独立进度。取消整章完成可恢复逐项编辑。下图准备会按已接取主线的当前目标列出对应地图的钥匙和带入物品，勾选完成后移除需求。主线目标默认红底，其余剧情相关标记默认黄底，可在设置中分别修改或恢复默认。PVP 和 PVE 分开记录。详见 [剧情 Wiki](https://www.eftarkov.com/storyline)。
+- **4:3 自动拉伸** 设置中选择主显示器支持的分辨率和刷新率，开启并保存。游戏使用无边框，显卡选择全屏缩放。工具在后台检测游戏进程，运行中保存会立即生效。退出游戏或工具时恢复原桌面模式。专注地图自动补偿横向拉伸，其他桌面内容仍受显卡缩放影响。
 - **任务更新** 每次启动检查中文 Wiki 的 PVP、PVE 任务列表。新增任务自动加入搜索并重新匹配游戏日志，离线时保留内置和上次成功同步的数据。
 - **局内悬停识价** 优先读取完整名称，缺少提示框时尝试识别鼠标所在格。建议等名称完整显示后再识价。
 - **战局自动专注与锁定** 常规、定位和专注分别保存位置和大小，圆形直径单独保存。设置中默认关闭。开启后下次进入战局会恢复上次的圆形地图位置和大小，并锁定鼠标。退出战局后解锁并返回常规界面。每次进出只切换一次，局内可手动解锁、移动和缩放。解锁快捷键不可用时不自动锁定。
@@ -59,19 +60,19 @@
 
 - GitHub 官方 API / Release
 - [gh-proxy](https://gh-proxy.com/) 的 API 与文件镜像（`gh-proxy.com`、`edgeone.gh-proxy.org`、`cdn.gh-proxy.org`）
-- [jsDelivr](https://www.jsdelivr.com/) 的 Gcore / CDN 节点（同一版本 exe 以 `dist/v1.13.29/TarkovTool.bin` 名义提交到仓库，内容就是 exe；jsDelivr 不提供 `.exe` 扩展名）
+- [jsDelivr](https://www.jsdelivr.com/) 的 Gcore / CDN 节点（同一版本 exe 以 `dist/v1.13.30/TarkovTool.bin` 名义提交到仓库，内容就是 exe；jsDelivr 不提供 `.exe` 扩展名）
 
 选定方式后会先在所选通道内自动测速；每条线路下载的更新包都必须通过 GitHub Release 提供的 SHA-256 校验。当前线路失败时会自动切换所选通道内的下一条；如果该通道全部失败，会保留旧版本并提示，此时可以重新选择另一种更新方式。
 
 最新版的免代理手动下载地址：
 
-- [jsDelivr Gcore 镜像](https://gcore.jsdelivr.net/gh/Min9zzz/tarkov-tool@v1.13.29/dist/v1.13.29/TarkovTool.bin)
-- [jsDelivr CDN 镜像](https://cdn.jsdelivr.net/gh/Min9zzz/tarkov-tool@v1.13.29/dist/v1.13.29/TarkovTool.bin)
-- [gh-proxy 镜像](https://gh-proxy.com/https://github.com/Min9zzz/tarkov-tool/releases/download/v1.13.29/TarkovTool.exe)
+- [jsDelivr Gcore 镜像](https://gcore.jsdelivr.net/gh/Min9zzz/tarkov-tool@v1.13.30/dist/v1.13.30/TarkovTool.bin)
+- [jsDelivr CDN 镜像](https://cdn.jsdelivr.net/gh/Min9zzz/tarkov-tool@v1.13.30/dist/v1.13.30/TarkovTool.bin)
+- [gh-proxy 镜像](https://gh-proxy.com/https://github.com/Min9zzz/tarkov-tool/releases/download/v1.13.30/TarkovTool.exe)
 
 jsDelivr 两个链接下载到的文件名是 `TarkovTool.bin`，下载后改名为 `塔科夫工具.exe` 即可；自动更新器会直接用这些字节，并在安装前校验 SHA-256。
 
-注意：`v1.2.1` 及更早版本的更新器还没有镜像线路，如果无法访问 GitHub，请手动下载一次 `v1.13.29`；从 `v1.3.0` 开始后续自动更新无需科学上网。
+注意：`v1.2.1` 及更早版本的更新器还没有镜像线路，如果无法访问 GitHub，请手动下载一次 `v1.13.30`；从 `v1.3.0` 开始后续自动更新无需科学上网。
 
 ## 自动更新
 

@@ -217,11 +217,13 @@
         { image: 'closechoice', alt: '首次关闭时选择最小化到系统托盘或直接退出', caption: '选择后自动记住。点取消或按 Esc 会留在当前窗口。', after: 1 },
         { image: 'tray', alt: '系统托盘的金色准星和鼠标操作', caption: '单击金色准星恢复窗口，右键打开菜单。图标可能收在 ∧ 中。', after: 1 },
         { image: 'closemode', alt: '设置中的关闭窗口时选项', caption: '设置 → 关闭窗口时。选择“下次关闭时询问”可以重新选择。', after: 2 },
-        { image: 'backup', alt: '导出进度、导入进度和清除当前模式进度三个按钮', caption: '进度备份与迁移 · 导入前先导出当前进度。', after: 5 }
+        { image: 'display', alt: '自动拉伸开关与分辨率、刷新率选择', caption: '选择主屏支持的模式，打开开关后点击保存设置。', after: 3 },
+        { image: 'backup', alt: '导出进度、导入进度和清除当前模式进度三个按钮', caption: '进度备份与迁移 · 导入前先导出当前进度。', after: 6 }
       ],
       steps: [
         { title: '第一次点右上角 ×', text: '选择“最小化到系统托盘”会关闭当前窗口，后台助手继续接收维护提醒。恢复窗口会重新加载已保存的进度。关闭后不弹出通知。单击任务栏右下角的金色准星，找不到时点上箭头 ∧ 查看隐藏图标。若托盘图标不可用，任务栏也不会保留窗口。此时双击程序文件即可重新打开窗口。若设置提示托盘不可用，可退出后使用发布页的安装包，装到当前用户的程序目录。选择“直接退出”会关闭窗口并停止后台助手。' },
         { title: '修改关闭方式', text: '在设置顶部找到“关闭窗口时”，选择新方式即可保存。无论当前设置如何，右键托盘图标选择“退出助手”都能彻底退出。' },
+        { title: '4:3 自动拉伸', text: '在设置中选择主屏支持的分辨率和刷新率，打开开关后点保存设置。先将游戏设为无边框，并将显卡缩放设为全屏。游戏运行时会立即切换，退出游戏、关闭功能或退出工具后恢复。托盘运行也有效。圆形专注地图会自动补偿横向拉伸。' },
         { title: '设置价格浮窗显示时间', text: '在“价格浮窗显示时间”输入 0.5–10 秒（步进 0.1），默认 1 秒；点“保存”立即生效并写入本机配置。“恢复默认 1 秒”可以一键还原。只在最终价格或错误结果出现后计时，“查询中”不计时。' },
         { title: '检查版本更新', text: '点“检查更新”。有新版本时可选择“GitHub 直接更新（官方线路）”或“镜像更新（无需科学上网）”，两种方式都会校验 SHA-256。点“暂不更新”只会跳过本次运行，下次启动仍会提醒，不会永久忽略该版本。' },
         { title: '自动识别或更改路径', text: '游戏截图目录和游戏日志目录各有“自动识别路径 / 更改路径”。启动时会自动检查两项目录；任一无效会弹出“启动路径检查”。自动识别或手动选择且两项都通过后，窗口自动关闭并恢复正常使用；仍有问题会继续提示。日志目录需包含 backend 与 push-notifications 日志。' },
@@ -1494,6 +1496,10 @@
     return ({ 3600: '每 1 小时', 21600: '每 6 小时', 86400: '每 1 天', 259200: '每 3 天' })[value] || '每 1 小时';
   }
   function updateHelperUI() {
+    if(ui.helper?.display){
+      document.documentElement.style.setProperty('--focus-scale-x',String(ui.helper.display.scale||1));
+      document.querySelector('[data-display-card]')?.refreshStatus?.(ui.helper.display);
+    }
     refreshStoryCapture();
     const closeSelect = $('[data-close-mode]');
     if (closeSelect && !closeSelect.disabled && document.activeElement !== closeSelect && ui.helper?.closeMode &&
@@ -2888,6 +2894,91 @@
     return (ui.helper?.mapMouseButtons || defaultMouse).split(',').map(Number);
   }
 
+  function displayModeHtml() {
+    return `<section class="display-mode-card" data-display-card>
+      <label class="recovery-setting">
+        <span><strong>4:3 自动拉伸</strong><small>游戏启动时切换主屏，退出游戏或工具时恢复。托盘运行也有效。</small></span>
+        <input type="checkbox" role="switch" data-display-on disabled><i class="recovery-switch"></i>
+      </label>
+      <div class="display-fields">
+        <label>游戏分辨率<select data-display-size disabled></select></label>
+        <label>刷新率<select data-display-rate disabled></select></label>
+        <button type="button" class="secondary-btn" data-display-save disabled>保存设置</button>
+      </div>
+      <div class="display-hint" data-display-note role="status">正在读取主显示器…</div>
+      <div class="display-hint">游戏请选择无边框，显卡缩放选全屏。保存时若游戏已运行，将立即切换，屏幕可能短暂变黑。</div>
+    </section>`;
+  }
+
+  function displayStatus(card,d) {
+    const text = card.querySelector('[data-display-note]');
+    text.textContent = (d.current ? '当前桌面 ' + d.current.replace('x',' × ').replace('@',' · ') + ' Hz　' : '') +
+      (d.note || (d.enabled ? '等待游戏启动' : '已关闭'));
+  }
+
+  async function bindDisplayMode(card) {
+    if (!card) return;
+    const get = k=>card.querySelector('[data-display-'+k+']');
+    const on=get('on'), size=get('size'), rate=get('rate'), save=get('save'), note=get('note');
+    const request=async options=>{
+      const response=await fetch('/api/display-mode',{cache:'no-store',...options});
+      const result=await response.json();
+      if(!response.ok || !result.ok)throw Error(result.error || '无法读取显示模式');
+      return result.display;
+    };
+    try {
+      const d=await request();
+      if(!card.isConnected)return;
+      const groups=new Map();
+      for(const key of d.choices||[]) {
+        if(!/^\d+x\d+@\d+$/.test(key))continue;
+        const [res,hz]=key.split('@');
+        if(!groups.has(res))groups.set(res,[]);
+        groups.get(res).push(Number(hz));
+      }
+      if(!groups.size)throw Error('无法获取显示器支持的模式');
+      const dims=s=>s.split('x').map(Number);
+      const resolutions=Array.from(groups.keys()).sort((a,b)=>dims(b)[0]-dims(a)[0] || dims(b)[1]-dims(a)[1]);
+      for(const res of resolutions){
+        const [w,h]=dims(res);
+        size.add(new Option(w+' × '+h+(w*3===h*4?'　4:3':''),res));
+      }
+      const [target,hz]=(d.target || '').split('@');
+      const [desktop,refresh]=d.current.split('@');
+      const preferred=resolutions.find(r=>dims(r)[0]*3===dims(r)[1]*4 && dims(r)[1]<=dims(desktop)[1]);
+      size.value=groups.has(target)?target:(preferred || (groups.has(desktop)?desktop:resolutions[0]));
+      function rates(value){
+        const list=groups.get(size.value).sort((a,b)=>b-a);
+        rate.replaceChildren(...list.map(n=>new Option(n+' Hz',String(n))));
+        rate.value=String(list.includes(+value)?+value:list.includes(+refresh)?+refresh:list[0]);
+      }
+      rates(hz); on.checked=d.enabled;
+      const busy=b=>{on.disabled=save.disabled=b;size.disabled=rate.disabled=b;};
+      busy(false); displayStatus(card,d);
+      let dirty=false;
+      card.onchange=e=>{
+        if(e.target===size)rates(rate.value);
+        dirty=true;
+        note.textContent='尚未保存，点击“保存设置”后生效';
+      };
+      card.refreshStatus=data=>{if(!dirty && !save.disabled)displayStatus(card,data);};
+      save.onclick=async()=>{
+        busy(true);
+        try{
+          const updated=await request({method:'POST',body:(on.checked?'':'off:')+size.value+'@'+rate.value});
+          dirty=false;
+          displayStatus(card,updated);
+          showToast('显示设置已保存',{type:'success'});
+        }catch(err){note.textContent=err.message;showToast(err.message,{type:'danger'});}
+        finally{busy(false);}
+      };
+    }catch(err){note.textContent='无法读取主显示器，请在桌面工具中打开设置。';}
+  }
+
+  function circleScale() {
+    return ui.raidMapOnly ? Math.min(1, Number(ui.helper?.display?.scale)||1) : 1;
+  }
+
   function renderCloseSetting() {
     const mode = ui.helper?.closeMode || 'ask';
     return `<label class="recovery-setting close-setting">
@@ -3365,6 +3456,7 @@
               <span><strong>战局自动专注与锁定</strong><small>下次进局恢复上次的圆形地图位置和大小并锁定鼠标。离局解锁并返回常规界面。每次只切换一次，局内可用 ${esc(helperHotkeyText())} 解锁。关闭后沿用原定位模式。</small></span>
               <input type="checkbox" role="switch" data-raid-auto ${ui.helper?.raidAuto ? 'checked' : ''} ${helperAvailable() ? '' : 'disabled'}><i class="recovery-switch"></i>
             </label>
+            ${displayModeHtml()}
             ${renderCloseSetting()}
             ${hotkeySettingsHtml}
             ${renderMouseSettings()}
@@ -3403,6 +3495,7 @@
       </div>
     </div>`;
     document.body.classList.add('modal-open');
+    bindDisplayMode(root.querySelector('[data-display-card]'));
   }
 
   function exportProgress() {
@@ -4373,7 +4466,7 @@
     const next = clamp(mv.scale * factor, mv.fitScale * 0.6, mv.fitScale * 12);
     if (Math.abs(next - mv.scale) < 0.0001) return;
     const rect = vp.getBoundingClientRect();
-    const px = clientX - rect.left, py = clientY - rect.top;
+    const px = (clientX - rect.left)/circleScale(), py = clientY - rect.top;
     mv.panX = px - (px - mv.panX) * (next / mv.scale);
     mv.panY = py - (py - mv.panY) * (next / mv.scale);
     mv.scale = next; mv.autoFit = false;
@@ -5378,10 +5471,10 @@
       if (!ui.raidFocus || !ui.raidMapOnly || !vp) return null;
       const rect = vp.getBoundingClientRect();
       const x = e.clientX - rect.left - rect.width/2, y = e.clientY - rect.top - rect.height/2;
-      const radius = Math.hypot(x,y);
-      if (radius < Math.min(rect.width, rect.height)/2 - 14) return null;
+      const radius = Math.hypot(x/circleScale(),y);
+      if (radius < rect.height/2 - 14) return null;
       return {cx:e.screenX-x, cy:e.screenY-y, radius,
-        cursor:['ew','nwse','ns','nesw'][(Math.round(Math.atan2(y,x)*4/Math.PI)+4)%4]+'-resize'};
+        cursor:['ew','nwse','ns','nesw'][(Math.round(Math.atan2(y,x/circleScale())*4/Math.PI)+4)%4]+'-resize'};
     }
     let blockClick = false;
     document.addEventListener('click', e => {
@@ -5430,7 +5523,7 @@
       d.target.classList.add('is-dragging');
       d.lastX += dx; d.lastY += dy;
       if (d.mode === 'resize') {
-        const r = Math.hypot(e.screenX-d.edge.cx,e.screenY-d.edge.cy);
+        const r = Math.hypot((e.screenX-d.edge.cx)/circleScale(),e.screenY-d.edge.cy);
         const limit = Math.min(innerWidth,innerHeight) - 12;
         const size = Math.min(limit, Math.max(160, Math.round(d.startDiameter + 2*(r-d.edge.radius))));
         d.lastDiameter=size;
@@ -5438,7 +5531,7 @@
         centerResizedCircle(ui.mapView, $('#map-viewport'));
       } else if (d.mode === 'move') queueMotion(dx,dy);
       else {
-        ui.mapView.panX += dx;
+        ui.mapView.panX += dx/circleScale();
         ui.mapView.panY += dy;
         ui.mapView.autoFit = false;
         applyMapTransform();
